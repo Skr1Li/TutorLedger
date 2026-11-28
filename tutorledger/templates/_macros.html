@@ -12,7 +12,7 @@
       {% elif l.status == 'cancelled' %}<span class="chip bad">Скасовано · {{ CANCELLED_BY.get(l.cancelled_by, '') }}{% if l.late %}, пізно{% endif %}</span>
       {% elif l.end < now %}<span class="chip warn">Не позначено</span>
       {% endif %}
-      <span class="muted small">{{ l.duration_hours|hours }} год{% if l.status != 'cancelled' %} · {{ l.amount|money }} грн{% endif %}</span>
+      <span class="muted small">{{ l.display_hours|hours }} год{% if l.status != 'cancelled' %} · {{ l.amount|money }} грн{% endif %}</span>
     </div>
   </div>
   {% if not c.readonly %}

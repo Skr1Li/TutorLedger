@@ -160,6 +160,13 @@ class Lesson:
         return round((self.end - self.start).total_seconds() / 3600, 2)
 
     @property
+    def display_hours(self) -> float:
+        """Години, які рахуються: для інд. уроку — з дужок у назві, якщо вони там є."""
+        if len(self.members) == 1:
+            return self.members[0].hours
+        return self.duration_hours
+
+    @property
     def day(self) -> date:
         return self.start.date()
 
