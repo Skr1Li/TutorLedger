@@ -1,6 +1,8 @@
 """Синхронізація в один бік: Google Календар → журнал."""
 from __future__ import annotations
 
+import html
+import re
 import sqlite3
 from datetime import date, datetime, timezone
 
@@ -12,6 +14,31 @@ from .ledger import add_months, ensure_title, kyiv_range_utc, month_bounds
 def _utc(value: str) -> str:
     dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+URL_RE = re.compile(r"https?://[^\s<>\"')]+", re.IGNORECASE)
+BOARD_HOSTS = ("miro.com", "excalidraw.com", "jamboard.google.com", "app.ziteboard.com", "whiteboard.", "padlet.com")
+MEET_HOSTS = ("meet.google.com", "zoom.us", "zoom.com", "teams.microsoft.com", "teams.live.com", "whereby.com",
+              "skype.com", "jitsi", "webex.com", "discord.gg", "discord.com")
+
+
+def extract_links(ev: dict) -> tuple[str, str, str]:
+    """(посилання на заняття, посилання на дошку, місце) з події Google Календаря."""
+    meet = ev.get("hangoutLink") or ""
+    for ep in (ev.get("conferenceData") or {}).get("entryPoints", []) or []:
+        if ep.get("entryPointType") == "video" and ep.get("uri") and not meet:
+            meet = ep["uri"]
+    location = (ev.get("location") or "").strip()
+    text = " ".join([location, html.unescape(ev.get("description") or "")])
+    board = ""
+    for url in URL_RE.findall(text):
+        url = url.rstrip(".,;")
+        host = url.split("/")[2].lower() if url.count("/") >= 2 else ""
+        if not board and any(h in host for h in BOARD_HOSTS):
+            board = url
+        elif not meet and any(h in host for h in MEET_HOSTS):
+            meet = url
+    return meet[:500], board[:500], location[:300]
 
 
 def sync_window(today: date) -> tuple[date, date]:
@@ -50,19 +77,21 @@ def sync_calendar(conn: sqlite3.Connection, user: sqlite3.Row, client: GoogleCli
                 continue
             eid = ev["id"]
             seen.add(eid)
-            row = (title, _utc(s["dateTime"]), _utc(e["dateTime"]))
+            row = (title, _utc(s["dateTime"]), _utc(e["dateTime"]), *extract_links(ev))
             old = existing.get(eid)
             if old is None:
                 added += 1
-            elif (old["title"], old["start_utc"], old["end_utc"], old["removed"]) != (*row, 0):
+            elif (old["title"], old["start_utc"], old["end_utc"], old["meet_url"], old["board_url"],
+                  old["location"], old["removed"]) != (*row, 0):
                 changed += 1
             else:
                 continue
             conn.execute(
-                """INSERT INTO events(user_id, event_id, title, start_utc, end_utc, removed)
-                   VALUES (?,?,?,?,?,0)
+                """INSERT INTO events(user_id, event_id, title, start_utc, end_utc, meet_url, board_url, location, removed)
+                   VALUES (?,?,?,?,?,?,?,?,0)
                    ON CONFLICT(user_id, event_id) DO UPDATE SET title=excluded.title,
-                     start_utc=excluded.start_utc, end_utc=excluded.end_utc, removed=0""",
+                     start_utc=excluded.start_utc, end_utc=excluded.end_utc, meet_url=excluded.meet_url,
+                     board_url=excluded.board_url, location=excluded.location, removed=0""",
                 (user["id"], eid, *row),
             )
             ensure_title(conn, user["id"], title)

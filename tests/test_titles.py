@@ -31,3 +31,13 @@ def test_trial():
 def test_normalize():
     assert normalize("  Анна   8 КЛАС ") == "анна 8 клас"
     assert normalize("Мар’яна") == normalize("Мар'яна")
+
+
+def test_extract_links():
+    from tutorledger.calendar_sync import extract_links
+    ev = {"hangoutLink": "https://meet.google.com/abc-defg-hij",
+          "description": 'Дошка: <a href="https://miro.com/app/board/uXjVO123=/">https://miro.com/app/board/uXjVO123=/</a>'}
+    assert extract_links(ev) == ("https://meet.google.com/abc-defg-hij", "https://miro.com/app/board/uXjVO123=/", "")
+    ev = {"location": "https://us02web.zoom.us/j/123456?pwd=x", "description": ""}
+    assert extract_links(ev)[0] == "https://us02web.zoom.us/j/123456?pwd=x"
+    assert extract_links({"location": "Кабінет 3"}) == ("", "", "Кабінет 3")
