@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "demo",
+      "runtimeExecutable": ".venv/bin/tutorledger",
+      "runtimeArgs": ["demo", "--port", "8000"],
+      "port": 8000
+    }
+  ]
+}
