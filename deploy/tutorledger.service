@@ -1,0 +1,22 @@
+[Unit]
+Description=TutorLedger — журнал уроків
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=tutorledger
+Group=tutorledger
+WorkingDirectory=/opt/tutorledger
+EnvironmentFile=/opt/tutorledger/.env
+ExecStart=/opt/tutorledger/.venv/bin/tutorledger serve --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=5
+# Менше записів на флешку: без зайвих логів доступу, тимчасові файли в RAM.
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/tutorledger/data
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

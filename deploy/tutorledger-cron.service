@@ -1,0 +1,17 @@
+[Unit]
+Description=TutorLedger — оновлення Google Таблиць (15 число і останній день місяця)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=tutorledger
+Group=tutorledger
+WorkingDirectory=/opt/tutorledger
+EnvironmentFile=/opt/tutorledger/.env
+ExecStart=/opt/tutorledger/.venv/bin/tutorledger cron
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/tutorledger/data
+ProtectHome=true

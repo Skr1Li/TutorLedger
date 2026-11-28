@@ -1,0 +1,11 @@
+[Unit]
+Description=Щовечора о 22:30 за Києвом перевіряти, чи сьогодні звітний день
+
+[Timer]
+OnCalendar=*-*-* 22:30:00 Europe/Kyiv
+# Якщо сервер був вимкнений о 22:30 і увімкнувся до півночі — запуститься одразу.
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

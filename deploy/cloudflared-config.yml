@@ -1,0 +1,7 @@
+# /etc/cloudflared/config.yml — для варіанту з власним доменом у Cloudflare
+tunnel: tutorledger
+credentials-file: /etc/cloudflared/<TUNNEL-ID>.json
+ingress:
+  - hostname: journal.example.com
+    service: http://127.0.0.1:8000
+  - service: http_status:404
