@@ -240,3 +240,29 @@ def test_setup_and_calendar_privacy(client, monkeypatch):
     client.post("/admin/view", data={"user_id": "2"})
     s = client.get("/settings").text
     assert "Пані Людмила - вчитель математики" in s and "Особистий" not in s and 'type="checkbox" name="calendar_id"' not in s
+
+
+def test_children_count_ignores_non_lessons(client, tmp_path):
+    from tutorledger.calendar_sync import sync_calendar
+    conn = connect(tmp_path / "tutorledger.sqlite3")
+    g = FakeSheets()
+    g.event_list = [ev("e1", "Анна 8 клас", 3, 15), ev("e2", "Дарина та Влада", 4, 16, 90),
+                    ev("e3", "Ірина (1,5 год)", 5, 17), ev("x1", "Манікюр", 6, 12), ev("x2", "Екзамен", 7, 10)]
+    sync_calendar(conn, conn.execute("SELECT * FROM users WHERE id=2").fetchone(), g, date(2026, 11, 28))
+    conn.execute("UPDATE children SET full_name='Демченко Анна Петрівна' WHERE name='Анна 8 клас'")
+    conn.execute("UPDATE users SET sheet_id='s1' WHERE id=2")
+    conn.execute("INSERT INTO sheet_roster(user_id, pib, grade) VALUES (2, 'Шевченко Ірина Василівна', '11')")
+    conn.close()
+    client.post("/api/mark", json={"event_id": "e2", "status": "done"})    # Дарина й Влада — проведено
+    page = client.get("/students").text
+    assert "3 дитини" in page and "3 назви" in page    # учні: Анна, Дарина, Влада; не зіставлено: Ірина, Манікюр, Екзамен
+    match = client.get("/students/match").text
+    assert "Схоже, не уроки" in match and "Манікюр" in match
+    import re
+    ids = re.findall(r'name="hide_ids" value="(\d+)"', match)
+    assert len(ids) == 2                         # Манікюр і Екзамен; Ірина схожа на рядок таблиці — не тут
+    client.post("/students/match", data={"action": "hide_selected", "hide_ids": ids})
+    assert "1 назва" in client.get("/students").text   # лишилась тільки Ірина
+    client.cookies.set("tl_session", login_cookie(1))
+    admin = client.get("/admin?y=2026&m=11").text
+    assert "Дітей цього місяця" in admin

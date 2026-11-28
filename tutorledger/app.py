@@ -71,6 +71,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     templates.env.filters["hours"] = fmt_hours
     templates.env.filters["money"] = fmt_money
     templates.env.filters["mask"] = stats.mask
+    templates.env.filters["plural"] = _plural
     templates.env.globals.update(MONTHS=MONTHS, MONTHS_GEN=MONTHS_GEN, WEEKDAYS=WEEKDAYS,
                                  CANCELLED_BY=CANCELLED_BY, PALETTE=PALETTE, DEMO=settings.demo,
                                  FORMATS=FORMATS)
@@ -332,8 +333,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                  WHERE tm.child_id=c.id AND t.hidden=0) AS active
                    FROM children c WHERE c.user_id=? ORDER BY c.name COLLATE NOCASE""", (uid,)
             ).fetchall()
+            today = jobs.kyiv_now().date()
+            m_start, m_end = month_bounds(today.year, today.month)
+            history = load_lessons(conn, c.owner, m_start - timedelta(days=730), m_end)
+            confirmed = stats.confirmed_child_ids(conn, uid, history)
+            real, unknown = stats.month_children([l for l in history if l.day >= m_start], confirmed)
             return render(request, "students.html", c, titles=titles, aliases=aliases, members=members,
-                          children=children, show_hidden=bool(hidden))
+                          children=children, show_hidden=bool(hidden), month_real=len(real),
+                          month_unknown=len(unknown), month_label=f"{MONTHS[today.month - 1].lower()}")
         finally:
             conn.close()
 
@@ -469,7 +476,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 except google.GoogleError as e:
                     error = f"Не вдалося прочитати таблицю: {e}"
             rows = _match_rows(conn, uid, roster)
+            today = jobs.kyiv_now().date()
+            history = load_lessons(conn, c.owner, today - timedelta(days=730), today + timedelta(days=62))
+            confirmed = stats.confirmed_child_ids(conn, uid, history)
+            from .titles import grade_from
+            suspicious = [r for r in rows if r["state"] == "todo" and r["ch"]["id"] not in confirmed
+                          and not (r["sug"] and r["sug"].candidates) and not grade_from(r["ch"]["name"])]
+            sus_ids = {r["ch"]["id"] for r in suspicious}
+            rows = [r for r in rows if r["ch"]["id"] not in sus_ids]
             return render(request, "match.html", c, rows=rows, roster=roster, error=error, msg=msg,
+                          suspicious=suspicious,
                           todo=sum(1 for r in rows if r["state"] == "todo"),
                           auto=sum(1 for r in rows if r["state"] == "auto"))
         finally:
@@ -501,6 +517,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if action == "auto":
                     done = matching.apply_confident(conn, uid, matching.load_roster(conn, uid))
                     msg = f"Підібрано автоматично: {len(done)}. Перевірте позначені «авто»."
+                elif action == "hide_selected":
+                    ids = [int(x) for x in form.getlist("hide_ids") if str(x).isdigit()]
+                    n = 0
+                    for cid in ids:
+                        n += conn.execute(
+                            """UPDATE titles SET hidden=1 WHERE user_id=? AND id IN (
+                                 SELECT tm.title_id FROM title_members tm WHERE tm.child_id=?
+                                 AND (SELECT COUNT(*) FROM title_members x WHERE x.title_id=tm.title_id)=1)""",
+                            (uid, cid)).rowcount
+                    msg = f"Сховано назв: {n}. Вони більше не рахуються в ЗП і не пишуться в таблицю."
                 elif action.startswith("hide:"):
                     cid = int(str(action)[5:])
                     # ховаємо назви, де ця «дитина» єдина (події, що не є уроками)
@@ -919,6 +945,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 
 # --- дрібниці ---------------------------------------------------------------------
+
+def _plural(n: int, one: str, few: str, many: str) -> str:
+    """Українська множина: 1 дитина, 2 дитини, 5 дітей."""
+    n = abs(int(n))
+    if n % 10 == 1 and n % 100 != 11:
+        return one
+    if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+        return few
+    return many
+
 
 def _parse_date(s: str) -> date | None:
     try:

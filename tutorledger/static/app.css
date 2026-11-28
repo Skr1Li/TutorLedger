@@ -235,3 +235,5 @@ a.strong { font-weight: 600; }
 .cal-row { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .cal-row:last-of-type { border-bottom: 0; }
 .other-cals { margin-top: 8px; }
+.card.suspicious { border-left: 5px solid var(--muted); }
+.month-kids { border-left: 5px solid var(--ok); }

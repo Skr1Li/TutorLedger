@@ -9,7 +9,8 @@
 </div>
 
 <div class="stats wide">
-  <div class="stat"><span>Дітей</span><b>{{ st.children_total }}</b><small>нових: {{ st.children_new }}</small></div>
+  <div class="stat"><span>Дітей цього місяця</span><b>{{ st.children_total }}</b><small>нових: {{ st.children_new }}</small>
+    {% if st.children_unconfirmed %}<small class="warn-text">ще не зіставлено: {{ st.children_unconfirmed }}</small>{% endif %}</div>
   <div class="stat"><span>Уроків</span><b>{{ st.lessons }}</b><small>проведено {{ st.done }} · скасовано {{ st.cancelled }}</small></div>
   <div class="stat"><span>Годин</span><b>{{ st.hours|hours }}</b><small>без скасованих</small></div>
   <div class="stat"><span>Непозначено</span><b class="{{ 'warn-text' if st.unmarked }}">{{ st.unmarked }}</b><small>минулі уроки</small></div>
@@ -39,7 +40,7 @@
           {% if not u.refresh_token %} · <span class="err">немає доступу Google</span>{% endif %}</div>
       </td>
       <td class="r" data-label="Год/тиж">{{ t.hours_per_week|hours }}</td>
-      <td class="r" data-label="Дітей">{{ t.children }}</td>
+      <td class="r" data-label="Дітей">{{ t.children }}{% if t.unconfirmed %}<div class="warn-text small" title="назви з календаря, ще не зіставлені з таблицею">+{{ t.unconfirmed }} ?</div>{% endif %}</td>
       <td class="r" data-label="Уроки">{{ t.done }}/{{ t.lessons }}{% if t.unmarked %}<div class="warn-text small">{{ t.unmarked }} непозн.</div>{% endif %}</td>
       <td class="r" data-label="ЗП">{{ t.earned|money }}{% if t.planned %}<div class="planned small">+{{ t.planned|money }}</div>{% endif %}</td>
       <td class="r" data-label="Виплачено">{{ p.paid|money }}</td>

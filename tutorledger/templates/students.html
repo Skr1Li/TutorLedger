@@ -1,6 +1,12 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Учні та групи</h1>
+<div class="card month-kids">
+  <b>Цього місяця ({{ month_label }}): {{ month_real }} {{ month_real|plural('дитина', 'дитини', 'дітей') }}</b>
+  <div class="muted small">з проведеними або запланованими уроками</div>
+  {% if month_unknown %}<div class="small warn-text">Ще {{ month_unknown }} {{ month_unknown|plural('назва', 'назви', 'назв') }} з календаря не зіставлено з таблицею —
+    <a href="/students/match">зіставити або сховати, якщо це не уроки</a></div>{% endif %}
+</div>
 <p class="muted small">Список складається з назв подій календаря. Тут можна об'єднати дві назви однієї дитини,
   задати колір, свою ціну, сховати назву (наприклад, не урок) і вказати учасників групи.</p>
 <div class="toolbar">

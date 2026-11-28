@@ -18,6 +18,27 @@
 {% endif %}
 
 <form method="post" action="/students/match" class="match-form">
+{% if suspicious and not c.readonly %}
+  <div class="card suspicious">
+    <b>Схоже, не уроки ({{ suspicious|length }})</b>
+    <p class="muted small">Ці назви з календаря не схожі ні на кого з таблиці й жодного разу не були проведені.
+      Позначте те, що не є уроками (свята, власні пари, справи), і сховайте — вони перестануть рахуватися в ЗП і в кількості дітей.
+      Нового учня тут не позначайте — впишіть йому ПІБ нижче.</p>
+    {% for r in suspicious %}
+      <label class="check"><input type="checkbox" name="hide_ids" value="{{ r.ch.id }}"> {{ r.ch.name }}
+        {% if r.titles and r.titles[0] != r.ch.name %}<span class="muted small">(«{{ r.titles[0] }}»)</span>{% endif %}</label>
+    {% endfor %}
+    <div class="row"><button type="button" class="link small" data-check-all>вибрати всі</button>
+      <span class="grow"></span><button class="btn ghost small" name="action" value="hide_selected">Сховати вибрані</button></div>
+    <details class="small"><summary>Це учні, яких ще немає в таблиці</summary>
+      {% for r in suspicious %}
+      <div class="row match-fields"><span class="grow">{{ r.ch.name }}</span>
+        <input type="hidden" name="pib_{{ r.ch.id }}" value="">
+        <input name="pibx_{{ r.ch.id }}" placeholder="ПІБ" class="grow"></div>
+      {% endfor %}
+    </details>
+  </div>
+{% endif %}
 {% for r in rows %}{% set ch = r.ch %}{% set sug = r.sug %}
   <div class="card match {{ r.state }}">
     <div class="row">
@@ -69,6 +90,10 @@
 {% endblock %}
 {% block scripts %}<script>
 document.addEventListener("click", (ev) => {
+  if (ev.target.closest("[data-check-all]")) {
+    document.querySelectorAll('input[name="hide_ids"]').forEach((i) => { i.checked = true; });
+    return;
+  }
   const b = ev.target.closest("[data-pick]");
   if (!b) return;
   const sel = document.querySelector(`select[name="pib_${b.dataset.pick}"]`);

@@ -101,6 +101,7 @@ class TeacherStats:
     children: int = 0
     trials: int = 0
     trials_converted: int = 0
+    unconfirmed: int = 0            # назви з календаря, ще не зіставлені з таблицею
     online: int = 0
     offline: int = 0
     earned: float = 0.0
@@ -117,6 +118,7 @@ class SchoolStats:
     teachers: list[TeacherStats]
     children_total: int = 0
     children_new: int = 0
+    children_unconfirmed: int = 0
     lessons: int = 0
     done: int = 0
     cancelled: int = 0
@@ -142,6 +144,28 @@ class SchoolStats:
     trend: list[dict] = field(default_factory=list)          # 6 місяців
 
 
+def confirmed_child_ids(conn: sqlite3.Connection, user_id: int, history: list[Lesson]) -> set[int]:
+    """Хто справді учень: зіставлений з рядком таблиці (є ПІБ), пробний або мав проведений урок.
+    Решта назв з календаря («Манікюр», «Екзамен», власні пари) дітьми не рахуються."""
+    ids = {r["id"] for r in conn.execute(
+        "SELECT id FROM children WHERE user_id=? AND (full_name<>'' OR status='trial')", (user_id,))}
+    for lesson in history:
+        if lesson.confirmed:
+            ids.update(m.child_id for m in lesson.paid_members())
+    return ids
+
+
+def month_children(lessons: list[Lesson], confirmed: set[int]) -> tuple[set[int], set[int]]:
+    """(учні з уроками цього місяця, назви з уроками цього місяця, які ще не підтверджені як учні)."""
+    real, unknown = set(), set()
+    for lesson in lessons:
+        if lesson.status == "cancelled" and not lesson.late_paid:
+            continue
+        for m in lesson.members:
+            (real if m.child_id in confirmed else unknown).add(m.child_id)
+    return real, unknown
+
+
 def _child_key(user_id: int, m) -> str:
     return normalize(m.full_name) if m.full_name.strip() else f"{user_id}:{m.child_id}"
 
@@ -165,10 +189,13 @@ def school_stats(conn: sqlite3.Connection, year: int, month: int, now) -> School
             continue
         ts = TeacherStats(u)
         month_lessons = [l for l in everything if m_start <= l.day < m_end]
+        confirmed = confirmed_child_ids(conn, u["id"], everything)
         for l in everything:
             if l.status == "cancelled" and not l.late_paid:
                 continue
             for m in l.members:
+                if m.child_id not in confirmed:
+                    continue
                 key = _child_key(u["id"], m)
                 if key not in first_seen or l.day < first_seen[key]:
                     first_seen[key] = l.day
@@ -207,6 +234,8 @@ def school_stats(conn: sqlite3.Connection, year: int, month: int, now) -> School
                                        else len(l.members))
             if l.status != "cancelled" or l.late_paid:
                 for m in l.members:
+                    if m.child_id not in confirmed:
+                        continue
                     key = _child_key(u["id"], m)
                     teacher_children.add(key)
                     children_month.add(key)
@@ -214,6 +243,8 @@ def school_stats(conn: sqlite3.Connection, year: int, month: int, now) -> School
                 for m in l.members:
                     trial_children[m.child_id] = m.status
         ts.children = len(teacher_children)
+        ts.unconfirmed = len(month_children(month_lessons, confirmed)[1])
+        st.children_unconfirmed += ts.unconfirmed
         ts.trials = len(trial_children)
         ts.trials_converted = sum(1 for s in trial_children.values() if s == "regular")
         ts.hours = round(ts.hours, 2)
