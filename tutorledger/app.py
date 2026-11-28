@@ -68,6 +68,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
+    # На робочому сервері шаблони читаються один раз: інакше під час оновлення новий шаблон
+    # може підхопитися раніше за новий код (так було з фільтром plural).
+    templates.env.auto_reload = settings.demo
     templates.env.filters["hours"] = fmt_hours
     templates.env.filters["money"] = fmt_money
     templates.env.filters["mask"] = stats.mask
