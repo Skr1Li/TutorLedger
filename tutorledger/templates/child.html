@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="/students" class="link">‹ Учні</a></p>
+<h1>{{ child.name }}</h1>
+<p class="muted">{{ child.full_name or 'ПІБ не вказано' }}{% if child.grade %} · {{ child.grade }} клас{% endif %}</p>
+<h2>Історія уроків</h2>
+{% for l, m in items %}
+<div class="card hist {{ l.status or 'todo' }}">
+  <div class="row">
+    <b>{{ l.start.strftime('%d.%m.%Y') }}</b>
+    <span class="muted small">{{ WEEKDAYS[l.start.weekday()] }} {{ l.start.strftime('%H:%M') }} · {{ m.hours|hours }} год · {{ 'група' if l.is_group else 'інд.' }}</span>
+    <span class="grow"></span>
+    {% if l.status == 'done' and m.absent %}<span class="chip bad">не був(ла)</span>
+    {% elif l.status == 'done' %}<span class="chip ok">проведено</span>
+    {% elif l.status == 'cancelled' %}<span class="chip bad">скасовано · {{ CANCELLED_BY.get(l.cancelled_by, '') }}{% if l.late %}, пізно{% endif %}</span>
+    {% else %}<span class="chip">заплановано</span>{% endif %}
+  </div>
+  {% if l.topic %}<div class="topic">{{ l.topic }}</div>{% endif %}
+  {% if l.note %}<div class="muted small pre">{{ l.note }}</div>{% endif %}
+</div>
+{% else %}
+<p class="muted">Уроків ще немає.</p>
+{% endfor %}
+{% endblock %}

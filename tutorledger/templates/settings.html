@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Налаштування</h1>
+{% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
+{% if warn == 'scopes' %}<div class="banner warn">Google не дав доступ до календаря або таблиць. Вийдіть і під час входу поставте всі галочки.</div>{% endif %}
+<p class="muted small">{{ c.owner.name }} · {{ c.owner.email }}{% if c.owner.role == 'admin' %} · адміністратор{% endif %}</p>
+
+<section class="card">
+  <h2>Календар з уроками</h2>
+  {% if cal_error %}<div class="banner warn">{{ cal_error }}</div>{% endif %}
+  <form method="post" action="/settings">
+    <input type="hidden" name="action" value="calendar">
+    {% for cal in calendars %}
+      <label class="radio-row"><input type="radio" name="calendar_id" value="{{ cal.id }}" {{ 'checked' if cal.id == c.owner.calendar_id }}>
+        <span class="dot" style="background: {{ cal.backgroundColor or '#999' }}"></span> {{ cal.summary }}{% if cal.primary %} <span class="muted small">(основний)</span>{% endif %}</label>
+      <input type="hidden" name="calendar_name_{{ cal.id }}" value="{{ cal.summary }}">
+    {% endfor %}
+    {% if calendars %}<button class="btn primary">Зберегти і синхронізувати</button>{% endif %}
+  </form>
+  {% if c.owner.calendar_id %}<p class="muted small">Зараз: {{ c.owner.calendar_name or c.owner.calendar_id }}. Синхронізація в один бік: календар → журнал.</p>{% endif %}
+</section>
+
+<section class="card" id="sheet">
+  <h2>Google Таблиця</h2>
+  {% if c.owner.sheet_id %}
+    <p><a target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/{{ c.owner.sheet_id }}/edit">Відкрити прив'язану таблицю ↗</a></p>
+  {% endif %}
+  <form method="post" action="/settings">
+    <input type="hidden" name="action" value="sheet_link">
+    <label class="field">Посилання на вашу таблицю «Облік уроків»
+      <input name="sheet_url" placeholder="https://docs.google.com/spreadsheets/d/…" required></label>
+    <button class="btn primary">{{ 'Замінити' if c.owner.sheet_id else "Прив'язати" }}</button>
+  </form>
+  <p class="muted small">Таблиця має бути вашою або відкритою вам на редагування. Застосунок шукає вкладку місяця
+    («Листопад»), колонки «Індив / Пара/група» і рядок «Пробне», а учнів — за ПІБ.</p>
+  <form method="post" action="/settings" onsubmit="return confirm('Створити нову таблицю «Облік уроків» у вашому Google Диску?')">
+    <input type="hidden" name="action" value="sheet_create">
+    <button class="btn ghost">Створити нову таблицю за зразком</button>
+  </form>
+  {% if c.owner.sheet_id %}
+  <form method="post" action="/settings" onsubmit="return confirm(&quot;Відв'язати таблицю? Сама таблиця не видаляється.&quot;)">
+    <input type="hidden" name="action" value="sheet_unlink"><button class="link small">Відв'язати</button>
+  </form>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Ставки</h2>
+  {% if c.is_admin %}
+  <form method="post" action="/settings" class="row">
+    <input type="hidden" name="action" value="rates">
+    <label class="field">Індивідуальна, грн/год<input name="rate_ind" class="num" inputmode="decimal" value="{{ c.owner.rate_ind|money }}"></label>
+    <label class="field">Пара/група, грн/год з дитини<input name="rate_grp" class="num" inputmode="decimal" value="{{ c.owner.rate_grp|money }}"></label>
+    <button class="btn primary">Зберегти</button>
+  </form>
+  {% else %}
+  <p>Індивідуальна: <b>{{ c.owner.rate_ind|money }} грн/год</b> · Пара/група: <b>{{ c.owner.rate_grp|money }} грн/год</b> з кожної дитини</p>
+  <p class="muted small">Ставки змінюють адміністратори центру. Свою ціну для окремого учня чи групи можна задати в розділі «Учні».</p>
+  {% endif %}
+</section>
+
+{% if c.is_admin %}
+<section class="card"><h2>Адміністрування</h2><a class="btn ghost" href="/admin">Доступ, ставки, зведення ЗП</a></section>
+{% endif %}
+{% endblock %}

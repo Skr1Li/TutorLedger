@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% from "_macros.html" import lesson_card, report_box %}
+{% block content %}
+{% if warning %}<div class="banner warn">{{ warning }}</div>{% endif %}
+{% if not c.owner.calendar_id %}
+  <div class="banner info">Спершу виберіть календар з уроками в <a href="/settings">налаштуваннях</a>.</div>
+{% endif %}
+
+<section class="first">
+  <div class="first-label">Сьогодні першим</div>
+  {% if first %}
+    {{ lesson_card(first, c, now) }}
+  {% else %}
+    <p class="muted">На сьогодні уроків більше немає.</p>
+  {% endif %}
+</section>
+
+{% if last_report and not last_report.ok %}{{ report_box(last_report, compact=True) }}{% endif %}
+
+<div class="toolbar">
+  <div class="seg">
+    <a href="/?view=week&d={{ anchor }}" class="{{ 'on' if view == 'week' }}">Тиждень</a>
+    <a href="/?view=month&d={{ anchor }}" class="{{ 'on' if view == 'month' }}">Місяць</a>
+  </div>
+  <div class="nav">
+    <a class="btn ghost icon" href="/?view={{ view }}&d={{ prev_d }}" aria-label="Назад">‹</a>
+    <a class="btn ghost small" href="/?view={{ view }}">Сьогодні</a>
+    <a class="btn ghost icon" href="/?view={{ view }}&d={{ next_d }}" aria-label="Вперед">›</a>
+  </div>
+</div>
+<h2 class="period">{{ label }} <a class="small link" href="/?view={{ view }}&d={{ anchor }}&refresh=1" title="Оновити з календаря">⟳</a></h2>
+
+{% for d, items in days.items() %}
+  {% if items or view == 'week' %}
+  <section class="day {{ 'today' if d == today }}" id="d{{ d }}">
+    <h3>{{ WEEKDAYS[d.weekday()] }}, {{ d.day }} {{ MONTHS_GEN[d.month - 1] }}
+      {% if items %}<span class="muted small">{{ items|length }} ур.</span>{% endif %}</h3>
+    {% for l in items %}{{ lesson_card(l, c, now) }}{% else %}<p class="muted small empty">Без уроків</p>{% endfor %}
+  </section>
+  {% endif %}
+{% endfor %}
+
+<dialog id="mark">
+  <form method="dialog" id="mark-form">
+    <h3 id="mark-title"></h3>
+    <p class="muted small" id="mark-when"></p>
+    <fieldset class="seg wide" id="mark-status">
+      <label><input type="radio" name="status" value="">Не позначено</label>
+      <label><input type="radio" name="status" value="done">Проведено</label>
+      <label><input type="radio" name="status" value="cancelled">Скасовано</label>
+    </fieldset>
+    <div id="cancel-box" hidden>
+      <p class="label">Хто скасував?</p>
+      <fieldset class="seg wide">
+        {% for k, v in CANCELLED_BY.items() %}<label><input type="radio" name="cancelled_by" value="{{ k }}">{{ v|capitalize }}</label>{% endfor %}
+      </fieldset>
+      <label class="check"><input type="checkbox" name="late"> Пізнє скасування</label>
+      <p class="muted small">Скасований урок не оплачується.</p>
+    </div>
+    <div id="attend-box" hidden>
+      <p class="label">Хто був на уроці?</p>
+      <div id="attend"></div>
+      <p class="muted small">Відсутня дитина не оплачується.</p>
+    </div>
+    <label class="field">Тема<input name="topic" maxlength="500" autocomplete="off"></label>
+    <label class="field">Нотатка<textarea name="note" rows="3" maxlength="2000"></textarea></label>
+    <label class="check"><input type="checkbox" name="trial"> Пробний урок (у таблиці — рядок «Пробне»)</label>
+    <div class="dialog-actions">
+      <button value="cancel" class="btn ghost" formnovalidate>Закрити</button>
+      <button value="save" class="btn primary" id="mark-save">Зберегти</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script>window.LESSONS = {{ lessons_json|safe }};</script>
+<script>initSchedule();</script>
+{% endblock %}

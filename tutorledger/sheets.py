@@ -504,7 +504,8 @@ def sync_month(
             reqs.append(_write(sid, r, c, want, planned))
             rep.written += 1
             record[(key, ck)] = want
-        else:
+        elif want is not None:
+            # Порожньо в журналі, а в клітинці ручне число — просто лишаємо, без шуму у звіті.
             label = "план" if ck.startswith("plan") else f"{ck[1:-1]} число"
             rep.conflicts.append(
                 f"{grid.text(r, 0)}, {label}: у таблиці {_h(cur)}, у журналі {_h(want)} — ручне значення залишено"

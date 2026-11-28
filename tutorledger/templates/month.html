@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="toolbar">
+  <a class="btn ghost icon" href="/month?y={{ prev[0] }}&m={{ prev[1] }}" aria-label="Попередній">‹</a>
+  <h1 class="grow center">{{ MONTHS[m - 1] }} {{ y }}</h1>
+  <a class="btn ghost icon" href="/month?y={{ nxt[0] }}&m={{ nxt[1] }}" aria-label="Наступний">›</a>
+</div>
+<div class="stats">
+  <div class="stat"><span>Проведено</span><b>{{ rep.earned|money }} грн</b></div>
+  <div class="stat"><span>Заплановано</span><b class="planned">{{ rep.planned|money }} грн</b></div>
+  <div class="stat"><span>Разом</span><b>{{ rep.total|money }} грн</b></div>
+</div>
+<p class="muted small">ЗП рахується лише з проведених уроків: без скасованих і без відсутніх дітей.
+  «Заплановано» — уроки з календаря, які ще не позначені.</p>
+<div class="table-wrap">
+<table class="month">
+  <thead><tr><th>Учень</th><th>Дати</th><th class="r">Год</th><th class="r">Сума</th></tr></thead>
+  <tbody>
+  {% for ch in rep.children %}
+    <tr>
+      <td><a href="/students/child/{{ ch.child_id }}">{{ ch.full_name or ch.name }}</a>
+        {% if not ch.full_name %}<div class="warn-text small">немає ПІБ</div>{% endif %}</td>
+      <td class="small">{% for d in ch.done_dates|sort %}{{ d.day }}{% if not loop.last %}, {% endif %}{% endfor %}
+        {% if ch.planned_hours %}<div class="planned small">+ {{ ch.planned_hours|hours }} год заплан.</div>{% endif %}</td>
+      <td class="r">{{ (ch.hours_ind + ch.hours_grp)|hours }}
+        {% if ch.hours_ind and ch.hours_grp %}<div class="muted small">{{ ch.hours_ind|hours }} інд / {{ ch.hours_grp|hours }} гр</div>{% endif %}</td>
+      <td class="r">{{ ch.amount|money }}{% if ch.planned_amount %}<div class="planned small">+{{ ch.planned_amount|money }}</div>{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="4" class="muted">Уроків немає.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="row">
+  <a class="btn ghost small" href="/month/export?y={{ y }}&m={{ m }}&format=csv">Завантажити CSV</a>
+  <a class="btn ghost small" href="/month/export?y={{ y }}&m={{ m }}&format=json">JSON</a>
+</p>
+{% endblock %}

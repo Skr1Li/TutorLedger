@@ -1,0 +1,57 @@
+{% macro lesson_card(l, c, now) -%}
+<article class="lesson {{ l.status or 'todo' }}{% if l.end < now and not l.status %} overdue{% endif %}" style="--c: {{ l.color }}" data-id="{{ l.event_id }}">
+  <div class="time">{{ l.start.strftime('%H:%M') }}<small>{{ l.end.strftime('%H:%M') }}</small></div>
+  <div class="body">
+    <div class="name">{{ l.display_title }}{% if l.trial %} <span class="chip">пробне</span>{% endif %}</div>
+    {% if l.is_group %}<div class="members">
+      {% for m in l.members %}<span class="{{ 'absent' if l.status == 'done' and m.absent }}">{{ m.name }}</span>{% if not loop.last %}, {% endif %}{% endfor %}
+    </div>{% endif %}
+    {% if l.topic %}<div class="topic">{{ l.topic }}</div>{% endif %}
+    <div class="state">
+      {% if l.status == 'done' %}<span class="chip ok">Проведено</span>
+      {% elif l.status == 'cancelled' %}<span class="chip bad">Скасовано · {{ CANCELLED_BY.get(l.cancelled_by, '') }}{% if l.late %}, пізно{% endif %}</span>
+      {% elif l.end < now %}<span class="chip warn">Не позначено</span>
+      {% endif %}
+      <span class="muted small">{{ l.duration_hours|hours }} год{% if l.status != 'cancelled' %} · {{ l.amount|money }} грн{% endif %}</span>
+    </div>
+  </div>
+  {% if not c.readonly %}
+  <div class="actions">
+    {% if l.status != 'done' %}<button class="btn ok" data-act="done">Проведено</button>{% endif %}
+    {% if l.status != 'cancelled' %}<button class="btn ghost" data-act="cancel">Скасовано</button>{% endif %}
+    <button class="btn ghost icon" data-act="edit" aria-label="Тема і нотатка">✎</button>
+  </div>
+  {% endif %}
+</article>
+{%- endmacro %}
+
+{% macro report_box(r, compact=False) -%}
+{% if r %}
+<div class="report {{ 'ok' if r.ok else 'bad' }}">
+  <div class="report-head">
+    <b>{{ 'Таблицю оновлено' if r.ok else 'Оновлення з помилками' }}</b>
+    <span class="muted small">{{ r.created_at }} UTC · {{ 'автоматично' if r.trigger == 'auto' else 'вручну' }}</span>
+  </div>
+  {% for p in r.problems %}<div class="err">{{ p }}</div>{% endfor %}
+  {% for it in r.months %}
+  <div class="report-month">
+    <div><b>{{ it.month }}</b>: ЗП {{ it.total|money }} грн, з них заплановано {{ it.planned|money }} грн
+      {% if r.show_first_half %}· ЗП 1–15: {{ it.first_half|money }} грн{% endif %}</div>
+    {% if it.error %}<div class="err">{{ it.error }}</div>{% endif %}
+    {% if it.sheet and not compact %}
+      {% set s = it.sheet %}
+      <div class="muted small">Вкладка «{{ s.tab }}»{% if s.created_tab %} (створено){% endif %} · записано клітинок: {{ s.written }}
+        {% if s.sheet_total is not none %} · «Всього:» у таблиці {{ s.sheet_total|money }} грн{% endif %}</div>
+      {% if s.inserted %}<div class="small">Додано учнів: {{ s.inserted|join(', ') }}</div>{% endif %}
+      {% for e in s.errors %}<div class="err small">Помилка: {{ e }}</div>{% endfor %}
+      {% for w in s.warnings %}<div class="warn-text small">{{ w }}</div>{% endfor %}
+      {% if s.skipped_deleted %}<div class="small muted">Рядки видалено вручну, не відновлюю: {{ s.skipped_deleted|join(', ') }}</div>{% endif %}
+      {% if s.conflicts %}<details class="small"><summary>Ручні значення не змінено ({{ s.conflicts|length }})</summary>
+        <ul>{% for x in s.conflicts[:40] %}<li>{{ x }}</li>{% endfor %}</ul></details>{% endif %}
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% if r.missing_pib %}<div class="warn-text">Немає ПІБ: {{ r.missing_pib|join(', ') }} — <a href="/students">заповнити</a></div>{% endif %}
+</div>
+{% endif %}
+{%- endmacro %}

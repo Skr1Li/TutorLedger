@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f5d8a">
+<title>{% block title %}Журнал уроків{% endblock %}</title>
+<link rel="stylesheet" href="/static/app.css?v=1">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/static/manifest.json">
+</head>
+<body>
+{% if c %}
+<header class="top">
+  <a class="brand" href="/">Журнал уроків</a>
+  <form method="post" action="/logout"><button class="link small" title="{{ c.viewer.email }}">Вийти</button></form>
+</header>
+{% if c.readonly %}
+<div class="banner info">
+  Ви переглядаєте журнал <b>{{ c.owner.name or c.owner.email }}</b> — лише читання.
+  <form method="post" action="/admin/view" class="inline"><button class="link">Повернутися до свого</button></form>
+</div>
+{% endif %}
+{% endif %}
+<main>
+{% block content %}{% endblock %}
+</main>
+{% if c %}
+<nav class="tabs">
+  {% set p = request.url.path %}
+  <a href="/" class="{{ 'on' if p == '/' }}"><span>📅</span>Розклад</a>
+  <a href="/students" class="{{ 'on' if p.startswith('/students') }}"><span>👧</span>Учні</a>
+  <a href="/month" class="{{ 'on' if p.startswith('/month') }}"><span>💰</span>Місяць</a>
+  <a href="/sheet" class="{{ 'on' if p.startswith('/sheet') }}"><span>📊</span>Таблиця</a>
+  <a href="/settings" class="{{ 'on' if p.startswith('/settings') }}"><span>⚙️</span>Ще</a>
+</nav>
+{% endif %}
+<div id="toast" class="toast" hidden></div>
+<script src="/static/app.js?v=1"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

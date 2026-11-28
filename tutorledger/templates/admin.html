@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "_macros.html" import report_box %}
+{% block content %}
+<h1>Адміністрування</h1>
+{% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
+
+<section class="card">
+  <h2>Зведення ЗП · {{ MONTHS[m - 1] }} {{ y }}</h2>
+  <div class="table-wrap">
+  <table class="month">
+    <thead><tr><th>Репетитор</th><th class="r">Проведено</th><th class="r">Заплан.</th><th>Таблиця</th><th></th></tr></thead>
+    <tbody>
+    {% for row in rows %}{% set u = row.u %}
+    <tr>
+      <td>{{ u.name or u.email }}<div class="muted small">{{ u.email }}{% if u.role == 'admin' %} · адмін{% endif %}</div></td>
+      <td class="r">{{ row.rep.earned|money }}</td>
+      <td class="r planned">{{ row.rep.planned|money }}</td>
+      <td class="small">
+        {% if not u.sheet_id %}<span class="muted">не прив'язано</span>
+        {% elif row.last %}<span class="{{ 'ok-text' if row.last.ok else 'err' }}">{{ 'ОК' if row.last.ok else 'помилки' }}</span> <span class="muted">{{ row.last.created_at[:16] }}</span>
+        {% else %}<span class="muted">ще не оновлювалась</span>{% endif %}
+        {% if not u.refresh_token %}<div class="err">немає доступу Google</div>{% endif %}
+      </td>
+      <td>
+        <form method="post" action="/admin/view"><input type="hidden" name="user_id" value="{{ u.id }}"><button class="btn ghost small">Журнал</button></form>
+      </td>
+    </tr>
+    <tr class="sub"><td colspan="5">
+      <form method="post" action="/admin" class="row small">
+        <input type="hidden" name="action" value="rates"><input type="hidden" name="user_id" value="{{ u.id }}">
+        Ставки: <input class="num" name="rate_ind" value="{{ u.rate_ind|money }}" inputmode="decimal" aria-label="Індивідуальна"> інд,
+        <input class="num" name="rate_grp" value="{{ u.rate_grp|money }}" inputmode="decimal" aria-label="Групова"> груп
+        <button class="btn ghost small">Зберегти</button>
+      </form>
+    </td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="muted small">«Журнал» відкриває розклад репетитора лише для читання; налаштування календаря й таблиці там можна змінювати.</p>
+</section>
+
+<section class="card">
+  <h2>Доступ</h2>
+  <form method="post" action="/admin" class="row">
+    <input type="hidden" name="action" value="allow">
+    <input class="grow" type="email" name="email" placeholder="адреса@gmail.com" required>
+    <select name="role"><option value="tutor">репетитор</option><option value="admin">адміністратор</option></select>
+    <button class="btn primary">Додати</button>
+  </form>
+  <ul class="plain">
+    {% for e in env_admins %}<li>{{ e }} <span class="chip">адмін із .env</span></li>{% endfor %}
+    {% for a in allow %}
+    <li class="row">
+      <span class="grow">{{ a.email }} <span class="chip">{{ 'адмін' if a.role == 'admin' else 'репетитор' }}</span></span>
+      <form method="post" action="/admin" onsubmit="return confirm('Забрати доступ у {{ a.email }}?')">
+        <input type="hidden" name="action" value="remove"><input type="hidden" name="email" value="{{ a.email }}">
+        <button class="link small">забрати доступ</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="muted small">Поки застосунок не пройшов перевірку Google, увійти можуть не більше 100 різних акаунтів.</p>
+</section>
+{% endblock %}
