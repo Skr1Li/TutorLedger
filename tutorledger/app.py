@@ -157,7 +157,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # --- вхід -------------------------------------------------------------------
     @app.get("/login", response_class=HTMLResponse)
     def login(request: Request, error: str = ""):
-        return render(request, "login.html", None, error=error)
+        return render(request, "login.html", None, error=error,
+                      google_ready=bool(settings.google_client_id and settings.google_client_secret))
 
     @app.get("/auth/start")
     def auth_start(request: Request):

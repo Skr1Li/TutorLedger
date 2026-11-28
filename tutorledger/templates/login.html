@@ -14,6 +14,9 @@
     <a class="btn primary big" href="/demo/login?who=tutor">Увійти як вчитель</a>
     <a class="btn ghost big" href="/demo/login?who=admin">Увійти як адміністратор</a>
   </div>
+  {% elif not google_ready %}
+  <div class="banner warn">Вхід через Google ще не налаштовано: на сервері в <code>.env</code> немає
+    GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET.</div>
   {% else %}
   <a class="btn primary big" href="/auth/start">Увійти через Google</a>
   <p class="muted small">Google може показати попередження «Застосунок не перевірено» — це внутрішній інструмент центру.

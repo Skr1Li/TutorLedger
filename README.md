@@ -17,7 +17,7 @@
 Локальна перевірка без Google (тестові уроки й тестова таблиця):
 ```bash
 uv sync
-uv run tutorledger demo          # http://localhost:8000 ; --reset — почати з чистих даних
+uv run tutorledger demo --port 8001   # http://localhost:8001 ; --reset — почати з чистих даних
 ```
 
 Розробка:
