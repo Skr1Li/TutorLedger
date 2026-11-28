@@ -7,7 +7,7 @@
     {% if l.is_group %}<div class="members">
       {% for m in l.members %}<span class="{{ 'absent' if l.status == 'done' and m.absent and not m.absent_late }}{{ ' late' if l.status == 'done' and m.absent_late }}">{{ m.name }}</span>{% if not loop.last %}, {% endif %}{% endfor %}
     </div>{% endif %}
-    {% if l.location %}<div class="small muted">📍 {{ l.location }}</div>{% endif %}
+    {% if l.location %}<div class="small muted loc">📍 {{ l.location }}</div>{% endif %}
     {% if l.topic %}<div class="topic">{{ l.topic }}</div>{% endif %}
     {% if l.homework %}<div class="hw">{{ l.homework }}</div>{% endif %}
     {% if l.prev and (prep or not l.status) and (l.prev.topic or l.prev.homework or l.prev.next_plan) %}

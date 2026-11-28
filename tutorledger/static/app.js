@@ -246,6 +246,11 @@ function initSchedule() {
   });
 
   document.addEventListener("click", async (ev) => {
+    const compactCard = ev.target.closest(".compact .lesson");
+    if (compactCard && !ev.target.closest("a, button, summary, input, select, textarea")) {
+      compactCard.classList.toggle("expanded");
+      return;
+    }
     const btn = ev.target.closest("[data-act]");
     if (!btn) return;
     const card = btn.closest(".lesson");

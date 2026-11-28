@@ -24,16 +24,16 @@
   <span class="muted small">📋 біля учня — скопіювати рядок лише про нього.</span>
 </div>
 <div class="table-wrap">
-<table class="month">
+<table class="month stack">
   <thead><tr><th class="copy-col"></th><th>Учень</th><th>Дати</th><th class="r">Год</th><th class="r">Сума</th></tr></thead>
   <tbody>
   {% for ch in rep.children %}
     <tr>
-      <td class="copy-col">{% if ch.done_dates or ch.late_dates %}<button class="copy-child" type="button" data-copy-child="{{ ch.child_id }}"
+      <td class="copy-col c-copy">{% if ch.done_dates or ch.late_dates %}<button class="copy-child" type="button" data-copy-child="{{ ch.child_id }}"
           title="Скопіювати рядок" aria-label="Скопіювати рядок про {{ ch.full_name or ch.name }}">📋</button>{% endif %}</td>
-      <td><a href="/students/child/{{ ch.child_id }}">{{ ch.full_name or ch.name }}</a>
+      <td class="c-name"><a href="/students/child/{{ ch.child_id }}">{{ ch.full_name or ch.name }}</a>
         {% if not ch.full_name %}<div class="warn-text small">немає ПІБ</div>{% endif %}</td>
-      <td class="small">
+      <td class="small c-full">
         {% for p in ch.sorted_parts() %}
         <div class="part">
           <span class="chip {{ 'grp' if p.group else '' }}">{{ p.label }}</span>
@@ -42,9 +42,9 @@
           {% if p.planned_hours %}<div class="planned small">+ {{ p.planned_hours|hours }} год заплан.</div>{% endif %}
         </div>
         {% endfor %}</td>
-      <td class="r">{{ (ch.hours_ind + ch.hours_grp)|hours }}
+      <td class="r" data-label="Год">{{ (ch.hours_ind + ch.hours_grp)|hours }}
         {% if ch.hours_ind and ch.hours_grp %}<div class="muted small">{{ ch.hours_ind|hours }} інд / {{ ch.hours_grp|hours }} гр</div>{% endif %}</td>
-      <td class="r">{{ ch.amount|money }}{% if ch.planned_amount %}<div class="planned small">+{{ ch.planned_amount|money }}</div>{% endif %}</td>
+      <td class="r" data-label="Сума">{{ ch.amount|money }}{% if ch.planned_amount %}<div class="planned small">+{{ ch.planned_amount|money }}</div>{% endif %}</td>
     </tr>
   {% else %}
     <tr><td colspan="5" class="muted">Уроків немає.</td></tr>

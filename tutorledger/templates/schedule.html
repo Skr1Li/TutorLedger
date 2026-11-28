@@ -30,6 +30,8 @@
 </div>
 <h2 class="period">{{ label }} <a class="small link" href="/?view={{ view }}&d={{ anchor }}&refresh=1" title="Оновити з календаря">⟳</a></h2>
 
+<div class="days{{ ' compact' if view == 'month' }}">
+{% if view == 'month' %}<p class="muted small hint">Торкніться уроку, щоб побачити деталі й позначити його.</p>{% endif %}
 {% for d, items in days.items() %}
   {% if items or view == 'week' %}
   <section class="day {{ 'today' if d == today }}" id="d{{ d }}">
@@ -39,6 +41,7 @@
   </section>
   {% endif %}
 {% endfor %}
+</div>
 
 <dialog id="mark">
   <form method="dialog" id="mark-form">

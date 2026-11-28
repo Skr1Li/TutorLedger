@@ -39,25 +39,25 @@
 <section class="card">
   <h2>Виплати</h2>
   <div class="table-wrap">
-  <table class="month">
+  <table class="month stack">
     <thead><tr><th>Місяць</th><th class="r">Нараховано</th><th class="r">Виплачено</th><th class="r">Залишок</th><th>Статус</th></tr></thead>
     <tbody>
-    {% for (py, pm), p in pays %}
+    {% for (py, pm), p in pays %}{% if loop.first or p.accrued or p.paid or p.planned %}
       <tr>
-        <td>{{ MONTHS[pm - 1] }} {{ py }}</td>
-        <td class="r">{{ p.accrued|money }}{% if p.planned %}<div class="planned small">+{{ p.planned|money }} заплан.</div>{% endif %}</td>
-        <td class="r">{{ p.paid|money }}</td>
-        <td class="r">{{ p.remaining|money }}</td>
-        <td><span class="chip pay-{{ p.status }}">{{ STATUS_LABELS[p.status] }}</span></td>
+        <td class="c-name">{{ MONTHS[pm - 1] }} {{ py }}</td>
+        <td class="r" data-label="Нараховано">{{ p.accrued|money }}{% if p.planned %}<div class="planned small">+{{ p.planned|money }} заплан.</div>{% endif %}</td>
+        <td class="r" data-label="Виплачено">{{ p.paid|money }}</td>
+        <td class="r" data-label="Залишок">{{ p.remaining|money }}</td>
+        <td class="c-status"><span class="chip pay-{{ p.status }}">{{ STATUS_LABELS[p.status] }}</span></td>
       </tr>
       {% for r in p.payouts %}
-      <tr class="sub"><td colspan="4" class="small muted">{{ r.paid_on }} · {{ r.amount|money }} грн{% if r.method %} · {{ r.method }}{% endif %}{% if r.note %} · {{ r.note }}{% endif %}</td>
-        <td><form method="post" action="/admin" onsubmit="return confirm('Видалити запис про виплату?')">
+      <tr class="sub"><td colspan="4" class="small muted c-name">{{ r.paid_on }} · {{ r.amount|money }} грн{% if r.method %} · {{ r.method }}{% endif %}{% if r.note %} · {{ r.note }}{% endif %}</td>
+        <td class="c-status"><form method="post" action="/admin" onsubmit="return confirm('Видалити запис про виплату?')">
           <input type="hidden" name="action" value="payout_delete"><input type="hidden" name="user_id" value="{{ u.id }}">
           <input type="hidden" name="payout_id" value="{{ r.id }}"><input type="hidden" name="back" value="/admin/teacher/{{ u.id }}?y={{ y }}&m={{ m }}">
           <button class="link small">видалити</button></form></td></tr>
       {% endfor %}
-    {% endfor %}
+    {% endif %}{% endfor %}
     </tbody>
   </table>
   </div>

@@ -24,13 +24,13 @@
 
 <h2>Вчителі</h2>
 <div class="table-wrap">
-<table class="month">
+<table class="month stack">
   <thead><tr><th>Вчитель</th><th class="r">Год/тиж</th><th class="r">Дітей</th><th class="r">Уроки</th>
     <th class="r">ЗП</th><th class="r">Виплачено</th><th>Статус</th></tr></thead>
   <tbody>
   {% for t in st.teachers %}{% set u = t.user %}{% set p = t.payroll %}
     <tr>
-      <td><a href="/admin/teacher/{{ u.id }}?y={{ y }}&m={{ m }}">{{ u.name or u.email }}</a>
+      <td class="c-full"><a class="strong" href="/admin/teacher/{{ u.id }}?y={{ y }}&m={{ m }}">{{ u.name or u.email }}</a>
         <div class="muted small">{{ u.rate_ind|money }}/{{ u.rate_grp|money }} грн · школі {{ u.share_pct|hours }}%</div>
         {% set ls = last_sync.get(u.id) %}
         <div class="small">{% if not u.sheet_id %}<span class="muted">таблиця не прив'язана</span>
@@ -38,12 +38,12 @@
           {% else %}<span class="muted">таблиця ще не оновлювалась</span>{% endif %}
           {% if not u.refresh_token %} · <span class="err">немає доступу Google</span>{% endif %}</div>
       </td>
-      <td class="r">{{ t.hours_per_week|hours }}</td>
-      <td class="r">{{ t.children }}</td>
-      <td class="r">{{ t.done }}/{{ t.lessons }}{% if t.unmarked %}<div class="warn-text small">{{ t.unmarked }} непозн.</div>{% endif %}</td>
-      <td class="r">{{ t.earned|money }}{% if t.planned %}<div class="planned small">+{{ t.planned|money }}</div>{% endif %}</td>
-      <td class="r">{{ p.paid|money }}</td>
-      <td><span class="chip pay-{{ p.status }}">{{ STATUS_LABELS[p.status] }}</span></td>
+      <td class="r" data-label="Год/тиж">{{ t.hours_per_week|hours }}</td>
+      <td class="r" data-label="Дітей">{{ t.children }}</td>
+      <td class="r" data-label="Уроки">{{ t.done }}/{{ t.lessons }}{% if t.unmarked %}<div class="warn-text small">{{ t.unmarked }} непозн.</div>{% endif %}</td>
+      <td class="r" data-label="ЗП">{{ t.earned|money }}{% if t.planned %}<div class="planned small">+{{ t.planned|money }}</div>{% endif %}</td>
+      <td class="r" data-label="Виплачено">{{ p.paid|money }}</td>
+      <td class="c-status"><span class="chip pay-{{ p.status }}">{{ STATUS_LABELS[p.status] }}</span></td>
     </tr>
   {% else %}
     <tr><td colspan="7" class="muted">Ще немає вчителів.</td></tr>
@@ -79,7 +79,7 @@
       <div class="bar revenue" style="width: {{ (t.revenue / top * 100)|round(1) }}%"></div>
       <div class="bar earned" style="width: {{ (t.earned / top * 100)|round(1) }}%"></div>
     </div>
-    <span class="trend-val small">{{ t.revenue|money }} / {{ t.earned|money }} · {{ t.hours|hours }} год</span>
+    <span class="trend-val small">{% if t.revenue or t.hours %}{{ t.revenue|money }} / {{ t.earned|money }} · {{ t.hours|hours }} год{% else %}немає даних{% endif %}</span>
   </div>
   {% endfor %}
   <p class="muted small"><span class="legend revenue"></span> оплата батьків · <span class="legend earned"></span> ЗП вчителів (підтверджені уроки)</p>
