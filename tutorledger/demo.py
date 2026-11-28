@@ -90,7 +90,7 @@ def seed(conn: sqlite3.Connection, today: date) -> None:
     conn.execute("INSERT INTO allowlist(email, role) VALUES (?, 'admin')", (ADMIN_EMAIL,))
     conn.execute(
         "INSERT INTO users(email, name, role, refresh_token, calendar_id, calendar_name) "
-        "VALUES (?, 'Людмила (демо)', 'tutor', 'demo', 'cal1', 'Пані Людмила - вчитель математики')",
+        "VALUES (?, 'Вчитель (демо)', 'tutor', 'demo', 'cal1', 'Пані Людмила - вчитель математики')",
         (TUTOR_EMAIL,),
     )
     conn.execute(
