@@ -221,9 +221,12 @@ class Desired:
 def build_desired(lessons: list[Lesson], year: int, month: int) -> Desired:
     d = Desired()
     for lesson in lessons:
-        if lesson.day.year != year or lesson.day.month != month or lesson.status == "cancelled":
+        if lesson.day.year != year or lesson.day.month != month:
             continue
+        if lesson.status == "cancelled" and not lesson.late_paid:
+            continue  # скасовані не пишемо; пізнє скасування сім'єю — як звичайні години
         kind = "g" if lesson.is_group else "i"
+        paid = {m.child_id for m in lesson.paid_members()}
         for m in lesson.members:
             if not m.full_name.strip():
                 d.missing_pib.add(m.name)
@@ -234,7 +237,7 @@ def build_desired(lessons: list[Lesson], year: int, month: int) -> Desired:
             if not lesson.trial:
                 d.values[(key, f"plan_{kind}")] += m.hours
                 d.planned.setdefault((key, f"plan_{kind}"), False)
-            if lesson.status == "done" and m.absent:
+            if m.child_id not in paid:
                 continue
             ck = (row_key, f"d{lesson.day.day}{kind}")
             d.values[ck] += m.hours

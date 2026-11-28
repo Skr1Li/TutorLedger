@@ -40,8 +40,9 @@ def ensure_title(conn: sqlite3.Connection, user_id: int, title: str) -> int:
         (user_id, key, title.strip(), PALETTE[count % len(PALETTE)]),
     )
     title_id = cur.lastrowid
+    trial = is_trial(title)
     for pos, m in enumerate(parse_title(title)):
-        child_id = find_or_create_child(conn, user_id, m.name)
+        child_id = find_or_create_child(conn, user_id, m.name, status="trial" if trial else "regular")
         conn.execute(
             "INSERT OR IGNORE INTO title_members(title_id, child_id, hours, position) VALUES (?,?,?,?)",
             (title_id, child_id, m.hours, pos),
@@ -49,13 +50,13 @@ def ensure_title(conn: sqlite3.Connection, user_id: int, title: str) -> int:
     return title_id
 
 
-def find_or_create_child(conn: sqlite3.Connection, user_id: int, name: str) -> int:
+def find_or_create_child(conn: sqlite3.Connection, user_id: int, name: str, status: str = "regular") -> int:
     key = normalize(name)
     for row in conn.execute("SELECT id, name FROM children WHERE user_id=?", (user_id,)):
         if normalize(row["name"]) == key:
             return row["id"]
     return conn.execute(
-        "INSERT INTO children(user_id, name) VALUES (?,?)", (user_id, name.strip())
+        "INSERT INTO children(user_id, name, status) VALUES (?,?,?)", (user_id, name.strip(), status)
     ).lastrowid
 
 
@@ -119,6 +120,11 @@ def is_orphan(conn: sqlite3.Connection, child_id: int) -> bool:
 
 # --- Уроки ---------------------------------------------------------------------
 
+# Пізнє скасування з боку сім'ї оплачується повністю; якщо скасував вчитель — ні.
+PAID_LATE_BY = ("student", "parents")
+FORMATS = {"online": "Онлайн", "offline": "Очно"}
+
+
 @dataclass
 class LessonMember:
     child_id: int
@@ -127,6 +133,8 @@ class LessonMember:
     grade: str
     hours: float
     absent: bool = False
+    absent_late: bool = False   # пізно скасував(ла) свою участь — оплачується
+    status: str = "regular"     # regular | trial | declined
 
 
 @dataclass
@@ -144,8 +152,17 @@ class Lesson:
     trial: bool
     topic: str
     note: str
-    rate: float
+    rate: float                 # оплата вчителю за годину з дитини
     members: list[LessonMember] = field(default_factory=list)
+    homework: str = ""
+    next_plan: str = ""
+    format: str | None = None   # online | offline | None (невідомо)
+    format_override: str | None = None
+    meet_url: str = ""
+    board_url: str = ""
+    location: str = ""
+    share: float = 0.5          # частка школи від ціни для батьків
+    prev: "Lesson | None" = None
 
     @property
     def is_group(self) -> bool:
@@ -170,19 +187,44 @@ class Lesson:
     def day(self) -> date:
         return self.start.date()
 
+    @property
+    def late_paid(self) -> bool:
+        """Пізнє скасування учнем або батьками — оплачується повністю."""
+        return self.status == "cancelled" and self.late and self.cancelled_by in PAID_LATE_BY
+
+    @property
+    def confirmed(self) -> bool:
+        """Урок позначено і він іде в ЗП як підтверджений (проведено або пізнє скасування сім'єю)."""
+        return self.status == "done" or self.late_paid
+
     def paid_members(self) -> list[LessonMember]:
-        """Хто входить у ЗП: скасовані — ніхто, відсутні — ні."""
+        """Хто входить у ЗП. Скасовані — ніхто (крім пізнього скасування сім'єю), відсутні — ні,
+        але дитина, що пізно скасувала участь у груповому уроці, оплачується."""
         if self.status == "cancelled":
-            return []
-        return [m for m in self.members if not (self.status == "done" and m.absent)]
+            return list(self.members) if self.late_paid else []
+        if self.status == "done":
+            return [m for m in self.members if not m.absent or m.absent_late]
+        return list(self.members)
 
     @property
     def planned(self) -> bool:
         return self.status is None
 
     @property
+    def parent_rate(self) -> float:
+        return round(self.rate / (1 - self.share), 2) if self.share < 1 else self.rate
+
+    @property
     def amount(self) -> float:
         return round(sum(m.hours * self.rate for m in self.paid_members()), 2)
+
+    @property
+    def parent_amount(self) -> float:
+        return round(sum(m.hours * self.parent_rate for m in self.paid_members()), 2)
+
+    @property
+    def school_amount(self) -> float:
+        return round(self.parent_amount - self.amount, 2)
 
 
 def _parse_utc(value: str) -> datetime:
@@ -213,6 +255,10 @@ def last_day(year: int, month: int) -> int:
     return calendar.monthrange(year, month)[1]
 
 
+def _is_url(text: str) -> bool:
+    return text.strip().lower().startswith(("http://", "https://"))
+
+
 def load_lessons(
     conn: sqlite3.Connection, user: sqlite3.Row, start: date, end_exclusive: date, include_hidden: bool = False
 ) -> list[Lesson]:
@@ -225,20 +271,22 @@ def load_lessons(
     def members_of(tid: int) -> list[sqlite3.Row]:
         if tid not in members_cache:
             members_cache[tid] = conn.execute(
-                """SELECT c.id, c.name, c.full_name, c.grade, tm.hours
+                """SELECT c.id, c.name, c.full_name, c.grade, c.status, tm.hours
                    FROM title_members tm JOIN children c ON c.id=tm.child_id
                    WHERE tm.title_id=? ORDER BY tm.position, c.id""",
                 (tid,),
             ).fetchall()
         return members_cache[tid]
 
-    absences: dict[str, set[int]] = defaultdict(set)
-    for r in conn.execute("SELECT event_id, child_id FROM absences WHERE user_id=?", (user["id"],)):
-        absences[r["event_id"]].add(r["child_id"])
+    absences: dict[str, dict[int, bool]] = defaultdict(dict)
+    for r in conn.execute("SELECT event_id, child_id, late FROM absences WHERE user_id=?", (user["id"],)):
+        absences[r["event_id"]][r["child_id"]] = bool(r["late"])
 
+    share = float(user["share_pct"] if "share_pct" in user.keys() else 50) / 100
     lessons: list[Lesson] = []
     for e in conn.execute(
-        """SELECT e.*, m.status, m.cancelled_by, m.late, m.trial, m.topic, m.note
+        """SELECT e.*, m.status, m.cancelled_by, m.late, m.trial, m.topic, m.note,
+                  m.homework, m.next_plan, m.format AS mark_format
            FROM events e LEFT JOIN marks m ON m.user_id=e.user_id AND m.event_id=e.event_id
            WHERE e.user_id=? AND e.removed=0 AND e.start_utc>=? AND e.start_utc<? ORDER BY e.start_utc""",
         (user["id"], a, b),
@@ -255,16 +303,23 @@ def load_lessons(
         mrows = members_of(canon["id"])
         # Години з дужок беремо з назви саме цієї події, якщо вони там є.
         own_hours = {normalize(m.name): m.hours for m in parse_title(e["title"]) if m.hours}
+        ev_abs = absences.get(e["event_id"], {})
         members = [
             LessonMember(
                 child_id=m["id"], name=m["name"], full_name=m["full_name"], grade=m["grade"],
                 hours=float(own_hours.get(normalize(m["name"])) or m["hours"] or duration),
-                absent=m["id"] in absences.get(e["event_id"], set()),
+                absent=m["id"] in ev_abs, absent_late=ev_abs.get(m["id"], False), status=m["status"],
             )
             for m in mrows
         ]
         group = len(members) > 1
         rate = canon["price"] if canon["price"] is not None else (user["rate_grp"] if group else user["rate_ind"])
+        meet = e["meet_url"] or canon["meet_url"]
+        board = e["board_url"] or canon["board_url"]
+        location = e["location"] or ""
+        fmt = e["mark_format"] or canon["format"] or (
+            "online" if e["meet_url"] else ("offline" if location and not _is_url(location) else None)
+        )
         lessons.append(
             Lesson(
                 event_id=e["event_id"], title=e["title"], title_id=canon["id"],
@@ -272,36 +327,62 @@ def load_lessons(
                 start=start_dt, end=end_dt, status=e["status"], cancelled_by=e["cancelled_by"],
                 late=bool(e["late"]), trial=bool(e["trial"]) or is_trial(e["title"]),
                 topic=e["topic"] or "", note=e["note"] or "", rate=float(rate), members=members,
+                homework=e["homework"] or "", next_plan=e["next_plan"] or "",
+                format=fmt or None, format_override=e["mark_format"], meet_url=meet, board_url=board,
+                location=location if not _is_url(location) else "", share=share,
             )
         )
     return lessons
 
 
+def attach_previous(conn: sqlite3.Connection, user: sqlite3.Row, lessons: list[Lesson], days: int = 180) -> None:
+    """Для картки «Перед уроком»: попередній проведений урок цієї ж назви (учня чи групи)."""
+    if not lessons:
+        return
+    first = min(lesson.day for lesson in lessons)
+    last = max(lesson.day for lesson in lessons)
+    history = load_lessons(conn, user, first - timedelta(days=days), last + timedelta(days=1), include_hidden=True)
+    done: dict[int, list[Lesson]] = defaultdict(list)
+    for h in history:
+        if h.status == "done":
+            done[h.title_id].append(h)
+    for lesson in lessons:
+        before = [h for h in done.get(lesson.title_id, []) if h.start < lesson.start]
+        lesson.prev = before[-1] if before else None
+
+
 def save_mark(
     conn: sqlite3.Connection, user_id: int, event_id: str, *, status: str | None,
     cancelled_by: str | None = None, late: bool = False, trial: bool = False,
-    topic: str = "", note: str = "", absent_child_ids: list[int] | None = None,
+    topic: str = "", note: str = "", homework: str = "", next_plan: str = "", format: str | None = None,
+    absent_child_ids: list[int] | None = None, late_child_ids: list[int] | None = None,
 ) -> None:
     if status not in (None, "done", "cancelled"):
         raise ValueError("status")
+    if format not in (None, "online", "offline"):
+        raise ValueError("format")
     if status != "cancelled":
         cancelled_by, late = None, False
     elif cancelled_by not in CANCELLED_BY:
         raise ValueError("Вкажіть, хто скасував урок")
     conn.execute(
-        """INSERT INTO marks(user_id, event_id, status, cancelled_by, late, trial, topic, note, updated_at)
-           VALUES (?,?,?,?,?,?,?,?,datetime('now'))
+        """INSERT INTO marks(user_id, event_id, status, cancelled_by, late, trial, topic, note,
+                             homework, next_plan, format, updated_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
            ON CONFLICT(user_id, event_id) DO UPDATE SET status=excluded.status,
              cancelled_by=excluded.cancelled_by, late=excluded.late, trial=excluded.trial,
-             topic=excluded.topic, note=excluded.note, updated_at=excluded.updated_at""",
-        (user_id, event_id, status, cancelled_by, int(late), int(trial), topic.strip(), note.strip()),
+             topic=excluded.topic, note=excluded.note, homework=excluded.homework,
+             next_plan=excluded.next_plan, format=excluded.format, updated_at=excluded.updated_at""",
+        (user_id, event_id, status, cancelled_by, int(late), int(trial), topic.strip(), note.strip(),
+         homework.strip(), next_plan.strip(), format),
     )
     if absent_child_ids is not None:
+        late_set = set(late_child_ids or [])
         conn.execute("DELETE FROM absences WHERE user_id=? AND event_id=?", (user_id, event_id))
         for cid in absent_child_ids:
             conn.execute(
-                "INSERT OR IGNORE INTO absences(user_id, event_id, child_id) VALUES (?,?,?)",
-                (user_id, event_id, cid),
+                "INSERT OR IGNORE INTO absences(user_id, event_id, child_id, late) VALUES (?,?,?,?)",
+                (user_id, event_id, cid, int(cid in late_set)),
             )
 
 
@@ -314,6 +395,7 @@ class ChildMonth:
     full_name: str
     grade: str
     done_dates: list[date] = field(default_factory=list)
+    late_dates: list[date] = field(default_factory=list)   # пізні скасування, що оплачуються
     hours_ind: float = 0.0
     hours_grp: float = 0.0
     amount: float = 0.0
@@ -326,10 +408,13 @@ class MonthReport:
     year: int
     month: int
     children: list[ChildMonth]
-    earned: float           # підтверджено (проведені)
-    planned: float          # ще не позначені
+    earned: float           # ЗП вчителя: підтверджено (проведені + пізні скасування сім'єю)
+    planned: float          # ЗП вчителя: ще не позначені
     earned_first_half: float
     planned_first_half: float
+    revenue: float = 0.0          # ціна для батьків за підтверджені
+    revenue_planned: float = 0.0
+    school: float = 0.0           # частка школи з підтверджених
 
     @property
     def total(self) -> float:
@@ -338,31 +423,39 @@ class MonthReport:
 
 def month_report(lessons: list[Lesson], year: int, month: int) -> MonthReport:
     rows: dict[int, ChildMonth] = {}
-    earned = planned = earned_h1 = planned_h1 = 0.0
+    earned = planned = earned_h1 = planned_h1 = revenue = revenue_planned = 0.0
     for lesson in lessons:
         if lesson.day.year != year or lesson.day.month != month:
             continue
+        first_half = lesson.day.day <= 15
         for m in lesson.paid_members():
             cm = rows.setdefault(m.child_id, ChildMonth(m.child_id, m.name, m.full_name, m.grade))
             money = round(m.hours * lesson.rate, 2)
-            first_half = lesson.day.day <= 15
+            parent = round(m.hours * lesson.parent_rate, 2)
             if lesson.planned:
                 cm.planned_hours += m.hours
                 cm.planned_amount += money
                 planned += money
+                revenue_planned += parent
                 planned_h1 += money if first_half else 0
+                continue
+            late = lesson.late_paid or (m.absent and m.absent_late)
+            dates = cm.late_dates if late else cm.done_dates
+            if lesson.day not in dates:
+                dates.append(lesson.day)
+            if lesson.is_group:
+                cm.hours_grp += m.hours
             else:
-                if lesson.day not in cm.done_dates:
-                    cm.done_dates.append(lesson.day)
-                if lesson.is_group:
-                    cm.hours_grp += m.hours
-                else:
-                    cm.hours_ind += m.hours
-                cm.amount += money
-                earned += money
-                earned_h1 += money if first_half else 0
+                cm.hours_ind += m.hours
+            cm.amount += money
+            earned += money
+            revenue += parent
+            earned_h1 += money if first_half else 0
     children = sorted(rows.values(), key=lambda c: (c.full_name or c.name).casefold())
-    return MonthReport(year, month, children, round(earned, 2), round(planned, 2), round(earned_h1, 2), round(planned_h1, 2))
+    return MonthReport(
+        year, month, children, round(earned, 2), round(planned, 2), round(earned_h1, 2), round(planned_h1, 2),
+        revenue=round(revenue, 2), revenue_planned=round(revenue_planned, 2), school=round(revenue - earned, 2),
+    )
 
 
 def export_rows(lessons: list[Lesson], year: int, month: int) -> list[list]:
@@ -370,12 +463,15 @@ def export_rows(lessons: list[Lesson], year: int, month: int) -> list[list]:
     out: list[list] = []
     plan: dict[tuple[str, str], float] = defaultdict(float)
     for lesson in lessons:
-        if lesson.day.year != year or lesson.day.month != month or lesson.status == "cancelled":
+        if lesson.day.year != year or lesson.day.month != month:
             continue
+        if lesson.status == "cancelled" and not lesson.late_paid:
+            continue
+        paid = {m.child_id for m in lesson.paid_members()}
         for m in lesson.members:
             pib = m.full_name or m.name
             plan[(pib, lesson.kind)] += m.hours
-            if lesson.status == "done" and m.absent:
+            if m.child_id not in paid:
                 continue
             kind = lesson.kind + ("-заплан" if lesson.planned else "")
             out.append([pib, lesson.day.strftime("%d.%m.%Y"), kind, m.hours])

@@ -33,7 +33,8 @@ def env(tmp_path):
         ev("e2", "Дарина та Влада", 4, 16, 90),              # пара 1,5 год, Влада відсутня
         ev("e3", "Анна 8 клас", 20, 15),                     # інд, заплановано
         ev("e4", "Ірина (1,5 год)", 5, 17),                  # подія 1 год, рахувати 1,5
-        ev("e5", "Анна 8 клас", 10, 15),                     # скасовано
+        ev("e5", "Анна 8 клас", 10, 15),                     # скасувала вчителька пізно — не оплачується
+        ev("e7", "Анна 8 клас", 12, 15),                     # пізно скасував учень — оплачується
         ev("e6", "Пробне: Максим", 6, 12),                   # пробне
     ]
     user = conn.execute("SELECT * FROM users").fetchone()
@@ -46,7 +47,8 @@ def env(tmp_path):
     save_mark(conn, user["id"], "e1", status="done", topic="Дроби")
     save_mark(conn, user["id"], "e2", status="done", absent_child_ids=[children["Влада"]])
     save_mark(conn, user["id"], "e4", status="done")
-    save_mark(conn, user["id"], "e5", status="cancelled", cancelled_by="parents", late=True)
+    save_mark(conn, user["id"], "e5", status="cancelled", cancelled_by="tutor", late=True)
+    save_mark(conn, user["id"], "e7", status="cancelled", cancelled_by="student", late=True)
     save_mark(conn, user["id"], "e6", status="done")
     # Таблиця за зразком: Анна вже є, решту застосунок має додати.
     g.create_spreadsheet(spreadsheet_body("Облік уроків", 2026, 11, [("Демченко Анна Петрівна", "8")], 250, 150))
@@ -64,12 +66,15 @@ def test_pay_rules(env):
     user, ls = lessons(conn)
     rep = month_report(ls, 2026, 11)
     by = {c.name: c for c in rep.children}
-    assert by["Анна 8 клас"].amount == 250          # 1 проведений, скасований не рахується
+    assert by["Анна 8 клас"].amount == 500          # проведений + пізнє скасування учнем
+    assert by["Анна 8 клас"].late_dates == [date(2026, 11, 12)]
     assert by["Анна 8 клас"].planned_amount == 250  # 20 листопада ще не позначено
     assert by["Дарина"].amount == 1.5 * 150
     assert "Влада" not in by                       # відсутня → не оплачується
     assert by["Ірина"].hours_ind == 1.5 and by["Ірина"].amount == 375
-    assert rep.earned == 250 + 225 + 375 + 250      # + пробне інд. 1 год
+    assert rep.earned == 250 + 250 + 225 + 375 + 250      # + пробне інд. 1 год
+    # частка школи 50% → батьки платять удвічі більше
+    assert rep.revenue == rep.earned * 2 and rep.school == rep.earned
     assert rep.planned == 250
 
 
@@ -97,12 +102,14 @@ def test_write_month(env):
     assert not g.cell(TAB, f"I{anna}").get("italic")
     # скасований 10 листопада — порожньо (день 10 інд = W)
     assert g.value(TAB, f"W{anna}") is None
+    # пізнє скасування учнем 12 листопада (AA) — пишеться як звичайні години
+    assert g.value(TAB, f"AA{anna}") == 1 and not g.cell(TAB, f"AA{anna}").get("italic")
     # пара 4 листопада (L = груп. колонка дня 4), Влада відсутня
     assert g.value(TAB, f"L{darina}") == 1.5
     vlada = find_row(g, "Коваль Влада")
     assert g.value(TAB, f"L{vlada}") is None
     # план: Анна інд = 3 уроки мінус скасований = 2; Влада — в плані 1,5 (з календаря)
-    assert g.value(TAB, f"C{anna}") == 2
+    assert g.value(TAB, f"C{anna}") == 3
     assert g.value(TAB, f"D{vlada}") == 1.5
     # пробне 6 листопада → рядок «Пробне», інд колонка дня 6 = O
     assert g.value(TAB, f"O{trial}") == 1

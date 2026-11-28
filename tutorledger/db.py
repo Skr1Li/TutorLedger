@@ -108,6 +108,21 @@ CREATE TABLE IF NOT EXISTS sheet_cells (
     PRIMARY KEY (user_id, sheet_id, tab_id, row_key, col_key)
 );
 
+-- Виплати вчителям (вносить адмін).
+CREATE TABLE IF NOT EXISTS payouts (
+    id          INTEGER PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    year        INTEGER NOT NULL,
+    month       INTEGER NOT NULL,
+    amount      REAL NOT NULL,
+    paid_on     TEXT NOT NULL,           -- YYYY-MM-DD
+    method      TEXT NOT NULL DEFAULT '',
+    note        TEXT NOT NULL DEFAULT '',
+    created_by  TEXT,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS payouts_by_month ON payouts(user_id, year, month);
+
 CREATE TABLE IF NOT EXISTS sync_log (
     id          INTEGER PRIMARY KEY,
     user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -118,6 +133,37 @@ CREATE TABLE IF NOT EXISTS sync_log (
     summary     TEXT NOT NULL      -- JSON
 );
 """
+
+
+# Нові колонки: додаються і в нові, і в уже наявні бази (ALTER TABLE ADD COLUMN).
+COLUMNS = [
+    # ставки: rate_* — оплата вчителю за годину з дитини; share_pct — частка школи від ціни для батьків
+    ("users", "share_pct", "REAL NOT NULL DEFAULT 50"),
+    ("users", "payout_details", "TEXT"),            # реквізити, зашифрований JSON (бачить лише адмін)
+    ("events", "meet_url", "TEXT NOT NULL DEFAULT ''"),
+    ("events", "board_url", "TEXT NOT NULL DEFAULT ''"),
+    ("events", "location", "TEXT NOT NULL DEFAULT ''"),
+    ("marks", "homework", "TEXT NOT NULL DEFAULT ''"),
+    ("marks", "next_plan", "TEXT NOT NULL DEFAULT ''"),
+    ("marks", "format", "TEXT"),                    # NULL (авто) | online | offline
+    ("absences", "late", "INTEGER NOT NULL DEFAULT 0"),  # пізно скасував(ла) — оплачується
+    ("children", "status", "TEXT NOT NULL DEFAULT 'regular'"),  # regular | trial | declined
+    ("children", "school", "TEXT NOT NULL DEFAULT ''"),
+    ("children", "parent_name", "TEXT NOT NULL DEFAULT ''"),
+    ("children", "parent_phone", "TEXT NOT NULL DEFAULT ''"),
+    ("children", "level", "TEXT NOT NULL DEFAULT ''"),
+    ("children", "goals", "TEXT NOT NULL DEFAULT ''"),
+    ("titles", "meet_url", "TEXT NOT NULL DEFAULT ''"),
+    ("titles", "board_url", "TEXT NOT NULL DEFAULT ''"),
+    ("titles", "format", "TEXT NOT NULL DEFAULT ''"),     # '' | online | offline
+]
+
+
+def migrate(conn: sqlite3.Connection) -> None:
+    for table, column, decl in COLUMNS:
+        have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        if column not in have:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
 
 
 def connect(path: Path) -> sqlite3.Connection:
@@ -133,6 +179,7 @@ def init_db(path: Path) -> None:
     conn = connect(path)
     try:
         conn.executescript(SCHEMA)
+        migrate(conn)
     finally:
         conn.close()
 
