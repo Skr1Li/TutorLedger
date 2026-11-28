@@ -43,3 +43,9 @@ committed — only test against it locally from a scratch copy.
   (no domain) or Cloudflare Tunnel (needs a domain).
 - Google OAuth app must be published "In production" (Testing mode kills refresh tokens after 7 days).
 - Not verified against live Google APIs yet (formula syntax en_US via API, date pattern "dd.mm, ddd").
+
+## Decided with the user, not implemented yet
+- Late cancellation by the student is paid in full (2026-11-28). Changes the original rule "cancelled = never
+  paid". Open: same for parents? does it go into the sheet as a normal day cell?
+- Admin ideas under discussion (not approved): price split parent price / teacher pay / school share,
+  payroll status per teacher + payment details (encrypted, masked), richer admin stats.
