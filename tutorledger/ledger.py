@@ -390,6 +390,24 @@ def save_mark(
 # --- Звіт за місяць ----------------------------------------------------------------
 
 @dataclass
+class MonthPart:
+    """Де саме займалась дитина: індивідуально або в конкретній групі."""
+    title_id: int
+    group: str                 # '' — індивідуально; інакше назва групи
+    dates: list[date] = field(default_factory=list)
+    late_dates: list[date] = field(default_factory=list)
+    hours: float = 0.0
+    amount: float = 0.0
+    planned_hours: float = 0.0
+    trial: bool = False
+
+    @property
+    def label(self) -> str:
+        base = f"група «{self.group}»" if self.group else "інд."
+        return base + (", пробне" if self.trial else "")
+
+
+@dataclass
 class ChildMonth:
     child_id: int
     name: str
@@ -402,6 +420,10 @@ class ChildMonth:
     amount: float = 0.0
     planned_hours: float = 0.0
     planned_amount: float = 0.0
+    parts: dict[int, MonthPart] = field(default_factory=dict)   # title_id → частина
+
+    def sorted_parts(self) -> list[MonthPart]:
+        return sorted(self.parts.values(), key=lambda p: (bool(p.group), p.group.casefold()))
 
 
 @dataclass
@@ -431,9 +453,13 @@ def month_report(lessons: list[Lesson], year: int, month: int) -> MonthReport:
         first_half = lesson.day.day <= 15
         for m in lesson.paid_members():
             cm = rows.setdefault(m.child_id, ChildMonth(m.child_id, m.name, m.full_name, m.grade))
+            part = cm.parts.setdefault(
+                lesson.title_id, MonthPart(lesson.title_id, lesson.display_title if lesson.is_group else "",
+                                           trial=lesson.trial))
             money = round(m.hours * lesson.rate, 2)
             parent = round(m.hours * lesson.parent_rate, 2)
             if lesson.planned:
+                part.planned_hours += m.hours
                 cm.planned_hours += m.hours
                 cm.planned_amount += money
                 planned += money
@@ -441,9 +467,11 @@ def month_report(lessons: list[Lesson], year: int, month: int) -> MonthReport:
                 planned_h1 += money if first_half else 0
                 continue
             late = lesson.late_paid or (m.absent and m.absent_late)
-            dates = cm.late_dates if late else cm.done_dates
-            if lesson.day not in dates:
-                dates.append(lesson.day)
+            for dates in ((cm.late_dates, part.late_dates) if late else (cm.done_dates, part.dates)):
+                if lesson.day not in dates:
+                    dates.append(lesson.day)
+            part.hours += m.hours
+            part.amount += money
             if lesson.is_group:
                 cm.hours_grp += m.hours
             else:

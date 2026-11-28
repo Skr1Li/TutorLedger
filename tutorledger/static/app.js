@@ -360,3 +360,65 @@ function initAdminTeacher() {
     });
   }
 }
+
+/* ---------------- Місяць: копіювання ---------------- */
+function initMonthCopy() {
+  const btn = document.getElementById("copy-month");
+  const src = document.getElementById("month-data");
+  if (!btn || !src) return;
+  const data = JSON.parse(src.textContent);
+  const num = (v) => String(Math.round(v * 100) / 100).replace(".", ",");
+  const money = (v) => Math.round(v).toLocaleString("uk-UA");
+  const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+
+  function asText() {
+    const lines = [`${data.title} — проведені уроки (${data.teacher})`, ""];
+    let last = null;
+    for (const r of data.rows) {
+      if (r.name !== last) {
+        lines.push(r.name + (r.grade ? `, ${r.grade} кл.` : ""));
+        last = r.name;
+      }
+      let line = `  ${r.kind}: ${r.dates.join(", ") || "—"}`;
+      if (r.late.length) line += `; пізні скасування: ${r.late.join(", ")}`;
+      line += ` — ${num(r.hours)} год — ${money(r.amount)} грн`;
+      lines.push(line);
+    }
+    lines.push("", `Разом: ${money(data.total)} грн`);
+    return lines.join("\n");
+  }
+
+  function asHtml() {
+    const head = ["ПІБ", "Клас", "Де", "Дати", "Пізні скасування", "Год", "Сума, грн"];
+    const rows = data.rows.map((r) => [r.name, r.grade, r.kind, r.dates.join(", "), r.late.join(", "),
+      num(r.hours), String(Math.round(r.amount))]);
+    rows.push(["Разом", "", "", "", "", "", String(Math.round(data.total))]);
+    const tr = (cells, tag) => "<tr>" + cells.map((c) => `<${tag}>${esc(c)}</${tag}>`).join("") + "</tr>";
+    return "<table>" + tr(head, "th") + rows.map((r) => tr(r, "td")).join("") + "</table>";
+  }
+
+  btn.addEventListener("click", async () => {
+    if (!data.rows.length) { toast("Ще немає проведених уроків за цей місяць"); return; }
+    const text = asText();
+    try {
+      if (window.ClipboardItem && navigator.clipboard?.write) {
+        await navigator.clipboard.write([new ClipboardItem({
+          "text/plain": new Blob([text], { type: "text/plain" }),
+          "text/html": new Blob([asHtml()], { type: "text/html" }),
+        })]);
+      } else {
+        await navigator.clipboard.writeText(text);
+      }
+      toast("Скопійовано");
+    } catch (e) {
+      // запасний шлях для старих браузерів
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.append(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      toast(ok ? "Скопійовано" : "Не вдалося скопіювати");
+    }
+  });
+}

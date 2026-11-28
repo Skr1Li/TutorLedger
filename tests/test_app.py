@@ -69,8 +69,12 @@ def test_mark_and_month(client):
     assert r.status_code == 200
     page = client.get("/month?y=2026&m=11").text
     assert "225" in page  # Дарина 1,5 год × 150
-    csv = client.get("/month/export?y=2026&m=11").text
-    assert "Дарина;03.11.2026" not in csv and "Дарина;04.11.2026;груп;1,5" in csv
+    page = client.get("/month?y=2026&m=11").text
+    assert "група «Дарина та Влада»" in page and "Скопіювати" in page and "Завантажити CSV" not in page
+    data = json.loads(page.split('id="month-data">')[1].split("</script>")[0])
+    darina = [r for r in data["rows"] if r["name"] == "Дарина"]
+    assert darina == [{"name": "Дарина", "grade": "", "kind": "група «Дарина та Влада»", "dates": [4], "late": [],
+                       "hours": 1.5, "amount": 225}]
 
 
 def test_students_edit(client):

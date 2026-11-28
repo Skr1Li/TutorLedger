@@ -154,3 +154,7 @@ table.heat td { width: 30px; height: 26px; text-align: center; border-radius: 4p
   padding: 8px 16px; background: var(--info-bg); border-bottom: 1px solid var(--line); }
 .switcher label { font-weight: 600; font-size: .9rem; }
 .switcher select { min-height: 36px; padding: 4px 8px; font-weight: 600; max-width: 70vw; }
+table.month .part { margin-bottom: 4px; }
+table.month .part .chip { margin-right: 4px; }
+.chip.grp { background: var(--info-bg); color: var(--primary); }
+.copy-row { margin: 12px 0 8px; }

@@ -441,7 +441,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             lessons = load_lessons(conn, c.owner, start, end)
             rep = month_report(lessons, y, m)
             pay = stats.payroll(conn, c.owner, y, m, lessons)
+            copy = {
+                "title": f"{MONTHS[m - 1]} {y}",
+                "teacher": c.owner["name"] or c.owner["email"],
+                "total": rep.earned,
+                "rows": [
+                    {"name": ch.full_name or ch.name, "grade": ch.grade, "kind": p.label,
+                     "dates": [d.day for d in sorted(p.dates)], "late": [d.day for d in sorted(p.late_dates)],
+                     "hours": round(p.hours, 2), "amount": round(p.amount, 2)}
+                    for ch in rep.children for p in ch.sorted_parts() if p.dates or p.late_dates
+                ],
+            }
             return render(request, "month.html", c, rep=rep, y=y, m=m, pay=pay, STATUS_LABELS=stats.STATUS_LABELS,
+                          copy_json=json.dumps(copy, ensure_ascii=False).replace("</", "<\\/"),
                           prev=add_months(y, m, -1), nxt=add_months(y, m, 1))
         finally:
             conn.close()
