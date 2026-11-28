@@ -100,7 +100,7 @@ def test_admin_view_is_readonly(client):
     assert client.get("/admin").status_code == 200
     r = client.post("/admin/view", data={"user_id": "2"}, follow_redirects=False)
     assert r.status_code == 303
-    assert "лише читання" in client.get("/?d=2026-11-03").text
+    assert "можна скасовувати уроки" in client.get("/?d=2026-11-03").text
     r = client.post("/api/mark", json={"event_id": "e1", "status": "done"})
     assert r.status_code == 403
     r = client.post("/admin", data={"action": "allow", "email": "new@gmail.com", "role": "tutor",
@@ -200,3 +200,21 @@ def test_match_page(client, tmp_path):
                     follow_redirects=False)
     assert r.status_code == 303
     assert "Коваль Влада Ігорівна (вписано вручну)" in client.get("/students/match").text
+
+
+def test_admin_can_cancel_and_restore_teacher_lessons(client):
+    client.post("/api/mark", json={"event_id": "e1", "status": None, "topic": "Дроби", "homework": "№1"})
+    client.cookies.set("tl_session", login_cookie(1))
+    client.post("/admin/view", data={"user_id": "2"})
+    page = client.get("/?d=2026-11-03").text
+    assert "Скасувати урок" in page and 'data-act="done"' not in page
+    assert client.post("/api/mark", json={"event_id": "e1", "status": "done"}).status_code == 403
+    r = client.post("/api/mark", json={"event_id": "e1", "status": "cancelled", "cancelled_by": "parents", "late": True})
+    assert r.status_code == 200, r.text
+    page = client.get("/?d=2026-11-03").text
+    assert "скасував адмін" in page and "Повернути урок" in page
+    assert client.post("/api/mark", json={"event_id": "e1", "status": None}).status_code == 200
+    # тема й ДЗ вчителя збереглися
+    client.cookies.set("tl_session", login_cookie(2))
+    week = client.get("/?d=2026-11-03").text
+    assert "Дроби" in week and "№1" in week and "скасував адмін" not in week

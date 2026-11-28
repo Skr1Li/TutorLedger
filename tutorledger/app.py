@@ -262,12 +262,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         conn = db()
         try:
             c = ctx(request, conn)
-            editable(c)
             exists = conn.execute("SELECT 1 FROM events WHERE user_id=? AND event_id=?",
                                   (c.owner["id"], body.get("event_id", ""))).fetchone()
             if not exists:
                 return JSONResponse({"error": "Урок не знайдено"}, status_code=404)
             status = body.get("status") or None
+            if c.readonly:
+                # Адмін у журналі вчителя може лише скасувати урок або повернути скасований.
+                if not c.is_admin:
+                    raise Forbidden("Перегляд чужого журналу — лише читання")
+                old = conn.execute("SELECT * FROM marks WHERE user_id=? AND event_id=?",
+                                   (c.owner["id"], body["event_id"])).fetchone()
+                if status == "cancelled" or (status is None and old and old["status"] == "cancelled"):
+                    try:
+                        with tx(conn):
+                            save_mark(conn, c.owner["id"], body["event_id"], status=status,
+                                      cancelled_by=body.get("cancelled_by"), late=bool(body.get("late")),
+                                      trial=bool(old["trial"]) if old else False,
+                                      topic=old["topic"] if old else "", note=old["note"] if old else "",
+                                      homework=old["homework"] if old else "",
+                                      next_plan=old["next_plan"] if old else "",
+                                      format=old["format"] if old else None, changed_by=c.viewer["email"])
+                    except ValueError as e:
+                        return JSONResponse({"error": str(e)}, status_code=400)
+                    return {"ok": True}
+                raise Forbidden("Адміністратор може лише скасувати урок або повернути скасований")
             try:
                 with tx(conn):
                     save_mark(conn, c.owner["id"], body["event_id"], status=status,
@@ -279,7 +298,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                               format=body.get("format") or None,
                               absent_child_ids=[int(x) for x in body.get("absent", [])]
                               if "absent" in body else None,
-                              late_child_ids=[int(x) for x in body.get("absent_late", [])])
+                              late_child_ids=[int(x) for x in body.get("absent_late", [])],
+                              changed_by=c.viewer["email"])
             except ValueError as e:
                 return JSONResponse({"error": str(e)}, status_code=400)
             return {"ok": True}

@@ -196,6 +196,30 @@ function initSchedule() {
 
   form.addEventListener("change", syncBoxes);
 
+  const adlg = document.getElementById("admin-cancel");
+  let adLesson = null;
+  function openAdminCancel(lesson) {
+    if (!adlg) return;
+    adLesson = lesson;
+    document.getElementById("ac-title").textContent = lesson.title;
+    document.getElementById("ac-when").textContent = lesson.date + ", " + lesson.time;
+    adlg.querySelectorAll('input[name="cancelled_by"]').forEach((r) => { r.checked = false; });
+    adlg.querySelector('input[name="late"]').checked = false;
+    adlg.showModal();
+  }
+  adlg?.querySelector("form").addEventListener("submit", async (ev) => {
+    if (ev.submitter?.value !== "save") return;
+    ev.preventDefault();
+    const f = ev.target;
+    const by = f.querySelector('input[name="cancelled_by"]:checked')?.value;
+    if (!by) { toast("Вкажіть, хто скасував урок"); return; }
+    try {
+      await api("/api/mark", { event_id: adLesson.event_id, status: "cancelled", cancelled_by: by, late: f.late.checked });
+      adlg.close();
+      reloadKeepingScroll();
+    } catch (e) { toast(e.message); }
+  });
+
   async function save(lesson, overrides) {
     const st = overrides?.status !== undefined ? overrides.status
       : (form.querySelector('input[name="status"]:checked')?.value || "");
@@ -257,6 +281,13 @@ function initSchedule() {
     const lesson = window.LESSONS[card.dataset.id];
     if (!lesson) return;
     const act = btn.dataset.act;
+    if (act === "admin-cancel") { openAdminCancel(lesson); return; }
+    if (act === "admin-restore") {
+      if (!confirm("Повернути урок? Він знову стане «не позначеним».")) return;
+      try { await api("/api/mark", { event_id: lesson.event_id, status: null }); reloadKeepingScroll(); }
+      catch (e) { toast(e.message); }
+      return;
+    }
     if (act === "done" && !lesson.group) {
       btn.disabled = true;
       try {

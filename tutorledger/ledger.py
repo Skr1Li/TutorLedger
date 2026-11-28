@@ -181,6 +181,7 @@ class Lesson:
     location: str = ""
     share: float = 0.5          # частка школи від ціни для батьків
     prev: "Lesson | None" = None
+    changed_by: str = ""        # email того, хто востаннє змінив позначку
 
     @property
     def is_group(self) -> bool:
@@ -305,7 +306,7 @@ def load_lessons(
     lessons: list[Lesson] = []
     for e in conn.execute(
         """SELECT e.*, m.status, m.cancelled_by, m.late, m.trial, m.topic, m.note,
-                  m.homework, m.next_plan, m.format AS mark_format
+                  m.homework, m.next_plan, m.format AS mark_format, m.changed_by
            FROM events e LEFT JOIN marks m ON m.user_id=e.user_id AND m.event_id=e.event_id
            WHERE e.user_id=? AND e.removed=0 AND e.start_utc>=? AND e.start_utc<? ORDER BY e.start_utc""",
         (user["id"], a, b),
@@ -349,6 +350,7 @@ def load_lessons(
                 homework=e["homework"] or "", next_plan=e["next_plan"] or "",
                 format=fmt or None, format_override=e["mark_format"], meet_url=meet, board_url=board,
                 location=location if not _is_url(location) else "", share=share,
+                changed_by=e["changed_by"] or "",
             )
         )
     return lessons
@@ -375,6 +377,7 @@ def save_mark(
     cancelled_by: str | None = None, late: bool = False, trial: bool = False,
     topic: str = "", note: str = "", homework: str = "", next_plan: str = "", format: str | None = None,
     absent_child_ids: list[int] | None = None, late_child_ids: list[int] | None = None,
+    changed_by: str | None = None,
 ) -> None:
     if status not in (None, "done", "cancelled"):
         raise ValueError("status")
@@ -386,14 +389,15 @@ def save_mark(
         raise ValueError("Вкажіть, хто скасував урок")
     conn.execute(
         """INSERT INTO marks(user_id, event_id, status, cancelled_by, late, trial, topic, note,
-                             homework, next_plan, format, updated_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
+                             homework, next_plan, format, changed_by, updated_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
            ON CONFLICT(user_id, event_id) DO UPDATE SET status=excluded.status,
              cancelled_by=excluded.cancelled_by, late=excluded.late, trial=excluded.trial,
              topic=excluded.topic, note=excluded.note, homework=excluded.homework,
-             next_plan=excluded.next_plan, format=excluded.format, updated_at=excluded.updated_at""",
+             next_plan=excluded.next_plan, format=excluded.format, changed_by=excluded.changed_by,
+             updated_at=excluded.updated_at""",
         (user_id, event_id, status, cancelled_by, int(late), int(trial), topic.strip(), note.strip(),
-         homework.strip(), next_plan.strip(), format),
+         homework.strip(), next_plan.strip(), format, changed_by),
     )
     if absent_child_ids is not None:
         late_set = set(late_child_ids or [])

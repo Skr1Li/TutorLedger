@@ -154,6 +154,7 @@ COLUMNS = [
     ("marks", "homework", "TEXT NOT NULL DEFAULT ''"),
     ("marks", "next_plan", "TEXT NOT NULL DEFAULT ''"),
     ("marks", "format", "TEXT"),                    # NULL (авто) | online | offline
+    ("marks", "changed_by", "TEXT"),                # хто востаннє змінив позначку (email)
     ("absences", "late", "INTEGER NOT NULL DEFAULT 0"),  # пізно скасував(ла) — оплачується
     ("children", "status", "TEXT NOT NULL DEFAULT 'regular'"),  # regular | trial | declined
     ("children", "school", "TEXT NOT NULL DEFAULT ''"),

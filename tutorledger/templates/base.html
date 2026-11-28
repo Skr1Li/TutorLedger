@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#2f5d8a">
 <title>{% block title %}Журнал уроків{% endblock %}</title>
-<link rel="stylesheet" href="/static/app.css?v=12">
+<link rel="stylesheet" href="/static/app.css?v=13">
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="/static/manifest.json">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
@@ -30,7 +30,7 @@
   </select>
   <input type="hidden" name="next" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query }}">
   <noscript><button class="btn ghost small">Показати</button></noscript>
-  {% if c.readonly %}<span class="chip">лише читання</span>{% endif %}
+  {% if c.readonly %}<span class="chip">перегляд · можна скасовувати уроки</span>{% endif %}
 </form>
 {% elif c.readonly and not request.url.path.startswith('/admin') %}
 <div class="banner info">Ви переглядаєте журнал <b>{{ c.owner.name or c.owner.email }}</b> — лише читання.</div>
@@ -50,7 +50,7 @@
 </nav>
 {% endif %}
 <div id="toast" class="toast" hidden></div>
-<script src="/static/app.js?v=9"></script>
+<script src="/static/app.js?v=13"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>
