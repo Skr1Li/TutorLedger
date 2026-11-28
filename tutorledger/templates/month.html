@@ -25,15 +25,13 @@
 </div>
 <div class="table-wrap">
 <table class="month">
-  <thead><tr><th>Учень</th><th>Дати</th><th class="r">Год</th><th class="r">Сума</th></tr></thead>
+  <thead><tr><th class="copy-col"></th><th>Учень</th><th>Дати</th><th class="r">Год</th><th class="r">Сума</th></tr></thead>
   <tbody>
   {% for ch in rep.children %}
     <tr>
-      <td><div class="name-cell">
-        <a href="/students/child/{{ ch.child_id }}">{{ ch.full_name or ch.name }}</a>
-        {% if ch.done_dates or ch.late_dates %}<button class="btn ghost icon copy-child" type="button" data-copy-child="{{ ch.child_id }}"
-          title="Скопіювати рядок" aria-label="Скопіювати рядок про {{ ch.full_name or ch.name }}">📋</button>{% endif %}
-        </div>
+      <td class="copy-col">{% if ch.done_dates or ch.late_dates %}<button class="copy-child" type="button" data-copy-child="{{ ch.child_id }}"
+          title="Скопіювати рядок" aria-label="Скопіювати рядок про {{ ch.full_name or ch.name }}">📋</button>{% endif %}</td>
+      <td><a href="/students/child/{{ ch.child_id }}">{{ ch.full_name or ch.name }}</a>
         {% if not ch.full_name %}<div class="warn-text small">немає ПІБ</div>{% endif %}</td>
       <td class="small">
         {% for p in ch.sorted_parts() %}
@@ -49,7 +47,7 @@
       <td class="r">{{ ch.amount|money }}{% if ch.planned_amount %}<div class="planned small">+{{ ch.planned_amount|money }}</div>{% endif %}</td>
     </tr>
   {% else %}
-    <tr><td colspan="4" class="muted">Уроків немає.</td></tr>
+    <tr><td colspan="5" class="muted">Уроків немає.</td></tr>
   {% endfor %}
   </tbody>
 </table>

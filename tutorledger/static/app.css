@@ -158,5 +158,7 @@ table.month .part { margin-bottom: 4px; }
 table.month .part .chip { margin-right: 4px; }
 .chip.grp { background: var(--info-bg); color: var(--primary); }
 .copy-row { margin: 12px 0 8px; }
-.name-cell { display: flex; align-items: center; gap: 6px; }
-.copy-child { width: 32px; min-height: 32px; font-size: .9rem; flex: none; }
+table.month .copy-col { width: 1%; padding-right: 0; }
+.copy-child { width: 30px; height: 30px; padding: 0; border: 1px solid color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 8px;
+  background: transparent; cursor: pointer; font-size: .85rem; line-height: 1; opacity: .75; }
+.copy-child:hover, .copy-child:focus-visible { opacity: 1; border-color: var(--primary); }
