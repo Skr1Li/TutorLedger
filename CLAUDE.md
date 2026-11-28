@@ -16,7 +16,9 @@ admins manage access, rates, see everyone's pay and can view journals read-only.
 - `calendar_sync.py` window = prev..next month. Events missing from calendar get `removed=1`; marks kept.
 - `sheets.py` writes into the center's real layout (see below). `template.py` builds a new sheet in the
   same layout. `jobs.py` glues calendar+sheet+report log; `run_scheduled` = 15th / last day ≥22:00 Kyiv.
-- `cli.py`: `serve`, `cron` (systemd timer 22:30 Europe/Kyiv), `sync-now EMAIL`.
+- `demo.py` + `tutorledger demo`: local demo without Google (seeded lessons, in-memory sheet via
+  `fake_google.py`, `/demo/login`, `/demo/sheet` preview). Only active with `Settings.demo`.
+- `cli.py`: `serve`, `demo`, `cron` (systemd timer 22:30 Europe/Kyiv), `sync-now EMAIL`.
 - `deploy/`: systemd units, timer, `install.sh` (→ /opt/tutorledger), cloudflared sample. `DEPLOY.md`.
 
 ## Real sheet layout (decided with the user: keep the center's existing form, not the original spec)

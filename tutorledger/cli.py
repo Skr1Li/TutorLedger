@@ -18,11 +18,16 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--port", type=int, default=8000)
     c = sub.add_parser("cron", help="автоматичне оновлення таблиць (запускає таймер щовечора)")
     c.add_argument("--any-day", action="store_true", help="не перевіряти, чи сьогодні звітний день")
+    d = sub.add_parser("demo", help="локальна перевірка без Google: тестові дані, http://localhost:8000")
+    d.add_argument("--port", type=int, default=8000)
+    d.add_argument("--reset", action="store_true", help="почати з чистих тестових даних")
     n = sub.add_parser("sync-now", help="оновити таблицю одного репетитора зараз")
     n.add_argument("email")
     args = p.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    if args.cmd == "demo":
+        return run_demo(args.port, args.reset)
     settings = load_settings()
     init_db(settings.db_path)
 
@@ -56,6 +61,35 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if res["ok"] else 1
     finally:
         conn.close()
+    return 0
+
+
+def run_demo(port: int, reset: bool) -> int:
+    import secrets
+    from pathlib import Path
+
+    import uvicorn
+
+    from . import demo
+    from .app import create_app
+    from .config import Settings
+    from .jobs import kyiv_now
+
+    data_dir = Path("data-demo")
+    data_dir.mkdir(exist_ok=True)
+    settings = Settings(base_url=f"http://localhost:{port}", google_client_id="", google_client_secret="",
+                        secret_key=secrets.token_urlsafe(32), data_dir=data_dir, demo=True)
+    if reset:
+        for f in data_dir.glob("tutorledger.sqlite3*"):
+            f.unlink()
+    init_db(settings.db_path)
+    conn = connect(settings.db_path)
+    try:
+        demo.seed(conn, kyiv_now().date())
+    finally:
+        conn.close()
+    print(f"\n  Демо: відкрийте http://localhost:{port}  (Ctrl+C — зупинити)\n")
+    uvicorn.run(create_app(settings), host="127.0.0.1", port=port, access_log=False)
     return 0
 
 

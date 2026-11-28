@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from fake_google import FakeSheets
+from tutorledger.fake_google import FakeSheets
 from tutorledger.calendar_sync import sync_calendar
 from tutorledger.db import connect, init_db
 from tutorledger.ledger import load_lessons, month_bounds, month_report, save_mark

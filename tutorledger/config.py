@@ -31,6 +31,7 @@ class Settings:
     secret_key: str
     admin_emails: set[str] = field(default_factory=set)
     data_dir: Path = Path("data")
+    demo: bool = False  # лише для `tutorledger demo`: без Google, тестові дані
 
     @property
     def db_path(self) -> Path:

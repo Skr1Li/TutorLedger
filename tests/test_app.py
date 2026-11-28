@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from itsdangerous import TimestampSigner
 
-from fake_google import FakeSheets
+from tutorledger.fake_google import FakeSheets
 from test_sheets import ev
 from tutorledger.app import create_app
 from tutorledger.calendar_sync import sync_calendar

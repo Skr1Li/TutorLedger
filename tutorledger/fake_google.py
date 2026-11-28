@@ -1,4 +1,4 @@
-"""Мінімальна модель Google Sheets у пам'яті — лише те, чим користується застосунок."""
+"""Google Sheets і Calendar у пам'яті: для тестів і демо-режиму (лише те, чим користується застосунок)."""
 from __future__ import annotations
 
 import copy
@@ -73,6 +73,8 @@ class FakeSheets:
             cell["fg"] = (tf.get("foregroundColorStyle") or {}).get("rgbColor")
         if "userEnteredFormat.backgroundColorStyle" in fl:
             cell["bg"] = (fmt.get("backgroundColorStyle") or {}).get("rgbColor")
+        elif "*" in fl and "backgroundColor" in fmt:
+            cell["bg"] = fmt["backgroundColor"]
         if "userEnteredFormat.numberFormat" in fl or "*" in fl:
             if "numberFormat" in fmt:
                 cell["nf"] = fmt["numberFormat"].get("type")
@@ -88,7 +90,7 @@ class FakeSheets:
                         if v:
                             cell = {}
                             self._apply(cell, v, "*")
-                            if cell.get("v") is not None or cell.get("f"):
+                            if cell.get("v") is not None or cell.get("f") or cell.get("bg"):
                                 cells[(r, c)] = cell
             self.tabs[p["sheetId"]] = {"title": p["title"], "index": p.get("index", 0), "cells": cells}
         return {"spreadsheetId": "sheet123"}

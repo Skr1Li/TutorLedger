@@ -102,3 +102,11 @@ table.month th.r, table.month td.r { text-align: right; } table.month tr.sub td 
 .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--text); color: var(--bg);
   padding: 10px 16px; border-radius: 10px; z-index: 20; max-width: calc(100vw - 32px); }
 .hist .topic::before { content: "Тема: "; color: var(--muted); }
+.sheet-wrap { overflow: auto; max-height: 70vh; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+table.sheet { border-collapse: collapse; font-size: .75rem; }
+table.sheet th, table.sheet td { border: 1px solid var(--line); padding: 2px 4px; white-space: nowrap; min-width: 28px; text-align: center; }
+table.sheet td:first-of-type { text-align: left; }
+table.sheet thead th { position: sticky; top: 0; background: var(--bg); z-index: 1; }
+table.sheet tbody th { position: sticky; left: 0; background: var(--bg); }
+table.sheet td.f { color: var(--muted); }
+.demo-note { border: 2px dashed var(--warn); }

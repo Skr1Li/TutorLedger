@@ -28,6 +28,9 @@ def parse_sheet_id(text: str) -> str | None:
 
 
 def client_for(settings: Settings, user: sqlite3.Row) -> GoogleClient | None:
+    if settings.demo:
+        from .demo import FAKE
+        return FAKE  # type: ignore[return-value]
     if not user["refresh_token"]:
         return None
     token = crypto.decrypt(settings.secret_key, user["refresh_token"])

@@ -5,7 +5,8 @@
 {% if not c.owner.sheet_id %}
   <div class="banner info">Таблицю ще не прив'язано. Додайте посилання або створіть нову в <a href="/settings#sheet">налаштуваннях</a>.</div>
 {% else %}
-  <p><a class="btn ghost small" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/{{ c.owner.sheet_id }}/edit">Відкрити таблицю ↗</a></p>
+  <p>{% if DEMO %}<a class="btn ghost small" href="/demo/sheet">Подивитися тестову таблицю</a>
+    {% else %}<a class="btn ghost small" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/{{ c.owner.sheet_id }}/edit">Відкрити таблицю ↗</a>{% endif %}</p>
   <p class="muted small">Автоматично оновлюється 15 числа і в останній день місяця після 22:00 (поточний і наступний місяць).
     Рядки, вкладки, формули, «ЗВІТИ», «Графік» і числа, вписані вручну, застосунок не видаляє й не змінює.
     Заплановані уроки пишуться блакитним курсивом.</p>

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Тестова таблиця (демо)</h1>
+<p class="muted small">Так виглядала б ваша Google Таблиця після оновлення. Числа днів —
+  години; <span class="planned">блакитний курсив</span> — заплановані уроки; ƒ — формула; сірі колонки — днів немає в місяці.</p>
+<div class="seg" style="margin-bottom:10px">
+  {% for t in tabs %}<a href="/demo/sheet?tab={{ t.title|urlencode }}" class="{{ 'on' if t is sameas current }}">{{ t.title }}</a>{% endfor %}
+</div>
+<div class="sheet-wrap">
+<table class="sheet">
+  <thead><tr><th></th>{% for l in letters %}<th>{{ l }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for row in grid %}
+    <tr><th>{{ loop.index }}</th>
+    {% for cell in row %}
+      <td class="{{ 'planned' if cell.italic and cell.text and not cell.formula }}{{ ' f' if cell.formula }}"
+          {% if cell.bg %}style="background: rgb({{ (cell.bg.red or 0) * 255 }}, {{ (cell.bg.green or 0) * 255 }}, {{ (cell.bg.blue or 0) * 255 }}); color: #222"{% endif %}>{{ cell.text }}</td>
+    {% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p><a href="/sheet">‹ До звітів</a></p>
+{% endblock %}

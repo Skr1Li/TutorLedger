@@ -69,7 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     templates.env.filters["hours"] = fmt_hours
     templates.env.filters["money"] = fmt_money
     templates.env.globals.update(MONTHS=MONTHS, MONTHS_GEN=MONTHS_GEN, WEEKDAYS=WEEKDAYS,
-                                 CANCELLED_BY=CANCELLED_BY, PALETTE=PALETTE)
+                                 CANCELLED_BY=CANCELLED_BY, PALETTE=PALETTE, DEMO=settings.demo)
     base_origin = "{0.scheme}://{0.netloc}".format(urlparse(settings.base_url))
 
     def db() -> sqlite3.Connection:
@@ -607,6 +607,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def healthz():
         return {"ok": True}
 
+    if settings.demo:
+        from . import demo
+
+        @app.get("/demo/login")
+        def demo_login(request: Request, who: str = "tutor"):
+            email = demo.ADMIN_EMAIL if who == "admin" else demo.TUTOR_EMAIL
+            conn = db()
+            try:
+                user = conn.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()
+            finally:
+                conn.close()
+            request.session.clear()
+            request.session["uid"] = user["id"]
+            return RedirectResponse("/", status_code=303)
+
+        @app.get("/demo/sheet", response_class=HTMLResponse)
+        def demo_sheet(request: Request, tab: str = ""):
+            conn = db()
+            try:
+                c = ctx(request, conn)
+            finally:
+                conn.close()
+            tabs = sorted(demo.FAKE.tabs.values(), key=lambda t: t["index"])
+            current = next((t for t in tabs if t["title"] == tab), None) or tabs[-1]
+            cells = current["cells"]
+            nrows = max((r for r, _ in cells), default=0) + 1
+            ncols = min(max((col for _, col in cells), default=0) + 1, 77)
+            grid = [[_demo_cell(cells.get((r, col), {}), r) for col in range(ncols)] for r in range(nrows)]
+            from .sheets import col_letter
+            return render(request, "demo_sheet.html", c, tabs=tabs, current=current, grid=grid,
+                          letters=[col_letter(i) for i in range(ncols)])
+
     return app
 
 
@@ -645,6 +677,24 @@ def _report(row: sqlite3.Row | None) -> dict | None:
     data["created_at"] = row["created_at"]
     data["trigger"] = row["trigger"]
     return data
+
+
+def _demo_cell(cell: dict, row: int) -> dict:
+    v = cell.get("v")
+    text = ""
+    if cell.get("f"):
+        text = "ƒ"
+    elif isinstance(v, (int, float)) and not isinstance(v, bool):
+        if cell.get("nf") == "DATE" or (row == 1 and v > 30000):
+            from .sheets import serial_to_date
+            d = serial_to_date(v)
+            text = f"{d:%d.%m}, {WEEKDAYS[d.weekday()].lower()}"
+        else:
+            text = fmt_hours(float(v))
+    elif v is not None:
+        text = str(v)
+    return {"text": text, "italic": cell.get("italic", False), "formula": bool(cell.get("f")),
+            "bg": cell.get("bg")}
 
 
 def _lesson_json(l) -> dict:

@@ -14,9 +14,14 @@
   не видаляються.
 - Адміністратори: доступ, ставки, зведення ЗП, перегляд журналів.
 
-Розробка:
+Локальна перевірка без Google (тестові уроки й тестова таблиця):
 ```bash
 uv sync
+uv run tutorledger demo          # http://localhost:8000 ; --reset — почати з чистих даних
+```
+
+Розробка:
+```bash
 uv run pytest
 cp .env.example .env   # заповнити
 uv run tutorledger serve
