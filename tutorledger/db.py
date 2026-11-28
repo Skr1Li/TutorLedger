@@ -1,0 +1,148 @@
+"""SQLite: схема і з'єднання.
+
+Сервер працює з флешки, тому: WAL + synchronous=NORMAL (менше fsync), без ORM,
+записи лише тоді, коли щось справді змінилося.
+"""
+from __future__ import annotations
+
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterator
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+    id              INTEGER PRIMARY KEY,
+    email           TEXT NOT NULL UNIQUE,
+    name            TEXT NOT NULL DEFAULT '',
+    role            TEXT NOT NULL DEFAULT 'tutor',      -- tutor | admin
+    refresh_token   TEXT,                                -- зашифрований
+    calendar_id     TEXT,
+    calendar_name   TEXT,
+    sheet_id        TEXT,
+    rate_ind        REAL NOT NULL DEFAULT 250,
+    rate_grp        REAL NOT NULL DEFAULT 150,
+    last_cal_sync   TEXT,
+    created_at      TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS allowlist (
+    email     TEXT PRIMARY KEY,
+    role      TEXT NOT NULL DEFAULT 'tutor',
+    added_by  TEXT,
+    added_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Події з Google Календаря (кеш). Час у UTC, ISO-рядок.
+CREATE TABLE IF NOT EXISTS events (
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    event_id   TEXT NOT NULL,
+    title      TEXT NOT NULL,
+    start_utc  TEXT NOT NULL,
+    end_utc    TEXT NOT NULL,
+    removed    INTEGER NOT NULL DEFAULT 0,   -- видалено з календаря
+    PRIMARY KEY (user_id, event_id)
+);
+CREATE INDEX IF NOT EXISTS events_by_time ON events(user_id, start_utc);
+
+-- Позначки журналу: живуть окремо від подій і не зникають при синхронізації.
+CREATE TABLE IF NOT EXISTS marks (
+    user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    event_id      TEXT NOT NULL,
+    status        TEXT,                -- NULL (не позначено) | done | cancelled
+    cancelled_by  TEXT,                -- student | parents | tutor
+    late          INTEGER NOT NULL DEFAULT 0,
+    trial         INTEGER NOT NULL DEFAULT 0,
+    topic         TEXT NOT NULL DEFAULT '',
+    note          TEXT NOT NULL DEFAULT '',
+    updated_at    TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (user_id, event_id)
+);
+
+CREATE TABLE IF NOT EXISTS absences (
+    user_id   INTEGER NOT NULL,
+    event_id  TEXT NOT NULL,
+    child_id  INTEGER NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+    PRIMARY KEY (user_id, event_id, child_id)
+);
+
+-- Дитина: те, що потрапляє в рядок Google Таблиці.
+CREATE TABLE IF NOT EXISTS children (
+    id         INTEGER PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name       TEXT NOT NULL,            -- коротке ім'я з календаря
+    full_name  TEXT NOT NULL DEFAULT '', -- ПІБ для таблиці
+    grade      TEXT NOT NULL DEFAULT ''  -- клас
+);
+
+-- Назва події = учень або група. alias_of — об'єднання двох назв.
+CREATE TABLE IF NOT EXISTS titles (
+    id         INTEGER PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title_key  TEXT NOT NULL,
+    title      TEXT NOT NULL,
+    alias_of   INTEGER REFERENCES titles(id) ON DELETE SET NULL,
+    color      TEXT NOT NULL DEFAULT '',
+    hidden     INTEGER NOT NULL DEFAULT 0,
+    price      REAL,                       -- своя ціна за годину з дитини
+    UNIQUE (user_id, title_key)
+);
+
+CREATE TABLE IF NOT EXISTS title_members (
+    title_id  INTEGER NOT NULL REFERENCES titles(id) ON DELETE CASCADE,
+    child_id  INTEGER NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+    hours     REAL,                        -- «Ірина (1,5 год)»
+    position  INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (title_id, child_id)
+);
+
+-- Що застосунок востаннє записав у клітинку таблиці. Якщо в клітинці вже інше
+-- значення — його вписала людина, і ми його не чіпаємо.
+CREATE TABLE IF NOT EXISTS sheet_cells (
+    user_id   INTEGER NOT NULL,
+    sheet_id  TEXT NOT NULL,
+    tab_id    INTEGER NOT NULL,
+    row_key   TEXT NOT NULL,     -- нормалізоване ПІБ або __trial__
+    col_key   TEXT NOT NULL,     -- d15i, d15g, plan_i, plan_g
+    value     REAL,
+    PRIMARY KEY (user_id, sheet_id, tab_id, row_key, col_key)
+);
+
+CREATE TABLE IF NOT EXISTS sync_log (
+    id          INTEGER PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind        TEXT NOT NULL,     -- sheet | calendar
+    trigger     TEXT NOT NULL,     -- auto | manual
+    created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+    ok          INTEGER NOT NULL,
+    summary     TEXT NOT NULL      -- JSON
+);
+"""
+
+
+def connect(path: Path) -> sqlite3.Connection:
+    conn = sqlite3.connect(path, timeout=15, isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+def init_db(path: Path) -> None:
+    conn = connect(path)
+    try:
+        conn.executescript(SCHEMA)
+    finally:
+        conn.close()
+
+
+@contextmanager
+def tx(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
+    conn.execute("BEGIN")
+    try:
+        yield conn
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    conn.execute("COMMIT")

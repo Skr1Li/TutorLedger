@@ -1,0 +1,33 @@
+from tutorledger.titles import Member, is_trial, normalize, parse_title
+
+
+def test_individual():
+    assert parse_title("Анна 8 клас") == [Member("Анна 8 клас")]
+
+
+def test_pair_and_group():
+    assert [m.name for m in parse_title("Дарина та Влада")] == ["Дарина", "Влада"]
+    assert [m.name for m in parse_title("Давід, Поліна та Богдан")] == ["Давід", "Поліна", "Богдан"]
+    assert [m.name for m in parse_title("Олег і Марко")] == ["Олег", "Марко"]
+
+
+def test_hours_in_brackets_with_comma():
+    assert parse_title("Ірина (1,5 год)") == [Member("Ірина", 1.5)]
+    assert parse_title("Ірина (1,5 год), Олег") == [Member("Ірина", 1.5), Member("Олег")]
+    assert parse_title("Ірина (2 год) та Олег (1 год)") == [Member("Ірина", 2.0), Member("Олег", 1.0)]
+
+
+def test_names_with_letters_inside_words_not_split():
+    # «і» всередині слова не роздільник
+    assert [m.name for m in parse_title("Віталій 9 клас")] == ["Віталій 9 клас"]
+
+
+def test_trial():
+    assert is_trial("Пробне: Максим")
+    assert parse_title("Пробне: Максим") == [Member("Максим")]
+    assert not is_trial("Максим")
+
+
+def test_normalize():
+    assert normalize("  Анна   8 КЛАС ") == "анна 8 клас"
+    assert normalize("Мар’яна") == normalize("Мар'яна")
