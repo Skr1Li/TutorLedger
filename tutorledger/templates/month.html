@@ -20,8 +20,8 @@
 </div>
 {% endif %}
 <div class="row copy-row">
-  <button class="btn primary" id="copy-month" type="button">📋 Скопіювати проведені уроки</button>
-  <span class="muted small">У месенджер вставиться текстом, у Google Таблицю — таблицею.</span>
+  <button class="btn ghost small" id="copy-month" type="button">📋 Скопіювати всіх</button>
+  <span class="muted small">📋 біля учня — скопіювати рядок лише про нього.</span>
 </div>
 <div class="table-wrap">
 <table class="month">
@@ -29,7 +29,11 @@
   <tbody>
   {% for ch in rep.children %}
     <tr>
-      <td><a href="/students/child/{{ ch.child_id }}">{{ ch.full_name or ch.name }}</a>
+      <td><div class="name-cell">
+        <a href="/students/child/{{ ch.child_id }}">{{ ch.full_name or ch.name }}</a>
+        {% if ch.done_dates or ch.late_dates %}<button class="btn ghost icon copy-child" type="button" data-copy-child="{{ ch.child_id }}"
+          title="Скопіювати рядок" aria-label="Скопіювати рядок про {{ ch.full_name or ch.name }}">📋</button>{% endif %}
+        </div>
         {% if not ch.full_name %}<div class="warn-text small">немає ПІБ</div>{% endif %}</td>
       <td class="small">
         {% for p in ch.sorted_parts() %}

@@ -73,7 +73,7 @@ def test_mark_and_month(client):
     assert "група «Дарина та Влада»" in page and "Скопіювати" in page and "Завантажити CSV" not in page
     data = json.loads(page.split('id="month-data">')[1].split("</script>")[0])
     darina = [r for r in data["rows"] if r["name"] == "Дарина"]
-    assert darina == [{"name": "Дарина", "grade": "", "kind": "група «Дарина та Влада»", "dates": [4], "late": [],
+    assert darina == [{"child": 2, "name": "Дарина", "grade": "", "kind": "група «Дарина та Влада»", "dates": [4], "late": [],
                        "hours": 1.5, "amount": 225}]
 
 

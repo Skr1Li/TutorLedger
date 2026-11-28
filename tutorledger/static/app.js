@@ -397,6 +397,40 @@ function initMonthCopy() {
     return "<table>" + tr(head, "th") + rows.map((r) => tr(r, "td")).join("") + "</table>";
   }
 
+  function childLine(id) {
+    const rows = data.rows.filter((r) => r.child === id);
+    if (!rows.length) return "";
+    const r0 = rows[0];
+    const parts = rows.map((r) => {
+      let s = `${r.kind}: ${r.dates.join(", ") || "—"}`;
+      if (r.late.length) s += `; пізні скасування: ${r.late.join(", ")}`;
+      return `${s} — ${num(r.hours)} год — ${money(r.amount)} грн`;
+    });
+    return `${r0.name}${r0.grade ? `, ${r0.grade} кл.` : ","} ${parts.join("; ")}`;
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      document.body.append(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    }
+  }
+
+  document.querySelectorAll("[data-copy-child]").forEach((b) => {
+    b.addEventListener("click", async () => {
+      const line = childLine(Number(b.dataset.copyChild));
+      toast(line && await copyText(line) ? "Скопійовано: " + line : "Не вдалося скопіювати");
+    });
+  });
+
   btn.addEventListener("click", async () => {
     if (!data.rows.length) { toast("Ще немає проведених уроків за цей місяць"); return; }
     const text = asText();

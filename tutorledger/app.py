@@ -446,7 +446,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "teacher": c.owner["name"] or c.owner["email"],
                 "total": rep.earned,
                 "rows": [
-                    {"name": ch.full_name or ch.name, "grade": ch.grade, "kind": p.label,
+                    {"child": ch.child_id, "name": ch.full_name or ch.name, "grade": ch.grade, "kind": p.label,
                      "dates": [d.day for d in sorted(p.dates)], "late": [d.day for d in sorted(p.late_dates)],
                      "hours": round(p.hours, 2), "amount": round(p.amount, 2)}
                     for ch in rep.children for p in ch.sorted_parts() if p.dates or p.late_dates

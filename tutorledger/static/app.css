@@ -158,3 +158,5 @@ table.month .part { margin-bottom: 4px; }
 table.month .part .chip { margin-right: 4px; }
 .chip.grp { background: var(--info-bg); color: var(--primary); }
 .copy-row { margin: 12px 0 8px; }
+.name-cell { display: flex; align-items: center; gap: 6px; }
+.copy-child { width: 32px; min-height: 32px; font-size: .9rem; flex: none; }
