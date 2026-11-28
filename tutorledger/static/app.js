@@ -8,13 +8,97 @@ function toast(text) {
   toast._t = setTimeout(() => { el.hidden = true; }, 3500);
 }
 
+/* ---------------- Офлайн-черга ----------------
+   Якщо немає інтернету, позначки уроків зберігаються в телефоні й надсилаються,
+   щойно з'явиться зв'язок. Інші зміни (учні, налаштування) потребують мережі. */
+const QUEUE_KEY = "tl-queue";
+const QUEUEABLE = ["/api/mark"];
+
+function readQueue() {
+  try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]"); } catch (e) { return []; }
+}
+function writeQueue(items) {
+  try { localStorage.setItem(QUEUE_KEY, JSON.stringify(items)); } catch (e) { /* немає сховища */ }
+  showQueueBanner();
+}
+function showQueueBanner() {
+  const n = readQueue().length;
+  let el = document.getElementById("offline-banner");
+  if (!n && navigator.onLine && !el) return;
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "offline-banner";
+    el.className = "banner warn offline-banner";
+    document.querySelector("main")?.prepend(el);
+  }
+  if (n) {
+    el.hidden = false;
+    el.textContent = (navigator.onLine ? "Синхронізую " : "Немає інтернету. Чекають надсилання: ") +
+      n + " " + (n === 1 ? "позначка" : "позначки") + ".";
+  } else if (!navigator.onLine) {
+    el.hidden = false;
+    el.textContent = "Немає інтернету — показано збережену версію сторінки.";
+  } else {
+    el.hidden = true;
+  }
+}
+let flushing = false;
+async function flushQueue() {
+  if (flushing || !navigator.onLine) { showQueueBanner(); return; }
+  let items = readQueue();
+  if (!items.length) { showQueueBanner(); return; }
+  flushing = true;
+  let sent = 0;
+  while (items.length) {
+    const item = items[0];
+    try {
+      const res = await fetch(item.url, {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "X-Requested-With": "tl" },
+        body: JSON.stringify(item.body),
+      });
+      if (res.status === 401) break;           // треба увійти — спробуємо пізніше
+      items.shift();                          // 2xx або помилка даних — далі не повторюємо
+      if (res.ok) sent++;
+      writeQueue(items);
+    } catch (e) { break; }                     // мережа знову зникла
+  }
+  flushing = false;
+  showQueueBanner();
+  if (sent && !items.length) { toast("Офлайн-позначки збережено"); setTimeout(reloadKeepingScroll, 600); }
+}
+window.addEventListener("online", flushQueue);
+window.addEventListener("offline", showQueueBanner);
+document.addEventListener("DOMContentLoaded", () => { showQueueBanner(); flushQueue(); });
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+}
+document.addEventListener("submit", (ev) => {
+  if (ev.target.action && ev.target.action.endsWith("/logout")) {
+    try { localStorage.removeItem(QUEUE_KEY); } catch (e) { /* */ }
+    if (window.caches) caches.keys().then((ks) => ks.forEach((k) => caches.delete(k)));
+  }
+});
+
 async function api(url, body) {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Requested-With": "tl" },
-    body: JSON.stringify(body),
-    credentials: "same-origin",
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Requested-With": "tl" },
+      body: JSON.stringify(body),
+      credentials: "same-origin",
+    });
+  } catch (e) {
+    if (QUEUEABLE.includes(url)) {
+      const items = readQueue().filter((i) => !(i.url === url && i.body.event_id === body.event_id));
+      items.push({ url, body, at: Date.now() });
+      writeQueue(items);
+      return { ok: true, queued: true };
+    }
+    throw new Error("Немає з'єднання з сервером");
+  }
   let data = {};
   try { data = await res.json(); } catch (e) { /* порожня відповідь */ }
   if (res.status === 401) { location.href = "/login"; throw new Error("login"); }
@@ -53,28 +137,58 @@ function initSchedule() {
     const st = form.querySelector('input[name="status"]:checked')?.value || "";
     document.getElementById("cancel-box").hidden = st !== "cancelled";
     document.getElementById("attend-box").hidden = !(current && current.group && st === "done");
+    const by = form.querySelector('input[name="cancelled_by"]:checked')?.value;
+    const paid = st === "cancelled" && form.late.checked && (by === "student" || by === "parents");
+    document.getElementById("cancel-hint").textContent = paid
+      ? "Пізнє скасування учнем або батьками — урок оплачується повністю."
+      : "Скасований урок не оплачується. Пізнє скасування учнем або батьками оплачується повністю.";
+  }
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text) e.textContent = text;
+    return e;
   }
 
   function open(lesson, preset) {
     current = lesson;
     document.getElementById("mark-title").textContent = lesson.title;
     document.getElementById("mark-when").textContent = lesson.date + ", " + lesson.time;
-    form.topic.value = lesson.topic || "";
-    form.note.value = lesson.note || "";
+    for (const f of ["topic", "note", "homework", "next_plan"]) form[f].value = lesson[f] || "";
+    form.format.value = lesson.format || "";
     form.trial.checked = !!lesson.trial;
     form.late.checked = !!lesson.late;
     form.querySelectorAll('input[name="cancelled_by"]').forEach((r) => { r.checked = r.value === lesson.cancelled_by; });
+
+    const prev = document.getElementById("prev-box");
+    prev.innerHTML = "";
+    const p = lesson.prev;
+    if (p && (p.topic || p.homework || p.next_plan)) {
+      prev.append(el("div", "label", "Минулого разу, " + p.date));
+      if (p.topic) prev.append(el("div", "", "Тема: " + p.topic));
+      if (p.homework) prev.append(el("div", "", "ДЗ: " + p.homework));
+      if (p.next_plan) prev.append(el("div", "", "План на цей урок: " + p.next_plan));
+      prev.hidden = false;
+    } else {
+      prev.hidden = true;
+    }
+
     const box = document.getElementById("attend");
     box.innerHTML = "";
     for (const m of lesson.members) {
-      const label = document.createElement("label");
-      label.className = "check";
-      const cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.value = m.id;
-      cb.checked = !m.absent;
-      label.append(cb, " " + m.name);
-      box.append(label);
+      const row = el("div", "row attend-row");
+      row.append(el("span", "grow", m.name));
+      const sel = document.createElement("select");
+      sel.dataset.child = m.id;
+      for (const [v, t] of [["here", "був(ла)"], ["absent", "не був(ла)"], ["late", "пізно скасував(ла) — оплачується"]]) {
+        const o = document.createElement("option");
+        o.value = v; o.textContent = t;
+        sel.append(o);
+      }
+      sel.value = m.absent ? (m.absent_late ? "late" : "absent") : "here";
+      row.append(sel);
+      box.append(row);
     }
     setStatus(preset !== undefined ? preset : lesson.status);
     dlg.showModal();
@@ -85,31 +199,49 @@ function initSchedule() {
   async function save(lesson, overrides) {
     const st = overrides?.status !== undefined ? overrides.status
       : (form.querySelector('input[name="status"]:checked')?.value || "");
-    const body = {
+    const body = overrides ? {
+      event_id: lesson.event_id, status: st || null, topic: lesson.topic, note: lesson.note,
+      homework: lesson.homework, next_plan: lesson.next_plan, format: lesson.format || null,
+      trial: lesson.trial, late: false, cancelled_by: null,
+    } : {
       event_id: lesson.event_id,
       status: st || null,
-      topic: overrides ? lesson.topic : form.topic.value,
-      note: overrides ? lesson.note : form.note.value,
-      trial: overrides ? lesson.trial : form.trial.checked,
-      late: overrides ? false : form.late.checked,
-      cancelled_by: overrides ? null : (form.querySelector('input[name="cancelled_by"]:checked')?.value || null),
+      topic: form.topic.value, note: form.note.value, homework: form.homework.value,
+      next_plan: form.next_plan.value, format: form.format.value || null,
+      trial: form.trial.checked, late: form.late.checked,
+      cancelled_by: form.querySelector('input[name="cancelled_by"]:checked')?.value || null,
     };
     if (!overrides && lesson.group) {
-      body.absent = [...document.querySelectorAll("#attend input")].filter((c) => !c.checked).map((c) => Number(c.value));
+      const sels = [...document.querySelectorAll("#attend select")];
+      body.absent = sels.filter((s) => s.value !== "here").map((s) => Number(s.dataset.child));
+      body.absent_late = sels.filter((s) => s.value === "late").map((s) => Number(s.dataset.child));
     }
     if (body.status === "cancelled" && !body.cancelled_by) {
       throw new Error("Вкажіть, хто скасував урок");
     }
-    await api("/api/mark", body);
+    const res = await api("/api/mark", body);
+    if (res.queued) {
+      Object.assign(lesson, body);
+      toast("Немає інтернету — позначку збережено в телефоні");
+      return false;
+    }
+    return true;
+  }
+
+  function markCardOffline(id, status) {
+    const card = document.querySelector(`.lesson[data-id="${CSS.escape(id)}"]`);
+    if (!card) return;
+    card.classList.remove("todo", "done", "cancelled", "overdue");
+    card.classList.add(status || "todo", "queued");
   }
 
   form.addEventListener("submit", async (ev) => {
     if (ev.submitter?.value !== "save") return;
     ev.preventDefault();
     try {
-      await save(current);
+      const online = await save(current);
       dlg.close();
-      reloadKeepingScroll();
+      if (online) reloadKeepingScroll(); else markCardOffline(current.event_id, current.status);
     } catch (e) { toast(e.message); }
   });
 
@@ -122,8 +254,10 @@ function initSchedule() {
     const act = btn.dataset.act;
     if (act === "done" && !lesson.group) {
       btn.disabled = true;
-      try { await save(lesson, { status: "done" }); reloadKeepingScroll(); }
-      catch (e) { toast(e.message); btn.disabled = false; }
+      try {
+        const online = await save(lesson, { status: "done" });
+        if (online) reloadKeepingScroll(); else markCardOffline(lesson.event_id, "done");
+      } catch (e) { toast(e.message); btn.disabled = false; }
     } else if (act === "done") {
       open(lesson, "done");
     } else if (act === "cancel") {
@@ -151,6 +285,9 @@ function initStudents() {
     if (el.dataset.field === "color" && tid) post(`/api/title/${tid}`, { color: el.value }, true);
     if (el.dataset.field === "hidden" && tid) post(`/api/title/${tid}`, { hidden: el.checked }, true);
     if (el.dataset.field === "price" && tid) post(`/api/title/${tid}`, { price: el.value }, false);
+    if (["meet_url", "board_url", "format"].includes(el.dataset.field) && tid) {
+      post(`/api/title/${tid}`, { [el.dataset.field]: el.value }, false);
+    }
     if (el.dataset.hours && tid) post(`/api/title/${tid}`, { member_hours: { [el.dataset.hours]: el.value } }, false);
     if (el.dataset.cfield) {
       const cid = el.closest("[data-child-id]").dataset.childId;
@@ -161,6 +298,11 @@ function initStudents() {
   document.addEventListener("click", (ev) => {
     const el = ev.target;
     const tid = titleOf(el);
+    if (el.dataset.childStatus) {
+      const cid = document.querySelector("[data-child-id]")?.dataset.childId;
+      if (cid) post(`/api/child/${cid}`, { status: el.dataset.childStatus });
+      return;
+    }
     if (el.dataset.remove && tid) {
       if (confirm("Прибрати дитину з цієї назви?")) post(`/api/title/${tid}`, { remove_member: el.dataset.remove });
     } else if (el.hasAttribute("data-add-btn") && tid) {
@@ -181,4 +323,40 @@ function initStudents() {
       }
     }
   });
+}
+
+/* ---------------- Адмін: вчитель ---------------- */
+function initAdminTeacher() {
+  const out = document.getElementById("parent-price");
+  const num = (v) => Number(String(v).replace(",", ".").replace(/\s/g, ""));
+  const fmt = (v) => (Math.round(v * 100) / 100).toLocaleString("uk-UA");
+  function recalc() {
+    const ind = num(document.querySelector('[data-rate="ind"]').value);
+    const grp = num(document.querySelector('[data-rate="grp"]').value);
+    const share = num(document.querySelector('[data-rate="share"]').value) / 100;
+    if (!(share >= 0 && share < 1) || isNaN(ind) || isNaN(grp)) { out.textContent = ""; return; }
+    const k = 1 / (1 - share);
+    out.textContent = `Батьки платять: інд. ${fmt(ind * k)} грн/год, пара/група ${fmt(grp * k)} грн/год з дитини. ` +
+      `Школі: ${fmt(ind * k - ind)} та ${fmt(grp * k - grp)} грн.`;
+  }
+  document.querySelectorAll("[data-rate]").forEach((i) => i.addEventListener("input", recalc));
+  recalc();
+
+  document.querySelectorAll("[data-admin-price]").forEach((input) => {
+    input.addEventListener("change", async () => {
+      try {
+        await api("/api/admin/title-price", { title_id: Number(input.dataset.adminPrice), user_id: Number(input.dataset.user), price: input.value });
+        toast("Збережено");
+      } catch (e) { toast(e.message); }
+    });
+  });
+
+  const ym = document.querySelector("[data-ym]");
+  if (ym) {
+    ym.addEventListener("change", () => {
+      const rem = ym.selectedOptions[0].dataset.remaining || "";
+      const amount = ym.form.amount;
+      amount.value = num(rem) > 0 ? rem : "";
+    });
+  }
 }

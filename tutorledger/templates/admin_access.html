@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<nav class="subnav"><a href="/admin">Статистика</a><a class="on" href="/admin/access">Доступ</a></nav>
+{% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
+<h1>Доступ</h1>
+<section class="card">
+  <form method="post" action="/admin" class="row">
+    <input type="hidden" name="action" value="allow"><input type="hidden" name="back" value="/admin/access">
+    <input class="grow" type="email" name="email" placeholder="адреса@gmail.com" required>
+    <select name="role"><option value="tutor">вчитель</option><option value="admin">адміністратор</option></select>
+    <button class="btn primary">Додати</button>
+  </form>
+  <ul class="plain">
+    {% for e in env_admins %}<li>{{ e }} <span class="chip">адмін із .env</span></li>{% endfor %}
+    {% for a in allow %}
+    <li class="row">
+      <span class="grow">{{ a.email }} <span class="chip">{{ 'адмін' if a.role == 'admin' else 'вчитель' }}</span></span>
+      <form method="post" action="/admin" onsubmit="return confirm('Забрати доступ?')">
+        <input type="hidden" name="action" value="remove"><input type="hidden" name="email" value="{{ a.email }}">
+        <input type="hidden" name="back" value="/admin/access">
+        <button class="link small">забрати доступ</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="muted small">Поки застосунок не пройшов перевірку Google, увійти можуть не більше 100 різних акаунтів.</p>
+</section>
+{% endblock %}

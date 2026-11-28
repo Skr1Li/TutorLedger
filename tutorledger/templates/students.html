@@ -35,11 +35,25 @@
         <input list="children-list" class="grow" data-add placeholder="Додати дитину (ім'я)">
         <button class="btn ghost small" data-add-btn>Додати</button>
       </div>
-      <p class="label">Ціна за годину з дитини</p>
+      <p class="label">Заняття</p>
+      <label class="field small">Посилання на заняття (Zoom, Meet…)<input type="url" data-field="meet_url" value="{{ t.meet_url }}" placeholder="https://…"></label>
+      <label class="field small">Посилання на дошку (Miro…)<input type="url" data-field="board_url" value="{{ t.board_url }}" placeholder="https://miro.com/…"></label>
+      <label class="field small">Формат за замовчуванням
+        <select data-field="format"><option value="">з календаря</option>
+          {% for k, v in FORMATS.items() %}<option value="{{ k }}" {{ 'selected' if t.format == k }}>{{ v }}</option>{% endfor %}</select></label>
+      <p class="muted small">Посилання з події в Google Календарі мають перевагу; ці — коли в події їх немає.</p>
+      {% endif %}
+      <p class="label">Оплата вчителю за годину з дитини</p>
+      {% if c.is_admin %}
       <div class="row">
         <input class="num" data-field="price" inputmode="decimal" value="{{ t.price|money if t.price is not none else '' }}" placeholder="{{ (c.owner.rate_grp if ms|length > 1 else c.owner.rate_ind)|money }}">
-        <span class="muted small">грн · порожньо = звичайна ставка</span>
+        <span class="muted small">грн · порожньо = звичайна ставка вчителя</span>
       </div>
+      {% else %}
+      <p class="small">{{ (t.price if t.price is not none else (c.owner.rate_grp if ms|length > 1 else c.owner.rate_ind))|money }} грн
+        <span class="muted">· задає адміністратор</span></p>
+      {% endif %}
+      {% if not c.readonly %}
       <p class="label">Об'єднати з іншою назвою</p>
       <div class="row">
         <select class="grow" data-merge>

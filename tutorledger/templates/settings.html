@@ -45,18 +45,10 @@
 </section>
 
 <section class="card">
-  <h2>Ставки</h2>
-  {% if c.is_admin %}
-  <form method="post" action="/settings" class="row">
-    <input type="hidden" name="action" value="rates">
-    <label class="field">Індивідуальна, грн/год<input name="rate_ind" class="num" inputmode="decimal" value="{{ c.owner.rate_ind|money }}"></label>
-    <label class="field">Пара/група, грн/год з дитини<input name="rate_grp" class="num" inputmode="decimal" value="{{ c.owner.rate_grp|money }}"></label>
-    <button class="btn primary">Зберегти</button>
-  </form>
-  {% else %}
-  <p>Індивідуальна: <b>{{ c.owner.rate_ind|money }} грн/год</b> · Пара/група: <b>{{ c.owner.rate_grp|money }} грн/год</b> з кожної дитини</p>
-  <p class="muted small">Ставки змінюють адміністратори центру. Свою ціну для окремого учня чи групи можна задати в розділі «Учні».</p>
-  {% endif %}
+  <h2>Оплата</h2>
+  <p>Індивідуальне: <b>{{ c.owner.rate_ind|money }} грн/год</b> · пара/група: <b>{{ c.owner.rate_grp|money }} грн/год</b> з кожної дитини</p>
+  <p class="muted small">Ставки задає адміністратор. Пізнє скасування учнем або батьками оплачується повністю.</p>
+  {% if c.is_admin %}<a class="btn ghost small" href="/admin/teacher/{{ c.owner.id }}">Змінити ставки</a>{% endif %}
 </section>
 
 {% if c.is_admin %}

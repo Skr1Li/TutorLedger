@@ -77,8 +77,17 @@ def test_students_edit(client):
     r = client.post("/api/child/1", json={"full_name": "Демченко Анна Петрівна", "grade": "8"})
     assert r.status_code == 200
     assert "Демченко Анна Петрівна" in client.get("/students").text
-    r = client.post("/api/title/1", json={"price": "300", "color": "#123456"})
+    r = client.post("/api/title/1", json={"price": "300"})
+    assert r.status_code == 403            # оплату за учня задає адмін
+    r = client.post("/api/title/1", json={"color": "#123456", "meet_url": "https://meet.google.com/x",
+                                          "board_url": "https://miro.com/app/board/1", "format": "online"})
     assert r.status_code == 200
+    assert client.post("/api/title/1", json={"meet_url": "javascript:alert(1)"}).status_code == 400
+    week = client.get("/?d=2026-11-03").text
+    assert "https://miro.com/app/board/1" in week and "Онлайн" in week
+    client.cookies.set("tl_session", login_cookie(1))
+    assert client.post("/api/admin/title-price", json={"title_id": 1, "user_id": 2, "price": "300"}).status_code == 200
+    client.cookies.set("tl_session", login_cookie(2))
     assert "300" in client.get("/?d=2026-11-03").text
 
 
@@ -90,11 +99,67 @@ def test_admin_view_is_readonly(client):
     assert "лише читання" in client.get("/?d=2026-11-03").text
     r = client.post("/api/mark", json={"event_id": "e1", "status": "done"})
     assert r.status_code == 403
-    r = client.post("/admin", data={"action": "allow", "email": "new@gmail.com", "role": "tutor"}, follow_redirects=False)
+    r = client.post("/admin", data={"action": "allow", "email": "new@gmail.com", "role": "tutor",
+                                    "back": "/admin/access"}, follow_redirects=False)
     assert r.status_code == 303
-    assert "new@gmail.com" in client.get("/admin").text
+    assert "new@gmail.com" in client.get("/admin/access").text
 
 
 def test_foreign_origin_rejected(client):
     r = client.post("/api/mark", json={"event_id": "e1", "status": "done"}, headers={"Origin": "https://evil.example"})
     assert r.status_code == 403
+
+
+def test_lesson_fields_and_late_cancel(client):
+    r = client.post("/api/mark", json={"event_id": "e2", "status": "done", "absent": [3], "absent_late": [3],
+                                       "topic": "Рівняння", "homework": "№ 12–15", "next_plan": "Системи"})
+    assert r.status_code == 200, r.text
+    month = client.get("/month?y=2026&m=11").text
+    assert "пізні скасування" in month           # Влада пізно скасувала — оплачується
+    r = client.post("/api/mark", json={"event_id": "e1", "status": "cancelled", "cancelled_by": "parents", "late": True})
+    assert r.status_code == 200
+    assert "оплачується" in client.get("/?d=2026-11-03").text
+    child = client.get("/students/child/2").text   # Дарина
+    assert "№ 12–15" in child and "Системи" in child
+
+
+def test_trial_status(client):
+    r = client.post("/api/child/1", json={"status": "trial", "parent_phone": "050 000 0000", "goals": "НМТ"})
+    assert r.status_code == 200
+    page = client.get("/students/child/1").text
+    assert "Став постійним учнем" in page and "050 000 0000" in page
+    assert client.post("/api/child/1", json={"status": "regular"}).status_code == 200
+    assert "Став постійним учнем" not in client.get("/students/child/1").text
+
+
+def test_admin_rates_payouts_details(client, tmp_path):
+    client.post("/api/mark", json={"event_id": "e1", "status": "done"})
+    client.cookies.set("tl_session", login_cookie(1))
+    r = client.post("/admin", data={"action": "rates", "user_id": "2", "rate_ind": "300", "rate_grp": "150",
+                                    "share_pct": "40"}, follow_redirects=False)
+    assert r.status_code == 303
+    page = client.get("/admin/teacher/2?y=2026&m=11").text
+    assert "не виплачено" in page                 # 1 проведений урок × 300
+    client.post("/admin", data={"action": "payout", "user_id": "2", "ym": "2026-11", "amount": "300",
+                                "paid_on": "2026-11-30", "method": "картка"})
+    page = client.get("/admin/teacher/2?y=2026&m=11").text
+    assert "виплачено" in page and "2026-11-30" in page
+    client.post("/admin", data={"action": "details", "user_id": "2", "recipient": "Тест Вчитель",
+                                "iban": "UA213223130000026007233566001", "card": "4441111122223333"})
+    page = client.get("/admin/teacher/2").text
+    assert "•••• 3333" in page
+    raw = b"".join(f.read_bytes() for f in tmp_path.glob("tutorledger.sqlite3*"))  # разом із WAL
+    assert b"4441111122223333" not in raw          # у базі — лише зашифровано
+    stats_page = client.get("/admin?y=2026&m=11").text
+    assert "Навантаження школи" in stats_page and "500" in stats_page   # 300 / (1 − 0,4) = 500 від батьків
+    # вчитель не бачить адмінських сторінок і реквізитів
+    client.cookies.set("tl_session", login_cookie(2))
+    assert client.get("/admin/teacher/2").status_code == 403
+    assert "виплачено" in client.get("/month?y=2026&m=11").text
+
+
+def test_pwa_assets(client):
+    r = client.get("/sw.js")
+    assert r.status_code == 200 and r.headers["service-worker-allowed"] == "/"
+    assert client.get("/offline").status_code == 200
+    assert client.get("/static/manifest.json").json()["display"] == "standalone"

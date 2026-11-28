@@ -18,11 +18,11 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import crypto, google, jobs
+from . import crypto, google, jobs, stats
 from .config import DEFAULT_RATE_GRP, DEFAULT_RATE_IND, Settings, load_settings
 from .db import connect, init_db, tx
 from .ledger import (
-    CANCELLED_BY, MONTHS, MONTHS_GEN, PALETTE, WEEKDAYS, add_months, canonical_title_id,
+    CANCELLED_BY, FORMATS, MONTHS, MONTHS_GEN, PALETTE, WEEKDAYS, add_months, attach_previous, canonical_title_id,
     find_or_create_child, fmt_hours, fmt_money, is_orphan, load_lessons, merge_children,
     merge_titles, month_bounds, month_report, export_rows, save_mark, week_start,
 )
@@ -68,8 +68,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.filters["hours"] = fmt_hours
     templates.env.filters["money"] = fmt_money
+    templates.env.filters["mask"] = stats.mask
     templates.env.globals.update(MONTHS=MONTHS, MONTHS_GEN=MONTHS_GEN, WEEKDAYS=WEEKDAYS,
-                                 CANCELLED_BY=CANCELLED_BY, PALETTE=PALETTE, DEMO=settings.demo)
+                                 CANCELLED_BY=CANCELLED_BY, PALETTE=PALETTE, DEMO=settings.demo,
+                                 FORMATS=FORMATS)
     base_origin = "{0.scheme}://{0.netloc}".format(urlparse(settings.base_url))
 
     def db() -> sqlite3.Connection:
@@ -223,6 +225,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 last = end - timedelta(days=1)
                 label = f"{start.day} {MONTHS_GEN[start.month - 1]} – {last.day} {MONTHS_GEN[last.month - 1]}"
             lessons = load_lessons(conn, c.owner, start, end)
+            attach_previous(conn, c.owner, lessons)
             days: dict[date, list] = {}
             for i in range((end - start).days):
                 days[start + timedelta(days=i)] = []
@@ -230,6 +233,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 days.setdefault(lesson.day, []).append(lesson)
             now = jobs.kyiv_now()
             todays = load_lessons(conn, c.owner, today, today + timedelta(days=1))
+            attach_previous(conn, c.owner, todays)
             first = next((l for l in todays if l.end > now and l.status != "cancelled"), None)
             last_report = conn.execute(
                 "SELECT * FROM sync_log WHERE user_id=? AND kind='sheet' ORDER BY id DESC LIMIT 1", (c.owner["id"],)
@@ -260,7 +264,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                               cancelled_by=body.get("cancelled_by"), late=bool(body.get("late")),
                               trial=bool(body.get("trial")), topic=str(body.get("topic", ""))[:500],
                               note=str(body.get("note", ""))[:2000],
-                              absent_child_ids=[int(x) for x in body.get("absent", [])])
+                              homework=str(body.get("homework", ""))[:2000],
+                              next_plan=str(body.get("next_plan", ""))[:2000],
+                              format=body.get("format") or None,
+                              absent_child_ids=[int(x) for x in body.get("absent", [])]
+                              if "absent" in body else None,
+                              late_child_ids=[int(x) for x in body.get("absent_late", [])])
             except ValueError as e:
                 return JSONResponse({"error": str(e)}, status_code=400)
             return {"ok": True}
@@ -301,7 +310,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         conn = db()
         try:
             c = ctx(request, conn)
-            editable(c)
+            if "price" in body and not c.is_admin:
+                raise Forbidden("Оплату за учня задає адміністратор")
+            if not (c.is_admin and set(body) <= {"price"}):
+                editable(c)
             uid = c.owner["id"]
             t = conn.execute("SELECT * FROM titles WHERE id=? AND user_id=?", (title_id, uid)).fetchone()
             if not t:
@@ -323,6 +335,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if "price" in body:
                     price = _num(body["price"])
                     conn.execute("UPDATE titles SET price=? WHERE id=?", (price, title_id))
+                for f in ("meet_url", "board_url"):
+                    if f in body:
+                        url = str(body[f]).strip()[:500]
+                        if url and not url.lower().startswith(("http://", "https://")):
+                            return JSONResponse({"error": "Посилання має починатися з https://"}, status_code=400)
+                        conn.execute(f"UPDATE titles SET {f}=? WHERE id=?", (url, title_id))
+                if "format" in body:
+                    fmt = body["format"] if body["format"] in ("online", "offline") else ""
+                    conn.execute("UPDATE titles SET format=? WHERE id=?", (fmt, title_id))
                 if "add_member" in body and str(body["add_member"]).strip():
                     value = str(body["add_member"]).strip()
                     child_id = int(value) if value.isdigit() else find_or_create_child(conn, uid, value)
@@ -363,7 +384,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if body.get("merge_into"):
                     merge_children(conn, uid, child_id, int(body["merge_into"]))
                     return {"ok": True}
-                for f in ("full_name", "grade", "name"):
+                if "status" in body:
+                    if body["status"] not in ("regular", "trial", "declined"):
+                        return JSONResponse({"error": "status"}, status_code=400)
+                    conn.execute("UPDATE children SET status=? WHERE id=?", (body["status"], child_id))
+                if "goals" in body:
+                    conn.execute("UPDATE children SET goals=? WHERE id=?", (str(body["goals"]).strip()[:2000], child_id))
+                for f in ("full_name", "grade", "name", "school", "parent_name", "parent_phone", "level"):
                     if f in body:
                         val = " ".join(str(body[f]).split())[:200]
                         if f == "name" and not val:
@@ -404,7 +431,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             start, end = month_bounds(y, m)
             lessons = load_lessons(conn, c.owner, start, end)
             rep = month_report(lessons, y, m)
-            return render(request, "month.html", c, rep=rep, y=y, m=m,
+            pay = stats.payroll(conn, c.owner, y, m, lessons)
+            return render(request, "month.html", c, rep=rep, y=y, m=m, pay=pay, STATUS_LABELS=stats.STATUS_LABELS,
                           prev=add_months(y, m, -1), nxt=add_months(y, m, 1))
         finally:
             conn.close()
@@ -506,14 +534,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         conn.execute("UPDATE users SET sheet_id=? WHERE id=?", (sid, uid))
                 elif action == "sheet_unlink":
                     conn.execute("UPDATE users SET sheet_id=NULL WHERE id=?", (uid,))
-                elif action == "rates":
-                    if not c.is_admin:
-                        raise Forbidden("Ставки змінюють адміністратори")
-                    ri, rg = _num(form.get("rate_ind")), _num(form.get("rate_grp"))
-                    if ri is None or rg is None:
-                        msg = "Ставка має бути числом"
-                    else:
-                        conn.execute("UPDATE users SET rate_ind=?, rate_grp=? WHERE id=?", (ri, rg, uid))
             if action == "sheet_create":
                 try:
                     jobs.create_spreadsheet(conn, settings, c.owner)
@@ -531,26 +551,62 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return RedirectResponse("/settings?msg=" + _q(msg), status_code=303)
 
     # --- адміністрування ------------------------------------------------------------
+    def require_admin(request: Request, conn: sqlite3.Connection) -> Ctx:
+        c = ctx(request, conn)
+        if not c.is_admin:
+            raise Forbidden()
+        return c
+
+    def _ym(y: int, m: int) -> tuple[int, int]:
+        today = jobs.kyiv_now().date()
+        return (y, m) if 1 <= m <= 12 and y > 2000 else (today.year, today.month)
+
     @app.get("/admin", response_class=HTMLResponse)
-    def admin(request: Request, msg: str = ""):
+    def admin(request: Request, y: int = 0, m: int = 0, msg: str = ""):
         conn = db()
         try:
-            c = ctx(request, conn)
-            if not c.is_admin:
-                raise Forbidden()
-            today = jobs.kyiv_now().date()
-            y, m = today.year, today.month
-            start, end = month_bounds(y, m)
-            users = conn.execute("SELECT * FROM users ORDER BY name COLLATE NOCASE, email").fetchall()
-            rows = []
-            for u in users:
-                rep = month_report(load_lessons(conn, u, start, end), y, m)
-                last = conn.execute("SELECT * FROM sync_log WHERE user_id=? AND kind='sheet' ORDER BY id DESC LIMIT 1",
-                                    (u["id"],)).fetchone()
-                rows.append({"u": u, "rep": rep, "last": _report(last)})
+            c = require_admin(request, conn)
+            y, m = _ym(y, m)
+            st = stats.school_stats(conn, y, m, jobs.kyiv_now())
+            last_sync = {
+                r["user_id"]: _report(r) for r in conn.execute(
+                    "SELECT * FROM sync_log WHERE id IN (SELECT MAX(id) FROM sync_log WHERE kind='sheet' GROUP BY user_id)")
+            }
+            return render(request, "admin.html", c, st=st, y=y, m=m, msg=msg, last_sync=last_sync,
+                          prev=add_months(y, m, -1), nxt=add_months(y, m, 1), HEAT_HOURS=stats.HEAT_HOURS,
+                          STATUS_LABELS=stats.STATUS_LABELS)
+        finally:
+            conn.close()
+
+    @app.get("/admin/teacher/{uid}", response_class=HTMLResponse)
+    def admin_teacher(request: Request, uid: int, y: int = 0, m: int = 0, msg: str = ""):
+        conn = db()
+        try:
+            c = require_admin(request, conn)
+            u = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+            if not u:
+                return HTMLResponse("Не знайдено", status_code=404)
+            y, m = _ym(y, m)
+            months = [add_months(y, m, -i) for i in range(0, 6)]
+            pays = [(ym, stats.payroll(conn, u, *ym)) for ym in months]
+            details = stats.read_details(settings.secret_key, u)
+            titles = conn.execute(
+                "SELECT * FROM titles WHERE user_id=? AND alias_of IS NULL AND hidden=0 ORDER BY title COLLATE NOCASE",
+                (uid,)).fetchall()
+            return render(request, "admin_teacher.html", c, u=u, y=y, m=m, pays=pays, details=details,
+                          DETAIL_FIELDS=stats.DETAIL_FIELDS, STATUS_LABELS=stats.STATUS_LABELS, msg=msg,
+                          titles=titles, today_iso=jobs.kyiv_now().date().isoformat())
+        finally:
+            conn.close()
+
+    @app.get("/admin/access", response_class=HTMLResponse)
+    def admin_access(request: Request, msg: str = ""):
+        conn = db()
+        try:
+            c = require_admin(request, conn)
             allow = conn.execute("SELECT * FROM allowlist ORDER BY email").fetchall()
-            return render(request, "admin.html", c, rows=rows, allow=allow, msg=msg,
-                          env_admins=sorted(settings.admin_emails), y=y, m=m)
+            return render(request, "admin_access.html", c, allow=allow, msg=msg,
+                          env_admins=sorted(settings.admin_emails))
         finally:
             conn.close()
 
@@ -558,12 +614,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def admin_save(request: Request):
         form = await request.form()
         conn = db()
+        back = str(form.get("back", "/admin"))
+        if not back.startswith("/admin"):
+            back = "/admin"
         try:
-            c = ctx(request, conn)
-            if not c.is_admin:
-                raise Forbidden()
+            c = require_admin(request, conn)
             action = form.get("action")
             email = str(form.get("email", "")).strip().lower()
+            uid = int(form.get("user_id", 0) or 0)
             msg = "Збережено"
             with tx(conn):
                 if action == "allow" and "@" in email:
@@ -578,13 +636,52 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         conn.execute("DELETE FROM allowlist WHERE email=?", (email,))
                         conn.execute("UPDATE users SET role='tutor' WHERE email=?", (email,))
                 elif action == "rates":
-                    uid = int(form.get("user_id", 0))
-                    ri, rg = _num(form.get("rate_ind")), _num(form.get("rate_grp"))
-                    if ri is not None and rg is not None:
-                        conn.execute("UPDATE users SET rate_ind=?, rate_grp=? WHERE id=?", (ri, rg, uid))
+                    ri, rg, sh = _num(form.get("rate_ind")), _num(form.get("rate_grp")), _num(form.get("share_pct"))
+                    if ri is None or rg is None or sh is None or sh >= 100:
+                        msg = "Перевірте числа: ставки ≥ 0, частка школи від 0 до 99%"
+                    else:
+                        conn.execute("UPDATE users SET rate_ind=?, rate_grp=?, share_pct=? WHERE id=?", (ri, rg, sh, uid))
+                elif action == "details":
+                    data = {k: str(form.get(k, "")) for k, _ in stats.DETAIL_FIELDS}
+                    conn.execute("UPDATE users SET payout_details=? WHERE id=?",
+                                 (stats.write_details(settings.secret_key, data), uid))
+                elif action == "payout":
+                    amount = _num(form.get("amount"))
+                    ys, _, ms = str(form.get("ym", "")).partition("-")
+                    py, pm = (int(ys), int(ms)) if ys.isdigit() and ms.isdigit() else (0, 0)
+                    paid_on = _parse_date(str(form.get("paid_on", "")))
+                    if not amount or not paid_on or not (1 <= pm <= 12):
+                        msg = "Вкажіть суму, дату і місяць"
+                    else:
+                        conn.execute(
+                            "INSERT INTO payouts(user_id, year, month, amount, paid_on, method, note, created_by) "
+                            "VALUES (?,?,?,?,?,?,?,?)",
+                            (uid, py, pm, amount, paid_on.isoformat(), str(form.get("method", ""))[:40],
+                             str(form.get("note", ""))[:300], c.viewer["email"]))
+                        msg = "Виплату записано"
+                elif action == "payout_delete":
+                    conn.execute("DELETE FROM payouts WHERE id=? AND user_id=?", (int(form.get("payout_id", 0)), uid))
+                    msg = "Виплату видалено"
         finally:
             conn.close()
-        return RedirectResponse("/admin?msg=" + _q(msg), status_code=303)
+        sep = "&" if "?" in back else "?"
+        return RedirectResponse(back + sep + "msg=" + _q(msg), status_code=303)
+
+    @app.post("/api/admin/title-price")
+    async def admin_title_price(request: Request):
+        body = await request.json()
+        conn = db()
+        try:
+            require_admin(request, conn)
+            t = conn.execute("SELECT id FROM titles WHERE id=? AND user_id=?",
+                             (int(body.get("title_id", 0)), int(body.get("user_id", 0)))).fetchone()
+            if not t:
+                return JSONResponse({"error": "Не знайдено"}, status_code=404)
+            with tx(conn):
+                conn.execute("UPDATE titles SET price=? WHERE id=?", (_num(body.get("price")), t["id"]))
+            return {"ok": True}
+        finally:
+            conn.close()
 
     @app.post("/admin/view")
     async def admin_view(request: Request):
@@ -606,6 +703,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/healthz")
     def healthz():
         return {"ok": True}
+
+    @app.get("/sw.js")
+    def service_worker():
+        # з кореня сайту, щоб service worker керував усіма сторінками
+        return Response((HERE / "static" / "sw.js").read_text(encoding="utf-8"),
+                        media_type="application/javascript",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+    @app.get("/offline", response_class=HTMLResponse)
+    def offline(request: Request):
+        return render(request, "offline.html", None)
 
     if settings.demo:
         from . import demo
@@ -698,9 +806,14 @@ def _demo_cell(cell: dict, row: int) -> dict:
 
 
 def _lesson_json(l) -> dict:
+    prev = l.prev
     return {
         "event_id": l.event_id, "title": l.title, "status": l.status, "cancelled_by": l.cancelled_by,
         "late": l.late, "trial": l.trial, "topic": l.topic, "note": l.note, "group": l.is_group,
+        "homework": l.homework, "next_plan": l.next_plan, "format": l.format_override or "",
         "time": f"{l.start:%H:%M}–{l.end:%H:%M}", "date": f"{l.start:%d.%m}",
-        "members": [{"id": m.child_id, "name": m.name, "absent": m.absent} for m in l.members],
+        "members": [{"id": m.child_id, "name": m.name, "absent": m.absent, "absent_late": m.absent_late}
+                    for m in l.members],
+        "prev": {"date": f"{prev.start:%d.%m}", "topic": prev.topic, "homework": prev.homework,
+                 "next_plan": prev.next_plan} if prev else None,
     }

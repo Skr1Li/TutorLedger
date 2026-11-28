@@ -10,8 +10,15 @@
   <div class="stat"><span>Заплановано</span><b class="planned">{{ rep.planned|money }} грн</b></div>
   <div class="stat"><span>Разом</span><b>{{ rep.total|money }} грн</b></div>
 </div>
-<p class="muted small">ЗП рахується лише з проведених уроків: без скасованих і без відсутніх дітей.
-  «Заплановано» — уроки з календаря, які ще не позначені.</p>
+<p class="muted small">ЗП рахується з проведених уроків і пізніх скасувань учнем або батьками; без інших скасувань
+  і без відсутніх дітей. «Заплановано» — уроки з календаря, які ще не позначені.</p>
+{% if pay.accrued or pay.paid %}
+<div class="card payroll">
+  <div class="row"><b class="grow">Виплата за місяць</b><span class="chip pay-{{ pay.status }}">{{ STATUS_LABELS[pay.status] }}</span></div>
+  <div class="small">Нараховано {{ pay.accrued|money }} грн · виплачено {{ pay.paid|money }} грн{% if pay.remaining > 0 %} · залишок {{ pay.remaining|money }} грн{% endif %}</div>
+  {% for r in pay.payouts %}<div class="muted small">{{ r.paid_on }} — {{ r.amount|money }} грн{% if r.method %} ({{ r.method }}){% endif %}</div>{% endfor %}
+</div>
+{% endif %}
 <div class="table-wrap">
 <table class="month">
   <thead><tr><th>Учень</th><th>Дати</th><th class="r">Год</th><th class="r">Сума</th></tr></thead>
@@ -21,6 +28,7 @@
       <td><a href="/students/child/{{ ch.child_id }}">{{ ch.full_name or ch.name }}</a>
         {% if not ch.full_name %}<div class="warn-text small">немає ПІБ</div>{% endif %}</td>
       <td class="small">{% for d in ch.done_dates|sort %}{{ d.day }}{% if not loop.last %}, {% endif %}{% endfor %}
+        {% if ch.late_dates %}<div class="warn-text small">пізні скасування: {% for d in ch.late_dates|sort %}{{ d.day }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
         {% if ch.planned_hours %}<div class="planned small">+ {{ ch.planned_hours|hours }} год заплан.</div>{% endif %}</td>
       <td class="r">{{ (ch.hours_ind + ch.hours_grp)|hours }}
         {% if ch.hours_ind and ch.hours_grp %}<div class="muted small">{{ ch.hours_ind|hours }} інд / {{ ch.hours_grp|hours }} гр</div>{% endif %}</td>

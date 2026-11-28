@@ -110,3 +110,42 @@ table.sheet thead th { position: sticky; top: 0; background: var(--bg); z-index:
 table.sheet tbody th { position: sticky; left: 0; background: var(--bg); }
 table.sheet td.f { color: var(--muted); }
 .demo-note { border: 2px dashed var(--warn); }
+/* --- v2 --- */
+.subnav { display: flex; gap: 4px; margin: 4px 0 10px; border-bottom: 1px solid var(--line); }
+.subnav a { padding: 8px 12px; text-decoration: none; color: var(--muted); border-bottom: 2px solid transparent; }
+.subnav a.on { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+.stats.wide { grid-template-columns: repeat(4, 1fr); margin-bottom: 8px; }
+@media (max-width: 600px) { .stats.wide { grid-template-columns: repeat(2, 1fr); } }
+.stat small { display: block; font-size: .75rem; color: var(--muted); margin-top: 2px; }
+.stat small.planned { color: var(--planned); }
+table.heat { border-collapse: separate; border-spacing: 2px; font-size: .75rem; }
+table.heat th { font-weight: 600; color: var(--muted); padding: 2px 4px; text-align: center; }
+table.heat td { width: 30px; height: 26px; text-align: center; border-radius: 4px;
+  background: color-mix(in srgb, var(--primary) calc(var(--a) * 85%), var(--card)); color: var(--text); }
+.trend { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+.trend-row { display: grid; grid-template-columns: 56px 1fr; gap: 2px 8px; align-items: center; margin: 6px 0; }
+.trend-label { font-size: .8rem; color: var(--muted); }
+.trend-bars { display: flex; flex-direction: column; gap: 2px; }
+.bar { height: 8px; border-radius: 4px; min-width: 2px; }
+.bar.revenue, .legend.revenue { background: var(--primary); }
+.bar.earned, .legend.earned { background: var(--ok); }
+.trend-val { grid-column: 2; color: var(--muted); }
+.legend { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: middle; }
+.chip.pay-paid { background: var(--ok-bg); color: var(--ok); }
+.chip.pay-partial { background: var(--warn-bg); color: var(--warn); }
+.chip.pay-unpaid { background: var(--bad-bg); color: var(--bad); }
+.chip.fmt.online { background: var(--info-bg); color: var(--primary); }
+.chip.fmt.offline { background: var(--line); }
+.lesson .links { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.lesson .hw, .hist .hw { font-size: .9rem; } .lesson .hw::before, .hist .hw::before { content: "ДЗ: "; color: var(--muted); }
+.lesson .members .late { color: var(--warn); }
+.lesson .prep { font-size: .85rem; margin-top: 4px; }
+.lesson .prep summary { margin-top: 2px; font-size: .85rem; }
+.prep-box { background: var(--info-bg); border-radius: 10px; padding: 8px 10px; font-size: .9rem; }
+.lesson.queued { outline: 2px dashed var(--warn); }
+.offline-banner { position: sticky; top: 48px; z-index: 4; }
+.card.inner { background: var(--bg); margin-top: 12px; }
+.attend-row { padding: 4px 0; border-bottom: 1px solid var(--line); }
+.attend-row select { max-width: 60%; }
+.rates-form .field { flex: 1 1 140px; }
+.payroll { border-left: 5px solid var(--primary); }
