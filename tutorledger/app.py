@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
+from . import calendars as cals_mod
 from . import crypto, google, jobs, matching, stats
 from .config import DEFAULT_RATE_GRP, DEFAULT_RATE_IND, Settings, load_settings
 from .db import connect, init_db, tx
@@ -205,7 +206,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request.session["uid"] = user["id"]
         if missing:
             return RedirectResponse("/settings?warn=scopes", status_code=303)
-        return RedirectResponse("/" if user["calendar_id"] else "/settings", status_code=303)
+        if user["calendar_id"] or user["role"] == "admin":
+            return RedirectResponse("/", status_code=303)
+        return RedirectResponse("/setup", status_code=303)
 
     @app.post("/logout")
     def logout(request: Request):
@@ -615,22 +618,62 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             conn.close()
         return RedirectResponse("/sheet", status_code=303)
 
+    def _list_calendars(user: sqlite3.Row) -> tuple[list, list, set, str]:
+        client = jobs.client_for(settings, user)
+        if client is None:
+            return [], [], set(), "Немає доступу до Google — увійдіть ще раз."
+        try:
+            school, other, suggested = cals_mod.classify(client.calendars(), user["name"] or "")
+            return school, other, suggested, ""
+        except google.GoogleError as e:
+            return [], [], set(), str(e)
+
+    def _chosen(form) -> list[dict]:
+        ids = [str(x) for x in form.getlist("calendar_id") if str(x).strip()]
+        return [{"id": i, "name": str(form.get("calendar_name_" + i, ""))[:200]} for i in dict.fromkeys(ids)]
+
+    @app.get("/setup", response_class=HTMLResponse)
+    def setup_page(request: Request, error: str = ""):
+        conn = db()
+        try:
+            c = ctx(request, conn)
+            c = Ctx(c.viewer, c.viewer, c.teachers)   # налаштовуємо лише себе
+            school, other, suggested, err = _list_calendars(c.viewer)
+            selected = {x["id"] for x in cals_mod.user_calendars(c.viewer)}
+            return render(request, "setup.html", c, school=school, other=other, suggested=suggested,
+                          selected=selected, error=error or err)
+        finally:
+            conn.close()
+
+    @app.post("/setup")
+    async def setup_save(request: Request):
+        form = await request.form()
+        conn = db()
+        try:
+            c = ctx(request, conn)
+            chosen = _chosen(form)
+            if not chosen:
+                return RedirectResponse("/setup?error=" + _q("Виберіть хоча б один календар з уроками"), status_code=303)
+            with tx(conn):
+                cals_mod.save_user_calendars(conn, c.viewer["id"], chosen)
+                sid = jobs.parse_sheet_id(str(form.get("sheet_url", "")))
+                if sid:
+                    conn.execute("UPDATE users SET sheet_id=? WHERE id=?", (sid, c.viewer["id"]))
+            request.session["as_uid"] = c.viewer["id"]
+        finally:
+            conn.close()
+        return RedirectResponse("/", status_code=303)
+
     # --- налаштування ---------------------------------------------------------------
     @app.get("/settings", response_class=HTMLResponse)
     def settings_page(request: Request, warn: str = "", msg: str = ""):
         conn = db()
         try:
             c = ctx(request, conn)
-            calendars, cal_error = [], ""
-            client = jobs.client_for(settings, c.owner)
-            if client:
-                try:
-                    calendars = sorted(client.calendars(), key=lambda x: (not x.get("primary"), x.get("summary", "")))
-                except google.GoogleError as e:
-                    cal_error = str(e)
-            else:
-                cal_error = "Немає доступу до Google — увійдіть ще раз."
-            return render(request, "settings.html", c, calendars=calendars, cal_error=cal_error, warn=warn, msg=msg)
+            school, other, suggested, cal_error = ([], [], set(), "") if c.readonly else _list_calendars(c.owner)
+            chosen = cals_mod.user_calendars(c.owner)
+            return render(request, "settings.html", c, school=school, other=other, suggested=suggested,
+                          chosen=chosen, selected={x["id"] for x in chosen}, cal_error=cal_error, warn=warn, msg=msg)
         finally:
             conn.close()
 
@@ -647,9 +690,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             msg = "Збережено"
             with tx(conn):
                 if action == "calendar":
-                    cal_id = str(form.get("calendar_id", ""))
-                    conn.execute("UPDATE users SET calendar_id=?, calendar_name=?, last_cal_sync=NULL WHERE id=?",
-                                 (cal_id or None, str(form.get("calendar_name_" + cal_id, ""))[:200], uid))
+                    if c.readonly:
+                        raise Forbidden("Календарі вибирає сам вчитель")
+                    cals_mod.save_user_calendars(conn, uid, _chosen(form))
                 elif action == "sheet_link":
                     sid = jobs.parse_sheet_id(str(form.get("sheet_url", "")))
                     if not sid:

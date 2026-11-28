@@ -3,7 +3,7 @@
 {% block content %}
 {% if warning %}<div class="banner warn">{{ warning }}</div>{% endif %}
 {% if not c.owner.calendar_id %}
-  <div class="banner info">Спершу виберіть календар з уроками в <a href="/settings">налаштуваннях</a>.</div>
+  <div class="banner info">Спершу <a href="{{ '/settings' if c.readonly else '/setup' }}">виберіть календар з уроками</a>.</div>
 {% endif %}
 
 <section class="first">

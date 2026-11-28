@@ -81,3 +81,30 @@
 </div>
 {% endif %}
 {%- endmacro %}
+
+{% macro calendar_picker(school, other, selected, suggested) -%}
+<div class="cal-picker">
+  {% if school %}
+  <p class="label">Календарі школи</p>
+  {% for cal in school %}
+    <label class="radio-row cal-row"><input type="checkbox" name="calendar_id" value="{{ cal.id }}"
+        {{ 'checked' if cal.id in selected or (not selected and cal.id in suggested) }}>
+      <span class="dot" style="background: {{ cal.backgroundColor or '#999' }}"></span>
+      <span class="grow">{{ cal.summary }}{% if cal.id in suggested %} <span class="chip ok">схоже, ваш</span>{% endif %}</span></label>
+    <input type="hidden" name="calendar_name_{{ cal.id }}" value="{{ cal.summary }}">
+  {% endfor %}
+  {% endif %}
+  {% if other %}
+  <details class="other-cals" {{ 'open' if not school or (selected and other|selectattr('id', 'in', selected)|list) }}>
+    <summary>Інші календарі ({{ other|length }}) — особисті тощо</summary>
+    {% for cal in other %}
+      <label class="radio-row cal-row"><input type="checkbox" name="calendar_id" value="{{ cal.id }}" {{ 'checked' if cal.id in selected }}>
+        <span class="dot" style="background: {{ cal.backgroundColor or '#999' }}"></span>
+        <span class="grow">{{ cal.summary }}{% if cal.primary %} <span class="muted small">(основний)</span>{% endif %}</span></label>
+      <input type="hidden" name="calendar_name_{{ cal.id }}" value="{{ cal.summary }}">
+    {% endfor %}
+  </details>
+  {% endif %}
+  <p class="muted small">Журнал читає лише вибрані календарі (тільки перегляд). Інші ніхто не бачить — ні адміністратор, ні колеги.</p>
+</div>
+{%- endmacro %}

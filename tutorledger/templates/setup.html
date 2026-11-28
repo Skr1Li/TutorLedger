@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import calendar_picker %}
+{% block content %}
+<h1>Вітаємо, {{ (c.viewer.name or c.viewer.email).split(' ')[0] }}!</h1>
+<p class="muted">Два кроки — і журнал готовий.</p>
+{% if error %}<div class="banner warn">{{ error }}</div>{% endif %}
+<form method="post" action="/setup">
+  <section class="card">
+    <h2>1. Календар з уроками</h2>
+    <p class="small">Виберіть календар, у якому записані <b>ваші</b> уроки. Можна кілька.</p>
+    {{ calendar_picker(school, other, selected, suggested) }}
+  </section>
+  <section class="card">
+    <h2>2. Таблиця «Облік уроків»</h2>
+    <label class="field">Посилання на вашу таблицю (можна додати пізніше в «Ще»)
+      <input name="sheet_url" placeholder="https://docs.google.com/spreadsheets/d/…" value=""></label>
+    <p class="muted small">Таблиця має бути вашою або відкритою вам на редагування.</p>
+  </section>
+  <button class="btn primary big">Готово</button>
+</form>
+{% endblock %}

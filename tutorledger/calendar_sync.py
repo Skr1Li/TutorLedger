@@ -6,6 +6,7 @@ import re
 import sqlite3
 from datetime import date, datetime, timezone
 
+from .calendars import user_calendars
 from .db import tx
 from .google import GoogleClient
 from .ledger import add_months, ensure_title, kyiv_range_utc, month_bounds, tidy_children
@@ -51,11 +52,18 @@ def sync_window(today: date) -> tuple[date, date]:
 
 
 def sync_calendar(conn: sqlite3.Connection, user: sqlite3.Row, client: GoogleClient, today: date) -> dict:
-    if not user["calendar_id"]:
+    cals = user_calendars(user)
+    if not cals:
         raise ValueError("Не вибрано календар у налаштуваннях")
     start, end = sync_window(today)
     a, b = kyiv_range_utc(start, end)
-    items = client.events(user["calendar_id"], a, b)
+    items: list[dict] = []
+    seen_ids: set[str] = set()
+    for cal in cals:   # кілька календарів; одна подія могла бути в двох — беремо раз
+        for ev in client.events(cal["id"], a, b):
+            if ev.get("id") not in seen_ids:
+                seen_ids.add(ev.get("id"))
+                items.append(ev)
 
     seen: set[str] = set()
     added = changed = 0

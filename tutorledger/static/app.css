@@ -232,3 +232,6 @@ a.strong { font-weight: 600; }
 .match .pibx { width: 100%; margin: 6px 0; }
 .sticky-actions { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); display: flex; gap: 8px; justify-content: flex-end;
   padding: 10px 0; background: linear-gradient(transparent, var(--bg) 30%); }
+.cal-row { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.cal-row:last-of-type { border-bottom: 0; }
+.other-cals { margin-top: 8px; }

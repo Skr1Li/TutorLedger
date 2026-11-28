@@ -148,6 +148,7 @@ COLUMNS = [
     # ставки: rate_* — оплата вчителю за годину з дитини; share_pct — частка школи від ціни для батьків
     ("users", "share_pct", "REAL NOT NULL DEFAULT 50"),
     ("users", "payout_details", "TEXT"),            # реквізити, зашифрований JSON (бачить лише адмін)
+    ("users", "calendar_ids", "TEXT"),              # JSON [{id, name}] — вибрані календарі (можна кілька)
     ("events", "meet_url", "TEXT NOT NULL DEFAULT ''"),
     ("events", "board_url", "TEXT NOT NULL DEFAULT ''"),
     ("events", "location", "TEXT NOT NULL DEFAULT ''"),

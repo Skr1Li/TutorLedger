@@ -218,3 +218,25 @@ def test_admin_can_cancel_and_restore_teacher_lessons(client):
     client.cookies.set("tl_session", login_cookie(2))
     week = client.get("/?d=2026-11-03").text
     assert "Дроби" in week and "№1" in week and "скасував адмін" not in week
+
+
+def test_setup_and_calendar_privacy(client, monkeypatch):
+    from tutorledger import jobs
+    g = FakeSheets()
+    g.calendars_list = [
+        {"id": "me", "summary": "Особистий", "primary": True, "accessRole": "owner"},
+        {"id": "cal1", "summary": "Пані Людмила - вчитель математики", "accessRole": "writer"},
+    ]
+    monkeypatch.setattr(jobs, "client_for", lambda settings, user: g)
+    page = client.get("/setup").text
+    assert "Пані Людмила - вчитель математики" in page and "схоже, ваш" in page
+    r = client.post("/setup", data={"calendar_id": "cal1", "calendar_name_cal1": "Пані Людмила - вчитель математики",
+                                    "sheet_url": "https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwxyz123/edit"},
+                    follow_redirects=False)
+    assert r.headers["location"] == "/"
+    # адмін у налаштуваннях вчителя бачить лише назву вибраного календаря, без списку особистих
+    client.cookies.clear()
+    client.cookies.set("tl_session", login_cookie(1))
+    client.post("/admin/view", data={"user_id": "2"})
+    s = client.get("/settings").text
+    assert "Пані Людмила - вчитель математики" in s and "Особистий" not in s and 'type="checkbox" name="calendar_id"' not in s

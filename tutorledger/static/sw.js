@@ -1,7 +1,7 @@
 /* Service worker «Журнал уроків»: сторінки відкриваються без інтернету (остання збережена версія).
    Позначки без інтернету ставить у чергу app.js. */
-const VERSION = "tl-v13";
-const STATIC = ["/static/app.css?v=13", "/static/app.js?v=13", "/static/icon.svg", "/static/icon-192.png",
+const VERSION = "tl-v14";
+const STATIC = ["/static/app.css?v=14", "/static/app.js?v=13", "/static/icon.svg", "/static/icon-192.png",
                 "/static/manifest.json", "/offline"];
 
 self.addEventListener("install", (event) => {
