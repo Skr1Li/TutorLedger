@@ -1,0 +1,149 @@
+"""Зведені дії: синхронізація календаря + оновлення таблиці + звіт."""
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+from datetime import date, datetime
+
+from . import crypto
+from .calendar_sync import sync_calendar
+from .config import KYIV, Settings
+from .google import GoogleClient, GoogleError, TokenRevoked
+from .ledger import MONTHS, add_months, last_day, load_lessons, month_bounds, month_report
+from .sheets import LayoutError, sync_month
+from .template import spreadsheet_body
+
+SHEET_ID_RE = re.compile(r"/spreadsheets/d/([a-zA-Z0-9_-]{20,})")
+
+
+def parse_sheet_id(text: str) -> str | None:
+    text = text.strip()
+    m = SHEET_ID_RE.search(text)
+    if m:
+        return m.group(1)
+    if re.fullmatch(r"[a-zA-Z0-9_-]{20,}", text):
+        return text
+    return None
+
+
+def client_for(settings: Settings, user: sqlite3.Row) -> GoogleClient | None:
+    if not user["refresh_token"]:
+        return None
+    token = crypto.decrypt(settings.secret_key, user["refresh_token"])
+    if not token:
+        return None
+    return GoogleClient(settings.google_client_id, settings.google_client_secret, token)
+
+
+def is_report_day(d: date) -> bool:
+    """15 число і останній день місяця (28/29/30/31)."""
+    return d.day == 15 or d.day == last_day(d.year, d.month)
+
+
+def kyiv_now() -> datetime:
+    return datetime.now(KYIV)
+
+
+def log(conn: sqlite3.Connection, user_id: int, kind: str, trigger: str, ok: bool, summary: dict) -> None:
+    conn.execute(
+        "INSERT INTO sync_log(user_id, kind, trigger, ok, summary) VALUES (?,?,?,?,?)",
+        (user_id, kind, trigger, int(ok), json.dumps(summary, ensure_ascii=False, default=str)),
+    )
+    # Тримаємо базу маленькою: останні 60 записів на людину.
+    conn.execute(
+        "DELETE FROM sync_log WHERE user_id=? AND id NOT IN "
+        "(SELECT id FROM sync_log WHERE user_id=? ORDER BY id DESC LIMIT 60)",
+        (user_id, user_id),
+    )
+
+
+def refresh_calendar(conn: sqlite3.Connection, settings: Settings, user: sqlite3.Row, today: date | None = None) -> dict:
+    client = client_for(settings, user)
+    if client is None:
+        raise TokenRevoked(401, "Немає доступу до Google — увійдіть ще раз")
+    return sync_calendar(conn, user, client, today or kyiv_now().date())
+
+
+def update_sheet(
+    conn: sqlite3.Connection, settings: Settings, user_id: int, *, trigger: str,
+    months: list[tuple[int, int]] | None = None, today: date | None = None, force: bool = False,
+) -> dict:
+    """Оновлює вкладки місяців і повертає короткий звіт (він же зберігається в журналі)."""
+    today = today or kyiv_now().date()
+    user = conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+    summary: dict = {"date": today.isoformat(), "months": [], "problems": []}
+    ok = True
+    try:
+        if not user["sheet_id"]:
+            raise LayoutError("Не прив'язано таблицю в налаштуваннях")
+        client = client_for(settings, user)
+        if client is None:
+            raise TokenRevoked(401, "Немає доступу до Google — увійдіть ще раз")
+        if user["calendar_id"]:
+            summary["calendar"] = sync_calendar(conn, user, client, today)
+            user = conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+        if months is None:
+            months = [(today.year, today.month), add_months(today.year, today.month, 1)]
+        for y, m in months:
+            start, end = month_bounds(y, m)
+            lessons = load_lessons(conn, user, start, end)
+            money = month_report(lessons, y, m)
+            item = {
+                "month": f"{MONTHS[m - 1]} {y}",
+                "total": money.total,
+                "planned": money.planned,
+                "earned": money.earned,
+                "first_half": round(money.earned_first_half + money.planned_first_half, 2),
+                "first_half_planned": money.planned_first_half,
+            }
+            try:
+                rep = sync_month(conn, client, user, user["sheet_id"], lessons, y, m, force=force)
+                item["sheet"] = rep.as_dict()
+                if rep.errors:
+                    ok = False
+            except LayoutError as e:
+                ok = False
+                item["error"] = str(e)
+            summary["months"].append(item)
+        missing = sorted({n for it in summary["months"] for n in it.get("sheet", {}).get("missing_pib", [])})
+        summary["missing_pib"] = missing
+        summary["show_first_half"] = today.day == 15
+    except (GoogleError, LayoutError, ValueError) as e:
+        ok = False
+        summary["problems"].append(str(e))
+    log(conn, user_id, "sheet", trigger, ok, summary)
+    return {"ok": ok, **summary}
+
+
+def create_spreadsheet(conn: sqlite3.Connection, settings: Settings, user: sqlite3.Row, today: date | None = None) -> str:
+    today = today or kyiv_now().date()
+    client = client_for(settings, user)
+    if client is None:
+        raise TokenRevoked(401, "Немає доступу до Google — увійдіть ще раз")
+    people = [
+        (r["full_name"], r["grade"])
+        for r in conn.execute(
+            """SELECT DISTINCT c.full_name, c.grade FROM children c
+               JOIN title_members tm ON tm.child_id=c.id JOIN titles t ON t.id=tm.title_id
+               WHERE c.user_id=? AND c.full_name<>'' AND t.hidden=0 ORDER BY c.full_name""",
+            (user["id"],),
+        )
+    ]
+    body = spreadsheet_body("Облік уроків", today.year, today.month, people, user["rate_ind"], user["rate_grp"])
+    res = client.create_spreadsheet(body)
+    sid = res["spreadsheetId"]
+    conn.execute("UPDATE users SET sheet_id=? WHERE id=?", (sid, user["id"]))
+    return sid
+
+
+def run_scheduled(conn: sqlite3.Connection, settings: Settings, now: datetime | None = None, *, ignore_day: bool = False) -> list[dict]:
+    """Викликається таймером щовечора після 22:00 за Києвом; працює лише у звітні дні."""
+    now = now or kyiv_now()
+    if not ignore_day and (not is_report_day(now.date()) or now.hour < 22):
+        return []
+    results = []
+    for user in conn.execute("SELECT id, email FROM users WHERE sheet_id IS NOT NULL AND refresh_token IS NOT NULL").fetchall():
+        res = update_sheet(conn, settings, user["id"], trigger="auto", today=now.date())
+        results.append({"email": user["email"], **res})
+    return results
