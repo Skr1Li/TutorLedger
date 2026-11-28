@@ -77,15 +77,19 @@ def run_demo(port: int, reset: bool) -> int:
 
     data_dir = Path("data-demo")
     data_dir.mkdir(exist_ok=True)
-    settings = Settings(base_url=f"http://localhost:{port}", google_client_id="", google_client_secret="",
-                        secret_key=secrets.token_urlsafe(32), data_dir=data_dir, demo=True)
     if reset:
         for f in data_dir.glob("tutorledger.sqlite3*"):
             f.unlink()
+    # постійний ключ демо, щоб зашифровані реквізити читалися після перезапуску
+    key_file = data_dir / "secret"
+    if not key_file.exists():
+        key_file.write_text(secrets.token_urlsafe(32))
+    settings = Settings(base_url=f"http://localhost:{port}", google_client_id="", google_client_secret="",
+                        secret_key=key_file.read_text().strip(), data_dir=data_dir, demo=True)
     init_db(settings.db_path)
     conn = connect(settings.db_path)
     try:
-        demo.seed(conn, kyiv_now().date())
+        demo.seed(conn, kyiv_now().date(), settings.secret_key)
     finally:
         conn.close()
     print(f"\n  Демо: відкрийте http://localhost:{port}  (Ctrl+C — зупинити)\n")

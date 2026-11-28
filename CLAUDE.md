@@ -44,8 +44,23 @@ committed — only test against it locally from a scratch copy.
 - Google OAuth app must be published "In production" (Testing mode kills refresh tokens after 7 days).
 - Not verified against live Google APIs yet (formula syntax en_US via API, date pattern "dd.mm, ddd").
 
-## Decided with the user, not implemented yet
-- Late cancellation by the student is paid in full (2026-11-28). Changes the original rule "cancelled = never
-  paid". Open: same for parents? does it go into the sheet as a normal day cell?
-- Admin ideas under discussion (not approved): price split parent price / teacher pay / school share,
-  payroll status per teacher + payment details (encrypted, masked), richer admin stats.
+## Pay model (decided with the user 2026-11-28)
+- `users.rate_ind/rate_grp` = what the TEACHER earns per hour per child (250/150 default); set by admin per
+  teacher. `users.share_pct` = school share (default 50%, per teacher). Parent price =
+  rate / (1 − share), rounded to whole UAH. `titles.price` = per-student teacher-pay override (admin only).
+- Parents pay the school, the school pays teachers. Payouts: `payouts` table; status per month in `stats.py`.
+- Late cancellation by student OR parents is paid in full (whole lesson); by the teacher — not paid.
+  In groups a child can be "absent, cancelled late" (`absences.late`) → that child is paid.
+  Late-paid lessons go into the sheet as normal (non-italic) day hours.
+- Payout details (IBAN/card) are admin-only, stored encrypted (`crypto.py`, key = SECRET_KEY), masked in UI.
+
+## Teacher features
+Prep card ("Минулого разу": previous done lesson's topic/HW/next plan, `attach_previous`), fields homework /
+next_plan, lesson format online/offline (mark > title default > calendar meet link > location), meeting and
+board links (calendar hangoutLink/conferenceData/description; per-title fallback), trial profile on child page
+with status regular/trial/declined, PWA (manifest, icons, `/sw.js`) and offline queue for marks (app.js,
+localStorage). The desktop app's browser pane cannot register service workers — verify SW in real Chrome.
+
+## Ideas not approved yet
+Telegram bot for teachers, parent message drafts, monthly report drafts for "ЗВІТИ", rate history with
+effective dates, rooms, parent balances/subscriptions.

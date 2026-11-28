@@ -335,9 +335,9 @@ function initAdminTeacher() {
     const grp = num(document.querySelector('[data-rate="grp"]').value);
     const share = num(document.querySelector('[data-rate="share"]').value) / 100;
     if (!(share >= 0 && share < 1) || isNaN(ind) || isNaN(grp)) { out.textContent = ""; return; }
-    const k = 1 / (1 - share);
-    out.textContent = `Батьки платять: інд. ${fmt(ind * k)} грн/год, пара/група ${fmt(grp * k)} грн/год з дитини. ` +
-      `Школі: ${fmt(ind * k - ind)} та ${fmt(grp * k - grp)} грн.`;
+    const pi = Math.round(ind / (1 - share)), pg = Math.round(grp / (1 - share));
+    out.textContent = `Батьки платять: інд. ${fmt(pi)} грн/год, пара/група ${fmt(pg)} грн/год з дитини. ` +
+      `Школі: ${fmt(pi - ind)} та ${fmt(pg - grp)} грн.`;
   }
   document.querySelectorAll("[data-rate]").forEach((i) => i.addEventListener("input", recalc));
   recalc();

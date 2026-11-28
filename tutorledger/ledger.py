@@ -212,7 +212,8 @@ class Lesson:
 
     @property
     def parent_rate(self) -> float:
-        return round(self.rate / (1 - self.share), 2) if self.share < 1 else self.rate
+        """Ціна для батьків за годину з дитини, округлена до гривні."""
+        return float(round(self.rate / (1 - self.share))) if self.share < 1 else self.rate
 
     @property
     def amount(self) -> float:

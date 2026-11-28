@@ -1,6 +1,7 @@
 """Демо-режим для локальної перевірки без Google: тестові уроки й таблиця в пам'яті.
 
 Вмикається лише командою `tutorledger demo` (слухає тільки 127.0.0.1, окрема база).
+Усі імена, телефони й реквізити тут вигадані.
 """
 from __future__ import annotations
 
@@ -10,23 +11,43 @@ from datetime import date, datetime, time, timedelta, timezone
 from .calendar_sync import sync_calendar, sync_window
 from .config import KYIV
 from .fake_google import FakeSheets
-from .ledger import save_mark
+from .ledger import add_months, save_mark
+from .stats import write_details
 from .template import spreadsheet_body
 
 FAKE = FakeSheets()
 SHEET_ID = "demo-sheet"
 TUTOR_EMAIL = "teacher1.demo@gmail.com"
+TUTOR2_EMAIL = "teacher2.demo@gmail.com"
 ADMIN_EMAIL = "admin.demo@gmail.com"
 
-# день тижня (0 = пн) → (година, хвилини, тривалість у хв, назва події)
-WEEKLY = {
-    0: [(15, 30, 60, "Анна 8 клас"), (17, 0, 60, "Дарина та Влада")],
-    1: [(16, 0, 60, "Ірина (1,5 год)"), (18, 0, 90, "Давід, Поліна та Богдан")],
-    2: [(15, 30, 60, "Анна 8 клас"), (17, 0, 60, "Макар")],
-    3: [(17, 0, 60, "Дарина та Влада"), (18, 0, 90, "Давід, Поліна та Богдан")],
-    4: [(15, 0, 60, "Аня 8 клас"), (16, 30, 60, "Ірина (1,5 год)")],
-    5: [(11, 0, 60, "Макар"), (12, 30, 60, "Пробне: Олег")],
-    6: [],
+MEET = "https://meet.google.com/abc-demo-xyz"
+MIRO = "https://miro.com/app/board/demo-board/"
+ONLINE = {"Ірина (1,5 год)", "Давід, Поліна та Богдан", "Єва (1,5 год)"}
+OFFLINE = {"Анна 8 клас": "Кабінет 2", "Дарина та Влада": "Кабінет 2", "Макар": "Кабінет 1",
+           "Пробне: Олег": "Кабінет 1", "Софія 10 клас": "Кабінет 3", "Максим і Тарас": "Кабінет 3",
+           "Пробне: Ліза": "Кабінет 3"}
+
+# календар → день тижня (0 = пн) → (година, хвилини, тривалість у хв, назва події)
+SCHEDULES = {
+    "cal1": {
+        0: [(15, 30, 60, "Анна 8 клас"), (17, 0, 60, "Дарина та Влада")],
+        1: [(16, 0, 60, "Ірина (1,5 год)"), (18, 0, 90, "Давід, Поліна та Богдан")],
+        2: [(15, 30, 60, "Анна 8 клас"), (17, 0, 60, "Макар")],
+        3: [(17, 0, 60, "Дарина та Влада"), (18, 0, 90, "Давід, Поліна та Богдан")],
+        4: [(15, 0, 60, "Аня 8 клас"), (16, 30, 60, "Ірина (1,5 год)")],
+        5: [(11, 0, 60, "Макар"), (12, 30, 60, "Пробне: Олег")],
+        6: [],
+    },
+    "cal2": {
+        0: [(14, 0, 60, "Софія 10 клас"), (16, 0, 60, "Максим і Тарас")],
+        1: [],
+        2: [(14, 0, 60, "Софія 10 клас"), (18, 30, 60, "Єва (1,5 год)")],
+        3: [(16, 0, 60, "Максим і Тарас")],
+        4: [(17, 0, 60, "Пробне: Ліза"), (18, 30, 60, "Єва (1,5 год)")],
+        5: [],
+        6: [],
+    },
 }
 PIB = {
     "Анна 8 клас": ("Демченко Анна Петрівна", "8"),
@@ -36,10 +57,17 @@ PIB = {
     "Давід": ("Захарченко Давід Андрійович", "7"),
     "Поліна": ("Білоус Поліна Сергіївна", "7"),
     "Олег": ("Бондар Олег Миколайович", "6"),
+    "Софія 10 клас": ("Мельник Софія Ігорівна", "10"),
+    "Максим": ("Ткаченко Максим Олегович", "9"),
+    "Тарас": ("Кравець Тарас Андрійович", "9"),
+    "Єва": ("Савчук Єва Петрівна", "11"),
+    "Ліза": ("Олійник Єлизавета Сергіївна", "8"),
     # «Богдан», «Макар» і «Аня 8 клас» без ПІБ — щоб було видно попередження
 }
 TOPICS = ["Дроби", "Рівняння", "Відсотки", "Подібність трикутників", "Квадратні рівняння",
           "Площі фігур", "Степені", "Системи рівнянь", "Функції", "Підготовка до НМТ"]
+HOMEWORK = ["№ 214–218", "Картки 3, 5", "Тест НМТ, варіант 4", "№ 301, 305, 309", "Повторити формули", ""]
+NEXT = ["Розв'язати задачі на рух", "Перевірити ДЗ і продовжити тему", "Пробний тест", "Нова тема", ""]
 
 
 def _utc(d: date, h: int, m: int) -> datetime:
@@ -50,82 +78,129 @@ def _iso(dt: datetime) -> str:
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _event(eid: str, title: str, start: datetime, minutes: int, cal: str) -> dict:
+    ev = {"id": eid, "summary": title, "_cal": cal,
+          "start": {"dateTime": _iso(start)}, "end": {"dateTime": _iso(start + timedelta(minutes=minutes))}}
+    if title in ONLINE:
+        ev["hangoutLink"] = MEET
+        ev["description"] = f"Дошка: {MIRO}"
+    elif title in OFFLINE:
+        ev["location"] = OFFLINE[title]
+    return ev
+
+
 def build_events(today: date) -> list[dict]:
     start, end = sync_window(today)
     events = []
-    d = start
-    while d < end:
-        for h, m, minutes, title in WEEKLY[d.weekday()]:
-            s = _utc(d, h, m)
-            events.append({
-                "id": f"demo-{d.isoformat()}-{h:02d}{m:02d}",
-                "summary": title,
-                "start": {"dateTime": _iso(s)},
-                "end": {"dateTime": _iso(s + timedelta(minutes=minutes))},
-            })
-        d += timedelta(days=1)
+    for cal, weekly in SCHEDULES.items():
+        d = start
+        while d < end:
+            for h, m, minutes, title in weekly[d.weekday()]:
+                events.append(_event(f"{cal}-{d.isoformat()}-{h:02d}{m:02d}", title, _utc(d, h, m), minutes, cal))
+            d += timedelta(days=1)
     # Кілька уроків сьогодні від поточного часу — щоб працювала картка «Сьогодні першим».
     now = datetime.now(KYIV)
-    for i, title in enumerate(["Анна 8 клас", "Дарина та Влада"]):
+    for i, title in enumerate(["Анна 8 клас", "Ірина (1,5 год)"]):
         s = (now + timedelta(hours=1 + i * 2)).replace(minute=0, second=0, microsecond=0)
         if s.date() == today:
-            events.append({
-                "id": f"demo-today-{i}", "summary": title,
-                "start": {"dateTime": _iso(s.astimezone(timezone.utc))},
-                "end": {"dateTime": _iso((s + timedelta(hours=1)).astimezone(timezone.utc))},
-            })
+            events.append(_event(f"cal1-today-{i}", title, s.astimezone(timezone.utc), 60, "cal1"))
     return events
 
 
-def seed(conn: sqlite3.Connection, today: date) -> None:
-    FAKE.calendars_list = [
-        {"id": "primary", "summary": TUTOR_EMAIL, "primary": True, "backgroundColor": "#9e69af"},
+def _calendars() -> list[dict]:
+    return [
+        {"id": "primary", "summary": "Мій календар", "primary": True, "backgroundColor": "#9e69af"},
         {"id": "cal1", "summary": "Пані Людмила - вчитель математики", "backgroundColor": "#4f7cac"},
+        {"id": "cal2", "summary": "Уроки (вчитель 2)", "backgroundColor": "#2c9c9c"},
     ]
+
+
+def seed(conn: sqlite3.Connection, today: date, secret: str) -> None:
+    FAKE.calendars_list = _calendars()
+    FAKE.event_list = build_events(today)
     if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
-        FAKE.event_list = build_events(today)
         _ensure_sheet(conn, today)
         return
-    conn.execute("INSERT INTO allowlist(email, role) VALUES (?, 'tutor')", (TUTOR_EMAIL,))
-    conn.execute("INSERT INTO allowlist(email, role) VALUES (?, 'admin')", (ADMIN_EMAIL,))
+    for email, role in [(TUTOR_EMAIL, "tutor"), (TUTOR2_EMAIL, "tutor"), (ADMIN_EMAIL, "admin")]:
+        conn.execute("INSERT INTO allowlist(email, role) VALUES (?, ?)", (email, role))
     conn.execute(
         "INSERT INTO users(email, name, role, refresh_token, calendar_id, calendar_name) "
         "VALUES (?, 'Вчитель (демо)', 'tutor', 'demo', 'cal1', 'Пані Людмила - вчитель математики')",
         (TUTOR_EMAIL,),
     )
     conn.execute(
+        "INSERT INTO users(email, name, role, refresh_token, calendar_id, calendar_name, rate_ind, rate_grp, share_pct) "
+        "VALUES (?, 'Вчитель 2 (демо)', 'tutor', 'demo', 'cal2', 'Уроки (вчитель 2)', 280, 160, 45)",
+        (TUTOR2_EMAIL,),
+    )
+    conn.execute(
         "INSERT INTO users(email, name, role, refresh_token) VALUES (?, 'Адміністратор (демо)', 'admin', 'demo')",
         (ADMIN_EMAIL,),
     )
-    FAKE.event_list = build_events(today)
-    tutor = conn.execute("SELECT * FROM users WHERE email=?", (TUTOR_EMAIL,)).fetchone()
-    sync_calendar(conn, tutor, FAKE, today)
+    for email in (TUTOR_EMAIL, TUTOR2_EMAIL):
+        user = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+        sync_calendar(conn, user, FAKE, today)
+        _fill_children(conn, user["id"])
+        _mark_past(conn, user["id"], today)
 
+    t1 = conn.execute("SELECT id FROM users WHERE email=?", (TUTOR_EMAIL,)).fetchone()["id"]
+    t2 = conn.execute("SELECT id FROM users WHERE email=?", (TUTOR2_EMAIL,)).fetchone()["id"]
+    # Ліза після пробного стала постійною — для статистики конверсії
+    conn.execute("UPDATE children SET status='regular', goals='Підтягнути алгебру' WHERE name='Ліза'")
+    conn.execute("UPDATE children SET level='Слабка база з дробів', goals='Не відставати від класу', "
+                 "parent_name='Бондар Ірина', parent_phone='050 000 00 01' WHERE name='Олег'")
+    # Виплати за попередній місяць: першому вчителю повністю, другому частково
+    py, pm = add_months(today.year, today.month, -1)
+    from .stats import payroll
+    for uid, part in ((t1, 1.0), (t2, 0.6)):
+        u = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
+        amount = round(payroll(conn, u, py, pm).accrued * part, 2)
+        if amount:
+            conn.execute(
+                "INSERT INTO payouts(user_id, year, month, amount, paid_on, method, note, created_by) "
+                "VALUES (?,?,?,?,?,?,?,?)",
+                (uid, py, pm, amount, date(today.year, today.month, 5).isoformat(), "картка",
+                 "" if part == 1 else "аванс", ADMIN_EMAIL))
+    conn.execute("UPDATE users SET payout_details=? WHERE id=?", (write_details(secret, {
+        "recipient": "Вчитель Демо", "iban": "UA000000000000000000000000000", "card": "0000 0000 0000 1234",
+        "bank": "Тестовий банк", "tax_id": "", "note": "вигадані дані для демо"}), t1))
+    _ensure_sheet(conn, today)
+
+
+def _fill_children(conn: sqlite3.Connection, user_id: int) -> None:
     for name, (pib, grade) in PIB.items():
         conn.execute("UPDATE children SET full_name=?, grade=? WHERE user_id=? AND name=?",
-                     (pib, grade, tutor["id"], name))
-    vlada = conn.execute("SELECT id FROM children WHERE name='Влада'").fetchone()["id"]
+                     (pib, grade, user_id, name))
+    conn.execute("UPDATE children SET school='Ліцей №1', parent_name='Петренко Олена', parent_phone='050 000 00 02' "
+                 "WHERE user_id=? AND name='Дарина'", (user_id,))
 
-    # Минулі уроки позначені, крім останніх двох днів; один скасовано, Влада раз відсутня.
+
+def _mark_past(conn: sqlite3.Connection, user_id: int, today: date) -> None:
+    """Минулі уроки позначені, крім останніх двох днів; є скасування, пізні скасування й відсутні."""
     now_utc = _iso(datetime.now(timezone.utc))
     cutoff = _iso(_utc(today - timedelta(days=2), 0, 0))
     past = conn.execute(
         "SELECT event_id, title, start_utc FROM events WHERE user_id=? AND start_utc<? ORDER BY start_utc",
-        (tutor["id"], now_utc),
+        (user_id, now_utc),
     ).fetchall()
+    children = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM children WHERE user_id=?", (user_id,))}
     for i, e in enumerate(past):
         if e["start_utc"] >= cutoff:
             continue
-        topic = TOPICS[i % len(TOPICS)]
+        topic, hw, nxt = TOPICS[i % len(TOPICS)], HOMEWORK[i % len(HOMEWORK)], NEXT[i % len(NEXT)]
         if i % 11 == 5:
-            save_mark(conn, tutor["id"], e["event_id"], status="cancelled",
-                      cancelled_by=["student", "parents", "tutor"][i % 3], late=i % 2 == 0)
+            save_mark(conn, user_id, e["event_id"], status="cancelled",
+                      cancelled_by=["student", "parents", "tutor"][i % 3], late=i % 2 == 1)
         elif "Влада" in e["title"] and i % 3 == 0:
-            save_mark(conn, tutor["id"], e["event_id"], status="done", topic=topic, absent_child_ids=[vlada])
+            late = i % 2 == 0
+            save_mark(conn, user_id, e["event_id"], status="done", topic=topic, homework=hw, next_plan=nxt,
+                      absent_child_ids=[children["Влада"]], late_child_ids=[children["Влада"]] if late else [])
+        elif "Тарас" in e["title"] and i % 4 == 0:
+            save_mark(conn, user_id, e["event_id"], status="done", topic=topic, homework=hw,
+                      absent_child_ids=[children["Тарас"]])
         else:
-            save_mark(conn, tutor["id"], e["event_id"], status="done", topic=topic,
+            save_mark(conn, user_id, e["event_id"], status="done", topic=topic, homework=hw, next_plan=nxt,
                       note="Добре працював(ла) на уроці" if i % 4 == 0 else "")
-    _ensure_sheet(conn, today)
 
 
 def _ensure_sheet(conn: sqlite3.Connection, today: date) -> None:

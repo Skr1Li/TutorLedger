@@ -22,7 +22,8 @@ class FakeSheets:
         return self.calendars_list
 
     def events(self, calendar_id, time_min, time_max):
-        return [e for e in self.event_list if time_min <= e["start"]["dateTime"] < time_max]
+        return [e for e in self.event_list
+                if e.get("_cal", calendar_id) == calendar_id and time_min <= e["start"]["dateTime"] < time_max]
 
     # --- helpers ---
     def tab(self, title: str) -> dict:
