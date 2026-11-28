@@ -149,3 +149,8 @@ table.heat td { width: 30px; height: 26px; text-align: center; border-radius: 4p
 .attend-row select { max-width: 60%; }
 .rates-form .field { flex: 1 1 140px; }
 .payroll { border-left: 5px solid var(--primary); }
+
+.switcher { position: sticky; top: 45px; z-index: 4; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 16px; background: var(--info-bg); border-bottom: 1px solid var(--line); }
+.switcher label { font-weight: 600; font-size: .9rem; }
+.switcher select { min-height: 36px; padding: 4px 8px; font-weight: 600; max-width: 70vw; }

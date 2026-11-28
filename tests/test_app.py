@@ -163,3 +163,18 @@ def test_pwa_assets(client):
     assert r.status_code == 200 and r.headers["service-worker-allowed"] == "/"
     assert client.get("/offline").status_code == 200
     assert client.get("/static/manifest.json").json()["display"] == "standalone"
+
+
+def test_admin_switcher_on_schedule(client, tmp_path):
+    conn = connect(tmp_path / "tutorledger.sqlite3")
+    conn.execute("UPDATE users SET calendar_id=NULL WHERE id=1")   # адмін без власних уроків
+    conn.close()
+    client.cookies.set("tl_session", login_cookie(1))
+    page = client.get("/?d=2026-11-03").text
+    assert 'id="journal-of"' in page and "Анна 8 клас" in page        # одразу журнал вчителя
+    r = client.post("/admin/view", data={"user_id": "0", "next": "/students"}, follow_redirects=False)
+    assert r.headers["location"] == "/students"
+    assert "Анна 8 клас" not in client.get("/?d=2026-11-03").text     # тепер «Мій журнал»
+    r = client.post("/admin/view", data={"user_id": "2", "next": "https://evil.example"}, follow_redirects=False)
+    assert r.headers["location"] == "/"
+    assert 'id="journal-of"' not in client.get("/admin").text

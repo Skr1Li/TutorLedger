@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#2f5d8a">
 <title>{% block title %}Журнал уроків{% endblock %}</title>
-<link rel="stylesheet" href="/static/app.css?v=3">
+<link rel="stylesheet" href="/static/app.css?v=4">
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="/static/manifest.json">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
@@ -21,11 +21,19 @@
   <form method="post" action="/logout"><button class="link small" title="{{ c.viewer.email }}">Вийти</button></form>
 </header>
 {% if DEMO %}<div class="banner warn small" style="margin:0;border-radius:0">Демо-режим: тестові дані, Google не підключено.</div>{% endif %}
-{% if c.readonly %}
-<div class="banner info">
-  Ви переглядаєте журнал <b>{{ c.owner.name or c.owner.email }}</b> — лише читання.
-  <form method="post" action="/admin/view" class="inline"><button class="link">Повернутися до свого</button></form>
-</div>
+{% if c.is_admin and c.teachers and not request.url.path.startswith('/admin') %}
+<form method="post" action="/admin/view" class="switcher">
+  <label for="journal-of">Журнал:</label>
+  <select id="journal-of" name="user_id" onchange="this.form.submit()">
+    {% for t in c.teachers %}<option value="{{ t.id }}" {{ 'selected' if t.id == c.owner.id }}>{{ t.name or t.email }}</option>{% endfor %}
+    <option value="{{ c.viewer.id }}" {{ 'selected' if c.owner.id == c.viewer.id }}>Мій журнал</option>
+  </select>
+  <input type="hidden" name="next" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query }}">
+  <noscript><button class="btn ghost small">Показати</button></noscript>
+  {% if c.readonly %}<span class="chip">лише читання</span>{% endif %}
+</form>
+{% elif c.readonly %}
+<div class="banner info">Ви переглядаєте журнал <b>{{ c.owner.name or c.owner.email }}</b> — лише читання.</div>
 {% endif %}
 {% endif %}
 <main>

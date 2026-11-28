@@ -5,7 +5,8 @@
 <h1>{{ u.name or u.email }}</h1>
 <p class="muted small">{{ u.email }}{% if u.role == 'admin' %} · адміністратор{% endif %}</p>
 <form method="post" action="/admin/view"><input type="hidden" name="user_id" value="{{ u.id }}">
-  <button class="btn ghost small">Відкрити журнал (лише читання)</button></form>
+  <input type="hidden" name="next" value="/">
+  <button class="btn ghost small">Відкрити розклад вчителя</button></form>
 
 <section class="card">
   <h2>Ставки</h2>

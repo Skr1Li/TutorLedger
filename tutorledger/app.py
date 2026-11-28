@@ -7,7 +7,7 @@ import json
 import logging
 import secrets
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
@@ -44,6 +44,7 @@ class Forbidden(Exception):
 class Ctx:
     viewer: sqlite3.Row
     owner: sqlite3.Row
+    teachers: list = field(default_factory=list)   # для перемикача журналів (лише адмінам)
 
     @property
     def readonly(self) -> bool:
@@ -108,10 +109,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             request.session.clear()
             raise NeedLogin()
         owner = viewer
-        as_uid = request.session.get("as_uid")
-        if as_uid and viewer["role"] == "admin":
-            owner = conn.execute("SELECT * FROM users WHERE id=?", (as_uid,)).fetchone() or viewer
-        return Ctx(viewer, owner)
+        teachers: list = []
+        if viewer["role"] == "admin":
+            teachers = conn.execute(
+                "SELECT * FROM users WHERE id<>? AND (role='tutor' OR calendar_id IS NOT NULL) "
+                "ORDER BY name COLLATE NOCASE, email", (viewer["id"],)).fetchall()
+            as_uid = request.session.get("as_uid")
+            if as_uid:
+                owner = conn.execute("SELECT * FROM users WHERE id=?", (as_uid,)).fetchone() or viewer
+            elif not viewer["calendar_id"] and teachers:
+                # адмін без власних уроків одразу бачить журнал першого вчителя
+                owner = next((t for t in teachers if t["calendar_id"]), teachers[0])
+        return Ctx(viewer, owner, teachers)
 
     def editable(c: Ctx) -> None:
         if c.readonly:
@@ -692,13 +701,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if not c.is_admin:
                 raise Forbidden()
             uid = int(form.get("user_id", 0) or 0)
-            if uid and uid != c.viewer["id"]:
-                request.session["as_uid"] = uid
-            else:
-                request.session.pop("as_uid", None)
+            # явний вибір «свого» журналу теж запам'ятовуємо, щоб не спрацював автовибір вчителя
+            request.session["as_uid"] = uid if uid else c.viewer["id"]
         finally:
             conn.close()
-        return RedirectResponse("/" if form.get("user_id") else "/admin", status_code=303)
+        nxt = str(form.get("next", "/"))
+        if not nxt.startswith("/") or nxt.startswith("//"):
+            nxt = "/"
+        return RedirectResponse(nxt, status_code=303)
 
     @app.get("/healthz")
     def healthz():
