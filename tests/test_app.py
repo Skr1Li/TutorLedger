@@ -182,3 +182,21 @@ def test_admin_switcher_on_schedule(client, tmp_path):
     r = client.post("/admin/view", data={"user_id": "2", "next": "https://evil.example"}, follow_redirects=False)
     assert r.headers["location"] == "/"
     assert 'id="journal-of"' not in client.get("/admin").text
+
+
+def test_match_page(client, tmp_path):
+    conn = connect(tmp_path / "tutorledger.sqlite3")
+    conn.execute("UPDATE users SET sheet_id='s1' WHERE id=2")
+    conn.executemany("INSERT INTO sheet_roster(user_id, pib, grade) VALUES (2,?,?)",
+                     [("Демченко Анна Петрівна", "8"), ("Шевченко Ірина Василівна", "11"), ("Петренко Дарина Олегівна", "9")])
+    conn.close()
+    page = client.get("/students/match").text
+    assert "Демченко Анна Петрівна" in page and "немає рядка" in page
+    r = client.post("/students/match", data={"action": "auto"}, follow_redirects=False)
+    assert "Підібрано" in r.headers["location"] or "%D0%9F%D1%96%D0%B4" in r.headers["location"]
+    page = client.get("/students/match").text
+    assert "авто — перевірте" in page                     # Анна 8 клас, Ірина, Дарина
+    r = client.post("/students/match", data={"action": "save", "pib_3": "", "pibx_3": "Коваль Влада Ігорівна", "grade_3": "9"},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    assert "Коваль Влада Ігорівна (вписано вручну)" in client.get("/students/match").text

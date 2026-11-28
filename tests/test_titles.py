@@ -41,3 +41,11 @@ def test_extract_links():
     ev = {"location": "https://us02web.zoom.us/j/123456?pwd=x", "description": ""}
     assert extract_links(ev)[0] == "https://us02web.zoom.us/j/123456?pwd=x"
     assert extract_links({"location": "Кабінет 3"}) == ("", "", "Кабінет 3")
+
+
+def test_format_and_grade_markers():
+    from tutorledger.titles import format_from, grade_from
+    assert parse_title("Макар(онлайн)") == [Member("Макар")]
+    assert parse_title("Поліна (онлайн)") == [Member("Поліна")]
+    assert format_from("Макар(онлайн)") == "online" and format_from("Анна 8 клас") == ""
+    assert grade_from("Аня Демченко 11 клас") == "11" and grade_from("Кіра 11") == "" and grade_from("4 клас Денис") == "4"

@@ -72,6 +72,7 @@
 {% endfor %}
 
 <h2>Діти: ПІБ і клас для таблиці</h2>
+<p><a class="btn primary" href="/students/match">Зіставити з рядками таблиці</a></p>
 <p class="muted small">У групі — кожна дитина окремо. ПІБ має збігатися з колонкою «ПІБ» у вашій Google Таблиці.</p>
 <datalist id="children-list">{% for ch in children %}<option value="{{ ch.name }}">{% endfor %}</datalist>
 <div class="children">

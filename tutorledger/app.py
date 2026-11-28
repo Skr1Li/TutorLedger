@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import crypto, google, jobs, stats
+from . import crypto, google, jobs, matching, stats
 from .config import DEFAULT_RATE_GRP, DEFAULT_RATE_IND, Settings, load_settings
 from .db import connect, init_db, tx
 from .ledger import (
@@ -409,6 +409,88 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return {"ok": True}
         finally:
             conn.close()
+
+    def _match_rows(conn: sqlite3.Connection, uid: int, roster: list) -> list[dict]:
+        titles_of: dict[int, list[str]] = {}
+        for r in conn.execute(
+            """SELECT tm.child_id, t.title FROM title_members tm JOIN titles t ON t.id=tm.title_id
+               WHERE t.user_id=? AND t.hidden=0 AND t.alias_of IS NULL ORDER BY t.title""", (uid,)):
+            titles_of.setdefault(r["child_id"], []).append(r["title"])
+        rows = []
+        for ch in conn.execute("SELECT * FROM children WHERE user_id=? ORDER BY name COLLATE NOCASE", (uid,)):
+            if ch["id"] not in titles_of:
+                continue
+            sug = matching.suggest(ch["name"], ch["grade"], roster) if roster else None
+            state = "manual" if ch["full_name"] and not ch["pib_auto"] else ("auto" if ch["full_name"] else "todo")
+            rows.append({"ch": ch, "titles": titles_of[ch["id"]], "sug": sug, "state": state})
+        order = {"todo": 0, "auto": 1, "manual": 2}
+        rows.sort(key=lambda r: (order[r["state"]], r["ch"]["name"].casefold()))
+        return rows
+
+    @app.get("/students/match", response_class=HTMLResponse)
+    def match_page(request: Request, refresh: int = 0, msg: str = ""):
+        conn = db()
+        try:
+            c = ctx(request, conn)
+            uid = c.owner["id"]
+            roster = matching.load_roster(conn, uid)
+            error = ""
+            if c.owner["sheet_id"] and (refresh or not roster):
+                client = jobs.client_for(settings, c.owner)
+                try:
+                    if client is None:
+                        raise google.TokenRevoked(401, "Немає доступу до Google — увійдіть ще раз")
+                    roster = matching.read_roster(client, c.owner["sheet_id"], jobs.kyiv_now().date())
+                    with tx(conn):
+                        matching.save_roster(conn, uid, roster)
+                except google.GoogleError as e:
+                    error = f"Не вдалося прочитати таблицю: {e}"
+            rows = _match_rows(conn, uid, roster)
+            return render(request, "match.html", c, rows=rows, roster=roster, error=error, msg=msg,
+                          todo=sum(1 for r in rows if r["state"] == "todo"),
+                          auto=sum(1 for r in rows if r["state"] == "auto"))
+        finally:
+            conn.close()
+
+    @app.post("/students/match")
+    async def match_save(request: Request):
+        form = await request.form()
+        conn = db()
+        try:
+            c = ctx(request, conn)
+            editable(c)
+            uid = c.owner["id"]
+            action = str(form.get("action", "save"))
+            with tx(conn):
+                changed = 0
+                for ch in conn.execute("SELECT * FROM children WHERE user_id=?", (uid,)).fetchall():
+                    key = f"pib_{ch['id']}"
+                    if key not in form:
+                        continue
+                    typed = " ".join(str(form.get(f"pibx_{ch['id']}", "")).split())[:200]
+                    pib = typed or " ".join(str(form.get(key, "")).split())[:200]
+                    grade = " ".join(str(form.get(f"grade_{ch['id']}", ch["grade"])).split())[:10]
+                    if pib != ch["full_name"] or grade != ch["grade"] or (pib and ch["pib_auto"]):
+                        conn.execute("UPDATE children SET full_name=?, grade=?, pib_auto=0 WHERE id=?",
+                                     (pib, grade, ch["id"]))
+                        changed += 1
+                msg = f"Збережено ({changed})"
+                if action == "auto":
+                    done = matching.apply_confident(conn, uid, matching.load_roster(conn, uid))
+                    msg = f"Підібрано автоматично: {len(done)}. Перевірте позначені «авто»."
+                elif action.startswith("hide:"):
+                    cid = int(str(action)[5:])
+                    # ховаємо назви, де ця «дитина» єдина (події, що не є уроками)
+                    hidden = conn.execute(
+                        """UPDATE titles SET hidden=1 WHERE user_id=? AND id IN (
+                             SELECT tm.title_id FROM title_members tm WHERE tm.child_id=?
+                             AND (SELECT COUNT(*) FROM title_members x WHERE x.title_id=tm.title_id)=1)""",
+                        (uid, cid)).rowcount
+                    msg = ("Сховано: це більше не рахується в ЗП і не пишеться в таблицю. Повернути можна в «Учні»."
+                           if hidden else "Нічого не сховано: ця дитина є в груповому уроці")
+        finally:
+            conn.close()
+        return RedirectResponse("/students/match?msg=" + _q(msg), status_code=303)
 
     @app.get("/students/child/{child_id}", response_class=HTMLResponse)
     def child_history(request: Request, child_id: int):

@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 
 from .config import KYIV
-from .titles import is_trial, normalize, parse_title
+from .titles import format_from, grade_from, is_trial, normalize, parse_title
 
 MONTHS = [
     "Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень",
@@ -36,8 +36,8 @@ def ensure_title(conn: sqlite3.Connection, user_id: int, title: str) -> int:
         return row["id"]
     count = conn.execute("SELECT COUNT(*) FROM titles WHERE user_id=?", (user_id,)).fetchone()[0]
     cur = conn.execute(
-        "INSERT INTO titles(user_id, title_key, title, color) VALUES (?,?,?,?)",
-        (user_id, key, title.strip(), PALETTE[count % len(PALETTE)]),
+        "INSERT INTO titles(user_id, title_key, title, color, format) VALUES (?,?,?,?,?)",
+        (user_id, key, title.strip(), PALETTE[count % len(PALETTE)], format_from(title)),
     )
     title_id = cur.lastrowid
     trial = is_trial(title)
@@ -56,8 +56,26 @@ def find_or_create_child(conn: sqlite3.Connection, user_id: int, name: str, stat
         if normalize(row["name"]) == key:
             return row["id"]
     return conn.execute(
-        "INSERT INTO children(user_id, name, status) VALUES (?,?,?)", (user_id, name.strip(), status)
+        "INSERT INTO children(user_id, name, status, grade) VALUES (?,?,?,?)",
+        (user_id, name.strip(), status, grade_from(name)),
     ).lastrowid
+
+
+def tidy_children(conn: sqlite3.Connection, user_id: int) -> None:
+    """Прибирає «(онлайн)» з імен, зливає дублікати, що з'явилися через це, і бере клас з імені."""
+    rows = conn.execute("SELECT id, name, grade FROM children WHERE user_id=? ORDER BY id", (user_id,)).fetchall()
+    by_key: dict[str, int] = {}
+    for r in rows:
+        clean = parse_title(r["name"])[0].name if "(" in r["name"] else r["name"]
+        key = normalize(clean)
+        if key in by_key and by_key[key] != r["id"]:
+            merge_children(conn, user_id, r["id"], by_key[key])
+            continue
+        by_key[key] = r["id"]
+        if clean != r["name"]:
+            conn.execute("UPDATE children SET name=? WHERE id=?", (clean, r["id"]))
+        if not r["grade"] and grade_from(clean):
+            conn.execute("UPDATE children SET grade=? WHERE id=?", (grade_from(clean), r["id"]))
 
 
 def canonical_title_id(conn: sqlite3.Connection, title_id: int) -> int:

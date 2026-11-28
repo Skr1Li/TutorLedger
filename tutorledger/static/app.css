@@ -224,3 +224,11 @@ a.strong { font-weight: 600; }
   /* текстові кнопки («Вийти», «прибрати») — більша зона дотику */
   button.link { min-height: 36px; padding: 6px 4px; }
 }
+.card.match.todo { border-left: 5px solid var(--warn); }
+.card.match.auto { border-left: 5px solid var(--primary); }
+.chip.auto { background: var(--info-bg); color: var(--primary); }
+.match-fields { margin-top: 6px; }
+.match-fields select { min-width: 0; flex: 1 1 200px; }
+.match .pibx { width: 100%; margin: 6px 0; }
+.sticky-actions { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); display: flex; gap: 8px; justify-content: flex-end;
+  padding: 10px 0; background: linear-gradient(transparent, var(--bg) 30%); }

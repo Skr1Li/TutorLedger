@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block content %}
+<p><a href="/students" class="link">‹ Учні</a></p>
+<h1>Зіставлення з таблицею</h1>
+{% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
+{% if error %}<div class="banner warn">{{ error }}</div>{% endif %}
+{% if not c.owner.sheet_id %}
+  <div class="banner warn">Спершу прив'яжіть свою таблицю «Облік уроків» у <a href="/settings#sheet">налаштуваннях</a>.</div>
+{% else %}
+<p class="muted small">Для кожної дитини з календаря виберіть її рядок (ПІБ) у вашій таблиці — тоді уроки запишуться
+  саме туди. Якщо одна дитина записана в календарі по-різному («Аня 8 клас», «Анна 8 клас»), виберіть обом той самий рядок.
+  Нового учня, якого ще немає в таблиці, впишіть вручну — рядок додасться перед «Пробне».</p>
+<div class="row">
+  <a class="btn ghost small" href="/students/match?refresh=1">⟳ Оновити список з таблиці ({{ roster|length }})</a>
+</div>
+{% if todo or auto %}
+<p class="small"><b>{{ todo }}</b> без рядка таблиці{% if auto %} · <b>{{ auto }}</b> підібрано автоматично — перевірте{% endif %}</p>
+{% endif %}
+
+<form method="post" action="/students/match" class="match-form">
+{% for r in rows %}{% set ch = r.ch %}{% set sug = r.sug %}
+  <div class="card match {{ r.state }}">
+    <div class="row">
+      <b class="grow">{{ ch.name }}</b>
+      {% if r.state == 'todo' %}<span class="chip warn">немає рядка</span>
+      {% elif r.state == 'auto' %}<span class="chip auto">авто — перевірте</span>
+      {% else %}<span class="chip ok">✓</span>{% endif %}
+    </div>
+    <div class="muted small">у календарі: {% for t in r.titles[:3] %}«{{ t }}»{% if not loop.last %}, {% endif %}{% endfor %}{% if r.titles|length > 3 %} …{% endif %}</div>
+    <div class="row match-fields">
+      <select name="pib_{{ ch.id }}" class="grow" {{ 'disabled' if c.readonly }} aria-label="Рядок у таблиці для {{ ch.name }}">
+        <option value="">— не вибрано —</option>
+        {% set in_roster = roster|selectattr('pib', 'equalto', ch.full_name)|list %}
+        {% if ch.full_name and not in_roster %}<option value="{{ ch.full_name }}" selected>{{ ch.full_name }} (вписано вручну)</option>{% endif %}
+        {% if sug and sug.candidates and not ch.full_name %}
+        <optgroup label="Схожі">
+          {% for e in sug.candidates %}<option value="{{ e.pib }}" {{ 'selected' if sug.confident and loop.first }}>{{ e.pib }}{% if e.grade %} · {{ e.grade }} кл.{% endif %}</option>{% endfor %}
+        </optgroup>
+        {% endif %}
+        <optgroup label="Усі з таблиці">
+          {% for e in roster %}<option value="{{ e.pib }}" {{ 'selected' if e.pib == ch.full_name }}>{{ e.pib }}{% if e.grade %} · {{ e.grade }} кл.{% endif %}</option>{% endfor %}
+        </optgroup>
+      </select>
+      <input class="num" name="grade_{{ ch.id }}" value="{{ ch.grade }}" placeholder="клас" aria-label="Клас" {{ 'disabled' if c.readonly }}>
+    </div>
+    {% if not ch.full_name and sug and sug.candidates and not sug.confident %}
+      <div class="small muted">Можливо: {% for e in sug.candidates[:3] %}<button type="button" class="link small" data-pick="{{ ch.id }}" data-value="{{ e.pib }}">{{ e.pib }}</button>{% if not loop.last %}, {% endif %}{% endfor %}</div>
+    {% endif %}
+    {% if not c.readonly %}
+    <details class="small">
+      <summary>Немає в таблиці / не урок</summary>
+      <input name="pibx_{{ ch.id }}" placeholder="Вписати ПІБ нового учня" class="pibx">
+      <p class="muted small">Якщо це не урок (день народження, власні пари, справи) — сховайте, і воно перестане рахуватися в ЗП.</p>
+      <button class="btn ghost small" name="action" value="hide:{{ ch.id }}">Це не урок — сховати</button>
+    </details>
+    {% endif %}
+  </div>
+{% else %}
+  <p class="muted">Немає дітей. Вони з'являться після синхронізації календаря.</p>
+{% endfor %}
+{% if rows and not c.readonly %}
+  <div class="sticky-actions">
+    <button class="btn ghost" name="action" value="auto">Підібрати автоматично</button>
+    <button class="btn primary" name="action" value="save">Зберегти</button>
+  </div>
+{% endif %}
+</form>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script>
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-pick]");
+  if (!b) return;
+  const sel = document.querySelector(`select[name="pib_${b.dataset.pick}"]`);
+  if (sel) { sel.value = b.dataset.value; sel.dispatchEvent(new Event("change")); sel.focus(); }
+});
+</script>{% endblock %}

@@ -8,6 +8,26 @@ _APOSTROPHES = str.maketrans({"’": "'", "ʼ": "'", "`": "'", "‘": "'"})
 _SEPARATOR_WORDS = re.compile(r"\s+(?:та|і|й|и|and)\s+|\s*[,;&+]\s*", re.IGNORECASE)
 _HOURS = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:год|г|h)\.?", re.IGNORECASE)
 _TRIAL = re.compile(r"^\s*пробн\w*(?:\s+урок\w*)?\s*[:\-–—]?\s*", re.IGNORECASE)
+# «(онлайн)», «(очно)» у назві — це формат уроку, а не частина імені
+_FORMAT_WORDS = re.compile(r"^\s*(онлайн|online|очно|офлайн|offline|зум|zoom)\s*$", re.IGNORECASE)
+_GRADE = re.compile(r"(\d{1,2})\s*(?:-?\s*(?:й|ий|ій))?\s*кл(?:ас|\.)?", re.IGNORECASE)
+
+
+def grade_from(text: str) -> str:
+    """«Аня 8 клас» → «8»."""
+    m = _GRADE.search(text)
+    return m.group(1) if m and 1 <= int(m.group(1)) <= 12 else ""
+
+
+def format_from(text: str) -> str:
+    """«Макар(онлайн)» → «online»."""
+    for m in re.finditer(r"\(([^)]*)\)", text):
+        w = m.group(1).strip().casefold()
+        if w in ("онлайн", "online", "зум", "zoom"):
+            return "online"
+        if w in ("очно", "офлайн", "offline"):
+            return "offline"
+    return ""
 
 
 @dataclass(frozen=True)
@@ -56,6 +76,8 @@ def _parse_member(part: str) -> Member:
         hm = _HOURS.search(m.group(1))
         if hm:
             hours = float(hm.group(1).replace(",", "."))
+            name = name.replace(m.group(0), " ")
+        elif _FORMAT_WORDS.match(m.group(1)):
             name = name.replace(m.group(0), " ")
     name = " ".join(name.split()).strip(" -–—:")
     return Member(name=name, hours=hours)

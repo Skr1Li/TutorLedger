@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 
 from .db import tx
 from .google import GoogleClient
-from .ledger import add_months, ensure_title, kyiv_range_utc, month_bounds
+from .ledger import add_months, ensure_title, kyiv_range_utc, month_bounds, tidy_children
 
 
 def _utc(value: str) -> str:
@@ -99,6 +99,7 @@ def sync_calendar(conn: sqlite3.Connection, user: sqlite3.Row, client: GoogleCli
         for eid in removed:
             # Позначки не видаляємо: якщо подію повернуть, вони відновляться.
             conn.execute("UPDATE events SET removed=1 WHERE user_id=? AND event_id=?", (user["id"], eid))
+        tidy_children(conn, user["id"])
         conn.execute(
             "UPDATE users SET last_cal_sync=datetime('now') WHERE id=?", (user["id"],)
         )

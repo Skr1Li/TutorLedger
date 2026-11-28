@@ -6,7 +6,7 @@ import re
 import sqlite3
 from datetime import date, datetime
 
-from . import crypto
+from . import crypto, matching
 from .calendar_sync import sync_calendar
 from .config import KYIV, Settings
 from .google import GoogleClient, GoogleError, TokenRevoked
@@ -86,6 +86,16 @@ def update_sheet(
         if user["calendar_id"]:
             summary["calendar"] = sync_calendar(conn, user, client, today)
             user = conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+        # Свіжий список ПІБ з таблиці + автоматичне зіставлення дітей без ПІБ
+        roster = matching.read_roster(client, user["sheet_id"], today)
+        conn.execute("BEGIN")
+        try:
+            matching.save_roster(conn, user_id, roster)
+            summary["matched_auto"] = matching.apply_confident(conn, user_id, roster)
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
         if months is None:
             months = [(today.year, today.month), add_months(today.year, today.month, 1)]
         for y, m in months:

@@ -108,6 +108,14 @@ CREATE TABLE IF NOT EXISTS sheet_cells (
     PRIMARY KEY (user_id, sheet_id, tab_id, row_key, col_key)
 );
 
+-- ПІБ з прив'язаної Google Таблиці (для зіставлення дітей з рядками таблиці).
+CREATE TABLE IF NOT EXISTS sheet_roster (
+    user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    pib      TEXT NOT NULL,
+    grade    TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS sheet_roster_user ON sheet_roster(user_id);
+
 -- Виплати вчителям (вносить адмін).
 CREATE TABLE IF NOT EXISTS payouts (
     id          INTEGER PRIMARY KEY,
@@ -153,6 +161,7 @@ COLUMNS = [
     ("children", "parent_phone", "TEXT NOT NULL DEFAULT ''"),
     ("children", "level", "TEXT NOT NULL DEFAULT ''"),
     ("children", "goals", "TEXT NOT NULL DEFAULT ''"),
+    ("children", "pib_auto", "INTEGER NOT NULL DEFAULT 0"),   # ПІБ підібрано автоматично — варто перевірити
     ("titles", "meet_url", "TEXT NOT NULL DEFAULT ''"),
     ("titles", "board_url", "TEXT NOT NULL DEFAULT ''"),
     ("titles", "format", "TEXT NOT NULL DEFAULT ''"),     # '' | online | offline

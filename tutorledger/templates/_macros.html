@@ -69,7 +69,9 @@
     {% endif %}
   </div>
   {% endfor %}
-  {% if r.missing_pib %}<div class="warn-text">Немає ПІБ: {{ r.missing_pib|join(', ') }} — <a href="/students">заповнити</a></div>{% endif %}
+  {% if r.matched_auto %}<div class="small">Автоматично зіставлено з таблицею: {{ r.matched_auto|length }} — <a href="/students/match">перевірити</a></div>{% endif %}
+  {% if r.missing_pib %}<div class="warn-text">Не записано в таблицю — дитину не зіставлено з рядком ({{ r.missing_pib|length }}):
+    {{ r.missing_pib[:12]|join(', ') }}{% if r.missing_pib|length > 12 %} …{% endif %} — <a href="/students/match">зіставити з таблицею</a></div>{% endif %}
 </div>
 {% endif %}
 {%- endmacro %}
