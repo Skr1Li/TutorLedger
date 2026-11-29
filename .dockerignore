@@ -1,0 +1,16 @@
+.git
+.venv
+.env
+.env.*
+*.env
+data
+data-demo
+tailscale-state
+.claude
+.pytest_cache
+.ruff_cache
+**/__pycache__
+tests
+deploy
+*.md
+index.html

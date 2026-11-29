@@ -1,4 +1,4 @@
-"""Команди: serve, cron (для таймера systemd), sync-now."""
+"""Команди: serve, cron (для таймера systemd), scheduler (для Docker), sync-now."""
 from __future__ import annotations
 
 import argparse
@@ -18,6 +18,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--port", type=int, default=8000)
     c = sub.add_parser("cron", help="автоматичне оновлення таблиць (запускає таймер щовечора)")
     c.add_argument("--any-day", action="store_true", help="не перевіряти, чи сьогодні звітний день")
+    sc = sub.add_parser("scheduler", help="для Docker: постійно працює і запускає cron у звітні дні після 22:00")
+    sc.add_argument("--every", type=int, default=300, help="як часто дивитися на годинник, секунд")
     d = sub.add_parser("demo", help="локальна перевірка без Google: тестові дані, http://localhost:8000")
     d.add_argument("--port", type=int, default=8000)
     d.add_argument("--reset", action="store_true", help="почати з чистих тестових даних")
@@ -42,6 +44,9 @@ def main(argv: list[str] | None = None) -> int:
                     forwarded_allow_ips="127.0.0.1", access_log=False)
         return 0
 
+    if args.cmd == "scheduler":
+        return run_scheduler(settings, args.every)
+
     from . import jobs
 
     conn = connect(settings.db_path)
@@ -63,6 +68,39 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if res["ok"] else 1
     finally:
         conn.close()
+    return 0
+
+
+def run_scheduler(settings, every: int) -> int:
+    """Замість таймера systemd (у Docker його немає). Дата останнього запуску лежить у теці даних,
+    тож після перезапуску контейнера того ж вечора таблиці вдруге не оновлюються."""
+    import signal
+    import threading
+
+    from . import jobs
+
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    marker = settings.data_dir / "last-auto-run"
+    logging.info("Планувальник: 15 числа і в останній день місяця після 22:00 за Києвом")
+    while not stop.is_set():
+        now = jobs.kyiv_now()
+        last = marker.read_text().strip() if marker.exists() else None
+        if jobs.auto_run_due(now, last):
+            conn = connect(settings.db_path)
+            try:
+                results = jobs.run_scheduled(conn, settings, now)
+            except Exception:
+                logging.exception("Автоматичне оновлення не вдалося, спробую ще раз за %s с", every)
+            else:
+                marker.write_text(now.date().isoformat())
+                for r in results:
+                    logging.info("%s: %s", r["email"], "ok" if r["ok"] else "з помилками")
+                if not results:
+                    logging.info("Немає вчителів з прив'язаною таблицею")
+            finally:
+                conn.close()
+        stop.wait(every)
     return 0
 
 

@@ -174,7 +174,12 @@ def migrate(conn: sqlite3.Connection) -> None:
     for table, column, decl in COLUMNS:
         have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
         if column not in have:
-            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+            try:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+            except sqlite3.OperationalError as e:
+                # вебсервер і планувальник стартують одночасно — колонку міг щойно додати інший процес
+                if "duplicate column" not in str(e):
+                    raise
 
 
 def connect(path: Path) -> sqlite3.Connection:

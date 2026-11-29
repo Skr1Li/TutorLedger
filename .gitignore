@@ -6,3 +6,5 @@ data/
 *.sqlite3*
 .pytest_cache/
 data-demo/
+tailscale-state/
+tailscale.env

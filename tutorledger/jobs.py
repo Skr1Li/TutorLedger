@@ -44,6 +44,11 @@ def is_report_day(d: date) -> bool:
     return d.day == 15 or d.day == last_day(d.year, d.month)
 
 
+def auto_run_due(now: datetime, last_run: str | None) -> bool:
+    """Чи пора автоматичному оновленню: звітний день, після 22:00 за Києвом і ще не запускалось сьогодні."""
+    return is_report_day(now.date()) and now.hour >= 22 and last_run != now.date().isoformat()
+
+
 def kyiv_now() -> datetime:
     return datetime.now(KYIV)
 

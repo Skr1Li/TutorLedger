@@ -18,7 +18,10 @@ admins manage access, rates, see everyone's pay and can view journals read-only.
   same layout. `jobs.py` glues calendar+sheet+report log; `run_scheduled` = 15th / last day ≥22:00 Kyiv.
 - `demo.py` + `tutorledger demo`: local demo without Google (seeded lessons, in-memory sheet via
   `fake_google.py`, `/demo/login`, `/demo/sheet` preview). Only active with `Settings.demo`.
-- `cli.py`: `serve`, `demo`, `cron` (systemd timer 22:30 Europe/Kyiv), `sync-now EMAIL`.
+- `cli.py`: `serve`, `demo`, `cron` (systemd timer 22:30 Europe/Kyiv), `scheduler` (Docker: loop every 5 min,
+  runs once per report day after 22:00, marker `data/last-auto-run`), `sync-now EMAIL`.
+- Docker (main way): `Dockerfile`, `docker-compose.yml` (project `journal`: tailscale sidecar with Funnel via
+  `deploy/tailscale-serve.json`, app in its netns on 127.0.0.1:8000, scheduler). Secrets: `.env`, `tailscale.env`.
 - `deploy/`: systemd units, timer, `install.sh` (→ /opt/tutorledger), cloudflared sample. `DEPLOY.md`.
 
 ## Real sheet layout (decided with the user: keep the center's existing form, not the original spec)
@@ -39,8 +42,10 @@ in-memory Sheets/Calendar fake. Real example sheet (contains children's personal
 committed — only test against it locally from a scratch copy.
 
 ## Open items
-- Not deployed yet. User has SSH to the server but no domain → DEPLOY.md offers Tailscale Funnel
-  (no domain) or Cloudflare Tunnel (needs a domain).
+- Server: Debian 13 x86_64 laptop at <server-ip> (user `<user>`, SSH key works), Docker 26 + Compose 2.26.
+  Another compose project `other-bot` (~/bots/other-bot) already runs there — never touch it. Journal goes to
+  `~/journal`, address `https://journal.<tailnet>.ts.net`. trycloudflare is blocked on their network.
+  Never start/restart services or tunnels without the user's explicit OK.
 - Google OAuth app must be published "In production" (Testing mode kills refresh tokens after 7 days).
 - Not verified against live Google APIs yet (formula syntax en_US via API, date pattern "dd.mm, ddd").
 
