@@ -42,14 +42,14 @@ user deleted is not re-added; planned (unmarked) lessons = blue italic.
 ## Tests
 `uv run pytest` (uv binary on this Mac: `~/Library/Python/3.13/bin/uv`). `tests/fake_google.py` is an
 in-memory Sheets/Calendar fake. Real example sheet (contains children's personal data!) must never be
-committed — only test against it locally from a scratch copy.
+committed — only test against it locally from a scratch copy. Never copy names from it into tests/demo.
 
 ## Open items
-- Server: Debian 13 x86_64 laptop at <server-ip> (user `<user>`, SSH key works), Docker 26 + Compose 2.26.
-  Another compose project `other-bot` (~/bots/other-bot) already runs there — never touch it. Journal goes to
-  `~/journal`, address `https://journal.<tailnet>.ts.net`. trycloudflare is blocked on their network.
+- Server-specific details (address, user, neighbours on the box) live in the gitignored `CLAUDE.local.md`.
+  The repo is PUBLIC (portfolio): never commit server addresses, tailnet names, emails or real students' names —
+  tests and demo use fictional names only.
   Never start/restart services or tunnels without the user's explicit OK.
-- DEPLOYED 2026-11-29: `docker compose` stack `journal` running there (fresh DB, same SECRET_KEY as the Mac .env,
+- DEPLOYED 2026-11-29: `docker compose` stack `journal` running on the server (fresh DB, same SECRET_KEY as the Mac .env,
   so the Mac DB could still be migrated). Update = `git push` on the Mac, then on the server
   `cd ~/journal && git pull && docker compose up -d --build` (deploy key alias `github-journal`, see DEPLOY.md).
   Image build takes ~40 min from scratch on that disk; tailscaled needed 3 starts on first boot (socket timeout).
