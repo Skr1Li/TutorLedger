@@ -26,6 +26,8 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    # запити до Google не пишемо: там адреси календарів і зайвий шум
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     if args.cmd == "demo":
         return run_demo(args.port, args.reset)
     settings = load_settings()
