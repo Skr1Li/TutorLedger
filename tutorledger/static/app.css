@@ -99,6 +99,9 @@ table.month th.r, table.month td.r { text-align: right; } table.month tr.sub td 
 .report-month { margin-top: 6px; }
 .plain { list-style: none; padding: 0; } .plain li { padding: 6px 0; border-bottom: 1px solid var(--line); }
 .login { text-align: center; padding-top: 12vh; } .login .btn { margin: 18px 0; }
+.toast.busy::before { content: ""; display: inline-block; width: .9em; height: .9em; margin-right: .5em; vertical-align: -0.1em;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: tl-spin .8s linear infinite; }
+@keyframes tl-spin { to { transform: rotate(360deg); } }
 .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--text); color: var(--bg);
   padding: 10px 16px; border-radius: 10px; z-index: 20; max-width: calc(100vw - 32px); }
 .hist .topic::before { content: "Тема: "; color: var(--muted); }

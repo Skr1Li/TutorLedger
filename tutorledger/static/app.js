@@ -4,8 +4,19 @@ function toast(text) {
   const el = document.getElementById("toast");
   el.textContent = text;
   el.hidden = false;
+  el.classList.remove("busy");
   clearTimeout(toast._t);
   toast._t = setTimeout(() => { el.hidden = true; }, 3500);
+}
+
+/* Повідомлення, що висить, поки сервер не відповість (сервер може думати кілька секунд). */
+function busy(text) {
+  const el = document.getElementById("toast");
+  clearTimeout(toast._t);
+  el.textContent = text;
+  el.classList.add("busy");
+  el.hidden = false;
+  return () => { el.hidden = true; el.classList.remove("busy"); };
 }
 
 /* ---------------- Офлайн-черга ----------------
@@ -308,11 +319,21 @@ function initSchedule() {
 function initStudents() {
   const titleOf = (el) => el.closest("[data-title]")?.dataset.title;
 
-  async function post(url, body, reload = true) {
+  let pending = false;
+  async function post(url, body, reload = true, btn = null) {
+    if (pending && reload) return;            // друге натискання, поки сервер ще думає
+    pending = reload;
+    if (btn) btn.disabled = true;
+    const done = reload ? busy("Зберігаю… сторінка оновиться сама") : null;
     try {
       await api(url, body);
       if (reload) reloadKeepingScroll(); else toast("Збережено");
-    } catch (e) { toast(e.message); }
+    } catch (e) {
+      if (done) done();
+      if (btn) btn.disabled = false;
+      pending = false;
+      toast(e.message);
+    }
   }
 
   document.addEventListener("change", (ev) => {
@@ -336,26 +357,26 @@ function initStudents() {
     const tid = titleOf(el);
     if (el.dataset.childStatus) {
       const cid = document.querySelector("[data-child-id]")?.dataset.childId;
-      if (cid) post(`/api/child/${cid}`, { status: el.dataset.childStatus });
+      if (cid) post(`/api/child/${cid}`, { status: el.dataset.childStatus }, true, el);
       return;
     }
     if (el.dataset.remove && tid) {
-      if (confirm("Прибрати дитину з цієї назви?")) post(`/api/title/${tid}`, { remove_member: el.dataset.remove });
+      if (confirm("Прибрати дитину з цієї назви?")) post(`/api/title/${tid}`, { remove_member: el.dataset.remove }, true, el);
     } else if (el.hasAttribute("data-add-btn") && tid) {
       const input = el.closest(".row").querySelector("[data-add]");
-      if (input.value.trim()) post(`/api/title/${tid}`, { add_member: input.value.trim() });
+      if (input.value.trim()) post(`/api/title/${tid}`, { add_member: input.value.trim() }, true, el);
     } else if (el.hasAttribute("data-merge-btn") && tid) {
       const sel = el.closest(".row").querySelector("[data-merge]");
       if (sel.value && confirm("Об'єднати? Уроки цієї назви рахуватимуться як вибрана назва.")) {
-        post(`/api/title/${tid}`, { merge_into: sel.value });
+        post(`/api/title/${tid}`, { merge_into: sel.value }, true, el);
       }
     } else if (el.dataset.unmerge) {
-      post(`/api/title/${el.dataset.unmerge}`, { unmerge: true });
+      post(`/api/title/${el.dataset.unmerge}`, { unmerge: true }, true, el);
     } else if (el.hasAttribute("data-cmerge-btn")) {
       const cid = el.closest("[data-child-id]").dataset.childId;
       const sel = el.closest(".row").querySelector("[data-cmerge]");
       if (sel.value && confirm("Об'єднати двох дітей в одну? ПІБ і клас збережуться.")) {
-        post(`/api/child/${cid}`, { merge_into: sel.value });
+        post(`/api/child/${cid}`, { merge_into: sel.value }, true, el);
       }
     }
   });
