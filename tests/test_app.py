@@ -266,3 +266,10 @@ def test_children_count_ignores_non_lessons(client, tmp_path):
     client.cookies.set("tl_session", login_cookie(1))
     admin = client.get("/admin?y=2026&m=11").text
     assert "Дітей цього місяця" in admin
+
+
+def test_privacy_is_public(tmp_path, client):
+    client.cookies.clear()
+    r = client.get("/privacy", follow_redirects=False)
+    assert r.status_code == 200 and "Політика конфіденційності" in r.text
+    assert 'href="/privacy"' in client.get("/login").text

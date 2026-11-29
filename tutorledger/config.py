@@ -32,6 +32,7 @@ class Settings:
     admin_emails: set[str] = field(default_factory=set)
     data_dir: Path = Path("data")
     demo: bool = False  # лише для `tutorledger demo`: без Google, тестові дані
+    contact_email: str = ""  # для сторінки /privacy (можна не вказувати)
 
     @property
     def db_path(self) -> Path:
@@ -55,4 +56,5 @@ def load_settings() -> Settings:
             e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "").split(",") if e.strip()
         },
         data_dir=data_dir,
+        contact_email=os.environ.get("CONTACT_EMAIL", "").strip(),
     )

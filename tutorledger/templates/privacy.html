@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Політика конфіденційності — Журнал уроків{% endblock %}
+{% block content %}
+<article class="privacy" style="max-width: 46rem">
+  <h1>Політика конфіденційності</h1>
+  <p class="muted">«Журнал уроків» — внутрішній інструмент математичного центру для репетиторів:
+    розклад із Google Календаря, позначки уроків, облік оплати і таблиця «Облік уроків».</p>
+
+  <h2>Хто користується</h2>
+  <p>Лише репетитори й адміністратори центру, чиї адреси Gmail адміністратор додав до списку доступу.
+    Для всіх інших вхід закритий.</p>
+
+  <h2>Які дані ми отримуємо від Google</h2>
+  <ul>
+    <li><b>Профіль</b> (ім'я та адреса пошти): щоб упізнати користувача і перевірити, чи має він доступ.</li>
+    <li><b>Google Календар, лише читання</b>: події з тих календарів, які репетитор сам вибрав у налаштуваннях
+      (назва, час, посилання на зустріч чи дошку, місце). З них складається розклад у журналі.
+      Інші календарі не читаються, і в календар нічого не записується.</li>
+    <li><b>Google Таблиці</b>: застосунок записує години уроків у таблицю «Облік уроків», яку репетитор
+      сам прив'язав або створив через журнал, і читає з неї список учнів. Інших таблиць і файлів він не відкриває.</li>
+  </ul>
+
+  <h2>Що зберігається і де</h2>
+  <p>Дані зберігаються на сервері центру: розклад, позначки уроків, теми, нотатки, ПІБ і клас учнів,
+    ставки й виплати. Ключ доступу Google і платіжні реквізити зберігаються в зашифрованому вигляді.
+    Сторонні сервіси аналітики чи реклами не використовуються.</p>
+
+  <h2>Кому дані передаються</h2>
+  <p>Нікому. Дані не продаються і не передаються третім особам. Їх бачать лише сам репетитор
+    і адміністратори центру.
+    Використання даних, отриманих через Google API, відповідає
+    <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a>,
+    зокрема вимогам Limited Use.</p>
+
+  <h2>Як видалити дані</h2>
+  <p>Доступ застосунку до вашого акаунта можна будь-коли відкликати на сторінці
+    <a href="https://myaccount.google.com/permissions" rel="noopener">myaccount.google.com/permissions</a>.
+    Щоб видалити ваші дані з журналу, напишіть
+    {% if contact_email %}на <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>{% else %}адміністратору центру{% endif %}.</p>
+
+  <h2 lang="en">In English</h2>
+  <p lang="en" class="small">“Журнал уроків” (Lesson Journal) is an internal tool of a math tutoring center, available only to
+    tutors and admins on an allowlist. It reads events from the Google Calendars a tutor selects (read-only) to build a
+    lesson schedule, and writes lesson hours into the tutor's own “Облік уроків” Google Sheet. Data is stored on the
+    center's server; Google tokens and payout details are encrypted. Data is never sold or shared with third parties.
+    Use of information received from Google APIs adheres to the Google API Services User Data Policy, including the
+    Limited Use requirements. Access can be revoked at myaccount.google.com/permissions; to delete your data contact
+    {% if contact_email %}{{ contact_email }}{% else %}the center's administrator{% endif %}.</p>
+
+  <p><a href="/login">← До входу</a></p>
+</article>
+{% endblock %}

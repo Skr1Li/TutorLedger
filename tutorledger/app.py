@@ -908,6 +908,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         media_type="application/javascript",
                         headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
 
+    @app.get("/privacy", response_class=HTMLResponse)
+    def privacy(request: Request):
+        # публічна сторінка: Google вимагає її для публікації OAuth-застосунку
+        return render(request, "privacy.html", None, contact_email=settings.contact_email)
+
     @app.get("/offline", response_class=HTMLResponse)
     def offline(request: Request):
         return render(request, "offline.html", None)
