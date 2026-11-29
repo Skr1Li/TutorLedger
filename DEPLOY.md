@@ -39,18 +39,41 @@
 Funnel має бути дозволений у політиці мережі (`nodeAttrs` → `funnel` для `autogroup:member`); якщо
 Funnel уже працював на Mac — він дозволений.
 
-### Встановлення / оновлення
+### Код з GitHub (приватний репозиторій)
+Сервер лише *читає* репозиторій через окремий deploy key (як у бота `other-bot`):
 ```bash
-# з Mac (лише закомічені файли, без бази і секретів):
-git archive HEAD | ssh user@server 'mkdir -p ~/journal && tar -x -C ~/journal'
-# на сервері, перший раз:
-cd ~/journal && mkdir -p data
+# на сервері, один раз:
+ssh-keygen -t ed25519 -f ~/.ssh/journal_deploy -N "" -C journal-server
+cat >> ~/.ssh/config <<'CFG'
+Host github-journal
+    HostName github.com
+    User git
+    IdentityFile ~/.ssh/journal_deploy
+    IdentitiesOnly yes
+CFG
+cat ~/.ssh/journal_deploy.pub   # → GitHub: репозиторій → Settings → Deploy keys → Add (без «Allow write access»)
+ssh -T git@github-journal       # «Hi <user>/<repo>! You've successfully authenticated»
+git clone git@github-journal:<user>/<repo>.git ~/journal
+```
+Якщо `~/journal` уже є (скопійований без git), перетворити на клон, не чіпаючи `.env`, `data/` і т. п.:
+`cd ~/journal && git init -b main && git remote add origin git@github-journal:<user>/<repo>.git && git fetch origin && git reset --hard origin/main && git branch -u origin/main`
+
+### Перший запуск
+```bash
+cd ~/journal && mkdir -p data && chmod 700 data
 cp .env.example .env && nano .env     # BASE_URL=https://journal.<tailnet>.ts.net, GOOGLE_*, SECRET_KEY, ADMIN_EMAILS
 cp deploy/tailscale.env.example tailscale.env && nano tailscale.env
 docker compose up -d --build
 docker compose logs -f                # адреса і помилки
 ```
-Оновлення коду: той самий `git archive …`, потім `docker compose up -d --build` (база в `./data` лишається).
+
+### Оновлення
+```bash
+# на Mac: закомітити і відправити
+git push
+# на сервері: забрати і перезібрати (база в ./data лишається)
+cd ~/journal && git pull && docker compose up -d --build
+```
 Ручне оновлення таблиці: `docker compose exec app tutorledger sync-now пошта@gmail.com`.
 Резервна копія: `sqlite3 data/tutorledger.sqlite3 ".backup ../journal-backup.sqlite3"` (або зупинити і скопіювати `data/`).
 

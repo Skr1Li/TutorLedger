@@ -8,3 +8,4 @@ data/
 data-demo/
 tailscale-state/
 tailscale.env
+*.log
