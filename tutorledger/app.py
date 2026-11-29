@@ -79,6 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                  CANCELLED_BY=CANCELLED_BY, PALETTE=PALETTE, DEMO=settings.demo,
                                  FORMATS=FORMATS)
     base_origin = "{0.scheme}://{0.netloc}".format(urlparse(settings.base_url))
+    hsts = settings.base_url.startswith("https://")
 
     def db() -> sqlite3.Connection:
         return connect(settings.db_path)
@@ -86,11 +87,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # --- службове ---------------------------------------------------------------
     @app.middleware("http")
     async def same_origin(request: Request, call_next):
+        # Друга лінія захисту від CSRF (перша — кука SameSite=Lax): POST лише з нашої адреси.
         if request.method == "POST":
             origin = request.headers.get("origin")
-            if origin and origin != base_origin and not origin.startswith("http://localhost"):
+            if origin and origin != base_origin:
                 return JSONResponse({"error": "Невірне джерело запиту"}, status_code=403)
-        return await call_next(request)
+        response = await call_next(request)
+        h = response.headers
+        h.setdefault("X-Content-Type-Options", "nosniff")
+        h.setdefault("X-Frame-Options", "DENY")
+        h.setdefault("Referrer-Policy", "same-origin")
+        h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        h.setdefault("Content-Security-Policy",
+                     "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
+        if hsts:
+            h.setdefault("Strict-Transport-Security", "max-age=31536000")
+        return response
 
     @app.exception_handler(NeedLogin)
     async def _need_login(request: Request, exc: NeedLogin):
@@ -184,7 +196,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             log.warning("oauth failed: %s", e)
             return RedirectResponse("/login?error=google", status_code=303)
         email = (info.get("email") or "").lower()
-        if not info.get("email_verified", True) or not email:
+        if info.get("email_verified") is not True or not email:
             return RedirectResponse("/login?error=email", status_code=303)
         conn = db()
         try:
@@ -893,7 +905,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             conn.close()
         nxt = str(form.get("next", "/"))
-        if not nxt.startswith("/") or nxt.startswith("//"):
+        if not nxt.startswith("/") or nxt.startswith("//") or "\\" in nxt:   # браузер читає «/\evil.com» як «//evil.com»
             nxt = "/"
         return RedirectResponse(nxt, status_code=303)
 

@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
         from .app import create_app
 
         uvicorn.run(create_app(settings), host=args.host, port=args.port, proxy_headers=True,
-                    forwarded_allow_ips="127.0.0.1", access_log=False)
+                    forwarded_allow_ips="127.0.0.1", access_log=False, server_header=False)
         return 0
 
     if args.cmd == "scheduler":

@@ -273,3 +273,22 @@ def test_privacy_is_public(tmp_path, client):
     r = client.get("/privacy", follow_redirects=False)
     assert r.status_code == 200 and "Політика конфіденційності" in r.text
     assert 'href="/privacy"' in client.get("/login").text
+
+
+def test_foreign_origin_rejected_and_headers(client):
+    for origin in ("https://evil.example", "http://localhost.evil.example"):
+        r = client.post("/api/mark", json={"event_id": "x"}, headers={"Origin": origin})
+        assert r.status_code == 403
+    r = client.get("/login")
+    assert r.headers["X-Frame-Options"] == "DENY"
+    assert r.headers["X-Content-Type-Options"] == "nosniff"
+    assert "frame-ancestors 'none'" in r.headers["Content-Security-Policy"]
+
+
+def test_admin_view_next_stays_on_site(tmp_path, client):
+    conn = connect(tmp_path / "tutorledger.sqlite3")
+    conn.execute("UPDATE users SET role='admin' WHERE id=2")
+    conn.close()
+    for bad in ("//evil.com", "/\\evil.com", "https://evil.com"):
+        r = client.post("/admin/view", data={"user_id": "0", "next": bad}, follow_redirects=False)
+        assert r.headers["location"] == "/"

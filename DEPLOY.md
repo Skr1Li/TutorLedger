@@ -72,7 +72,7 @@ docker compose logs -f                # адреса і помилки
 # на Mac: закомітити і відправити
 git push
 # на сервері: забрати і перезібрати (база в ./data лишається)
-cd ~/journal && git pull && docker compose up -d --build
+cd ~/journal && git pull && docker compose build app && docker compose up -d
 ```
 Ручне оновлення таблиці: `docker compose exec app tutorledger sync-now пошта@gmail.com`.
 Резервна копія: `sqlite3 data/tutorledger.sqlite3 ".backup ../journal-backup.sqlite3"` (або зупинити і скопіювати `data/`).

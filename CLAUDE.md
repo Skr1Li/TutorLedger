@@ -51,7 +51,7 @@ committed — only test against it locally from a scratch copy. Never copy names
   Never start/restart services or tunnels without the user's explicit OK.
 - DEPLOYED 2026-11-29: `docker compose` stack `journal` running on the server (fresh DB, same SECRET_KEY as the Mac .env,
   so the Mac DB could still be migrated). Update = `git push` on the Mac, then on the server
-  `cd ~/journal && git pull && docker compose up -d --build` (deploy key alias `github-journal`, see DEPLOY.md).
+  `cd ~/journal && git pull && docker compose build app && docker compose up -d` (deploy key alias `github-journal`, see DEPLOY.md).
   Image build takes ~40 min from scratch on that disk; tailscaled needed 3 starts on first boot (socket timeout).
 - Weak spot: app uses `network_mode: service:tailscale`; if the tailscale container restarts, the app is left in a
   dead netns (502) until `docker compose up -d --force-recreate app`. Candidate fix: separate networks with
