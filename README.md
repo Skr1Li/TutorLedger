@@ -1,29 +1,138 @@
-# Журнал уроків (TutorLedger)
+# TutorLedger — «Журнал уроків»
 
-Вебзастосунок для репетиторів центру: розклад із Google Календаря, позначки «Проведено / Скасовано»,
-теми й нотатки, облік присутності в групах, ЗП за місяць і автоматичне заповнення Google Таблиці
-«Облік уроків» у формі, якою центр уже користується.
+A lesson journal for the tutors of a small math tutoring center. Tutors already plan lessons in
+Google Calendar, and the center tracks hours and pay in a hand-filled Google Sheet. TutorLedger
+connects the two: it reads the calendar, lets a tutor mark each lesson with one tap, calculates
+pay, and fills in the center's **existing** spreadsheet in its exact layout. Nobody types hours by
+hand any more.
 
-- Вхід через Google (Gmail зі списку доступу).
-- Синхронізація в один бік: календар → журнал. Назва події = учень або група
-  («Анна 8 клас», «Дарина та Влада», «Ірина (1,5 год)»).
-- Оплата: інд. 250 грн/год, пара/група 150 грн/год з дитини; свої ціни для учня чи групи;
-  скасовані уроки й відсутні діти не оплачуються.
-- Таблиця оновлюється 15 числа і в останній день місяця після 22:00 (поточний і наступний місяць)
-  або кнопкою «Оновити таблицю». Нові вкладки — копія попередньої; рядки, формули й ручні числа
-  не видаляються.
-- Адміністратори: доступ, ставки, зведення ЗП, перегляд журналів.
+The UI is in Ukrainian. The app is deployed for the center as a pilot, on an old laptop.
 
-Локальна перевірка без Google (тестові уроки й тестова таблиця):
+![Weekly schedule](docs/screenshots/schedule.png)
+
+| Month report and per-child copy lines | Admin dashboard |
+|---|---|
+| ![Month](docs/screenshots/month.png) | ![Admin](docs/screenshots/admin.png) |
+
+| The tutor's Google Sheet after an update | Mobile (PWA) |
+|---|---|
+| ![Sheet](docs/screenshots/sheet.png) | ![Mobile](docs/screenshots/mobile.png) |
+
+<sub>Screenshots come from the built-in demo mode. All names are fictional.</sub>
+
+## Features
+
+**For tutors**
+- Week and month schedule from one or several chosen Google Calendars. Personal calendars stay hidden.
+- One-tap marks: *done* or *cancelled* (who cancelled, and whether it was late). Group lessons have
+  per-child attendance.
+- Topic, homework, notes and a plan for next time. A "last time" card shows before each lesson.
+- Children are recognised from free-form event titles (`Давід, Поліна та Богдан`, `Ірина (1,5 год)`,
+  `Пробне: Олег`). Names can be merged, coloured or hidden, and get a full name and grade.
+- Month page with dates, hours and amounts. Each child has a copy line ready to paste into a chat:
+  `Шевченко Ірина Василівна, 11 кл. інд.: 3, 6, 10 — 4,5 год — 1 125 грн`.
+- Trial lessons have a trial profile and a "became a regular student" step.
+- Online/offline format, and links to the meeting and the board (Meet, Zoom, Miro…) taken from the calendar.
+- Installable PWA. Pages work offline, and marks made offline are queued and sent later.
+
+**For admins**
+- Allowlist of Google accounts and roles.
+- Per-tutor rates and school share. The parent price is derived from them.
+- School statistics: KPIs, a weekday × hour load heatmap, a 6-month trend, cancellations by
+  who cancelled, trial conversion and average group size.
+- Payroll per month: accrued, paid and remaining, with payout records. Payout details are
+  stored encrypted and visible to admins only.
+- Admins can open any tutor's journal read-only, and may cancel or restore a lesson there.
+
+**Google Sheets sync**
+- Writes into each tutor's existing "Облік уроків" sheet in the center's own layout, or creates
+  a new sheet with that layout.
+- Runs automatically on the 15th and the last day of the month after 22:00 (Kyiv time), or on demand.
+
+## How it works
+
+```mermaid
+flowchart LR
+    Cal[Google Calendar] -- "read-only sync<br/>prev..next month" --> App
+    subgraph Server["Old laptop · Docker"]
+        TS[Tailscale Funnel<br/>HTTPS] --> App[FastAPI app<br/>Jinja + vanilla JS]
+        App <--> DB[(SQLite WAL)]
+        Sch[Scheduler<br/>15th & last day, 22:00] --> DB
+    end
+    App -- "batchUpdate<br/>never overwrites human edits" --> Sheet[Tutor's Google Sheet]
+    Sch --> Sheet
+    Users((Tutors & admins)) --> TS
+```
+
+## Engineering notes
+
+- **A sheet sync that respects people.** The layout is detected from header rows, not hard-coded.
+  Rows are matched by normalised full name. The app keeps a ledger of every value it wrote
+  (`sheet_cells`) and only overwrites a cell that is empty or still holds its own value. Formulas,
+  text and manual numbers are never touched. Rows and tabs are never deleted, and a row a person
+  deleted is not re-added. A new month tab is a copy of the previous one. Planned (unmarked)
+  lessons are written in blue italics.
+- **Fuzzy name matching.** Calendar names like "Аня 8 клас" are linked to official full names in
+  the sheet. Matching handles Ukrainian diminutives (Аня→Анна, Саша→Олександр), letter folding
+  (и/і, є/е) and surname, first name and grade scoring. Only unambiguous, short titles are
+  accepted automatically, and the rest go to a review page.
+- **Pay rules as data.** Teacher rate per hour per child, school share per teacher, and a parent
+  price of `rate / (1 − share)` rounded to whole hryvnias. A late cancellation by a student or
+  parent is paid in full. A cancellation by the teacher is not paid.
+- **Built for a USB 2.0 flash drive.** SQLite runs in WAL mode with `synchronous=NORMAL` and writes
+  only when something changed. There is no ORM and no Google SDK: plain REST calls go through
+  `httpx`. The Docker image is a small single stage, the containers are read-only, and logs are capped.
+- **Security.**
+  - Sign-in is Google OAuth (with a `state` check) against an allowlist.
+  - The session cookie is signed and set to `HttpOnly`, `Secure` and `SameSite=Lax`. POST requests
+    must come from the app's own origin.
+  - Responses carry CSP `frame-ancestors`, HSTS and `nosniff` headers.
+  - Every query is scoped to the owning tutor.
+  - Refresh tokens and payout details are encrypted at rest (Fernet).
+  - The server has no open ports: Tailscale Funnel terminates HTTPS.
+- **Tests.** 42 pytest tests run against in-memory fakes of the Calendar and Sheets APIs: the sheet
+  layouts, title parsing, name matching, pay rules, access control and security headers.
+
+## Tech stack
+
+Python 3.13 · FastAPI · Jinja2 · vanilla JS (PWA, service worker) · SQLite · httpx ·
+cryptography (Fernet) · Google OAuth 2.0, Calendar API and Sheets API · Docker Compose ·
+Tailscale Funnel · uv · pytest
+
+## Run it locally
+
+The demo mode needs no Google account. It loads seeded lessons and an in-memory spreadsheet:
+
 ```bash
 uv sync
-uv run tutorledger demo --port 8001   # http://localhost:8001 ; --reset — почати з чистих даних
+uv run tutorledger demo --port 8001     # open http://localhost:8001 ; --reset for fresh data
+uv run pytest
 ```
 
-Розробка:
-```bash
-uv run pytest
-cp .env.example .env   # заповнити
-uv run tutorledger serve
+For a real setup (Google Cloud OAuth client, `.env`, Docker + Tailscale Funnel), see
+[DEPLOY.md](DEPLOY.md). It is written in Ukrainian.
+
+## Project layout
+
 ```
-Розгортання — див. [DEPLOY.md](DEPLOY.md).
+tutorledger/
+  app.py            routes, auth, access control
+  ledger.py         domain: lessons, children, pay rules, month report
+  titles.py         event-title parser
+  calendar_sync.py  Google Calendar → journal (one-way)
+  sheets.py         layout detection and safe sheet sync
+  template.py       creates a new sheet in the center's layout
+  matching.py       calendar names ↔ full names in the sheet
+  stats.py          school statistics and payroll
+  jobs.py, cli.py   scheduled updates, CLI (serve / scheduler / demo / sync-now)
+  google.py         minimal OAuth / Calendar / Sheets REST client
+  templates/, static/
+tests/              pytest + in-memory Google fakes
+deploy/             Tailscale serve config, systemd units (non-Docker option)
+```
+
+---
+
+**Українською.** Журнал уроків для репетиторів математичного центру. Він бере розклад із Google
+Календаря, дає позначати уроки, рахує ЗП й оплату батьків і сам заповнює наявну Google Таблицю
+«Облік уроків» у формі центру. Розгортання описано в [DEPLOY.md](DEPLOY.md).
