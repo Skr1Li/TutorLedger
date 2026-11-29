@@ -10,3 +10,4 @@ tailscale-state/
 tailscale.env
 *.log
 CLAUDE.local.md
+rclone/

@@ -5,6 +5,7 @@ import json
 import re
 import sqlite3
 from datetime import date, datetime
+from pathlib import Path
 
 from . import crypto, matching
 from .calendar_sync import sync_calendar
@@ -47,6 +48,38 @@ def is_report_day(d: date) -> bool:
 def auto_run_due(now: datetime, last_run: str | None) -> bool:
     """Чи пора автоматичному оновленню: звітний день, після 22:00 за Києвом і ще не запускалось сьогодні."""
     return is_report_day(now.date()) and now.hour >= 22 and last_run != now.date().isoformat()
+
+
+BACKUP_HOUR = 3      # щоночі о 03:00 за Києвом
+BACKUP_KEEP = 7      # стільки копій тримаємо на сервері (на Google Диску — довше, див. docker-compose.yml)
+
+
+def backup_path(settings: Settings, day: date) -> Path:
+    return settings.data_dir / "backups" / f"tutorledger-{day.isoformat()}.sqlite3"
+
+
+def backup_due(settings: Settings, now: datetime) -> bool:
+    return now.hour >= BACKUP_HOUR and not backup_path(settings, now.date()).exists()
+
+
+def backup_db(settings: Settings, day: date, keep: int = BACKUP_KEEP) -> Path:
+    """Цілісна копія бази (SQLite backup API, працює під час запису) у data/backups/.
+    Файл з'являється під остаточною назвою лише готовим, тож rclone не забере половину."""
+    target = backup_path(settings, day)
+    target.parent.mkdir(exist_ok=True)
+    tmp = target.with_name(target.name + ".tmp")
+    src = sqlite3.connect(settings.db_path)
+    dst = sqlite3.connect(tmp)
+    try:
+        src.backup(dst)
+        dst.execute("PRAGMA journal_mode=DELETE")   # один самодостатній файл, без -wal
+    finally:
+        dst.close()
+        src.close()
+    tmp.replace(target)
+    for old in sorted(target.parent.glob("tutorledger-*.sqlite3"))[:-keep]:
+        old.unlink()
+    return target
 
 
 def kyiv_now() -> datetime:

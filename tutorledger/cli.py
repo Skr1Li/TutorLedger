@@ -82,9 +82,14 @@ def run_scheduler(settings, every: int) -> int:
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     marker = settings.data_dir / "last-auto-run"
-    logging.info("Планувальник: 15 числа і в останній день місяця після 22:00 за Києвом")
+    logging.info("Планувальник: копія бази щоночі о 03:00; таблиці — 15 числа і в останній день місяця після 22:00")
     while not stop.is_set():
         now = jobs.kyiv_now()
+        if jobs.backup_due(settings, now):
+            try:
+                logging.info("Резервна копія бази: %s", jobs.backup_db(settings, now.date()).name)
+            except Exception:
+                logging.exception("Резервна копія не вдалася, спробую ще раз за %s с", every)
         last = marker.read_text().strip() if marker.exists() else None
         if jobs.auto_run_due(now, last):
             conn = connect(settings.db_path)

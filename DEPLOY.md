@@ -70,6 +70,26 @@ cd ~/journal && git pull && docker compose build app && docker compose up -d
 Ручне оновлення таблиці: `docker compose exec app tutorledger sync-now пошта@gmail.com`.
 Резервна копія: `sqlite3 data/tutorledger.sqlite3 ".backup ../journal-backup.sqlite3"` (або зупинити і скопіювати `data/`).
 
+### Резервні копії на Google Диск
+Планувальник щоночі о 03:00 кладе цілісну копію бази в `data/backups/` (на сервері — 7 останніх).
+Сервіс `backup` (rclone) кожні 6 годин відправляє їх у теку «TutorLedger backups» на Google Диску
+і тримає там 30 днів. Доступ rclone — `drive.file`: він бачить лише файли, які сам створив.
+
+Один раз — вхід у Google з Mac через SSH-тунель (rclone на сервері чекає відповіді Google на порту 53682):
+```bash
+# на Mac, у першому вікні (тунель на час входу):
+ssh -N -L 53682:127.0.0.1:53682 user@server
+# на сервері:
+cd ~/journal && mkdir -p rclone data/backups && docker run --rm --network host --user 1000:1000 -e HOME=/tmp \
+  -v "$PWD/rclone:/config/rclone" rclone/rclone:1.76.0 config create gdrive drive scope=drive.file
+# відкрити на Mac посилання http://127.0.0.1:53682/auth?state=… з виводу → увійти в Google → Allow
+echo COMPOSE_PROFILES=backup >> .env && docker compose up -d backup
+docker compose logs backup            # «копії на Google Диску оновлено»
+```
+Відновлення: зупинити журнал, покласти потрібну копію як `data/tutorledger.sqlite3`, запустити.
+Токени Google і реквізити в копії зашифровані `SECRET_KEY` з `.env` — збережіть його окремо
+(менеджер паролів), інакше реквізити з копії не прочитати (Google-входи просто доведеться повторити).
+
 ## 3. Без Docker: HTTPS-адреса без білої IP
 
 Google-вхід працює лише через HTTPS. Домену немає — два варіанти:

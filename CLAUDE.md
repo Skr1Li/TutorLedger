@@ -19,7 +19,8 @@ admins manage access, rates, see everyone's pay and can view journals read-only.
 - `demo.py` + `tutorledger demo`: local demo without Google (seeded lessons, in-memory sheet via
   `fake_google.py`, `/demo/login`, `/demo/sheet` preview). Only active with `Settings.demo`.
 - `cli.py`: `serve`, `demo`, `cron` (systemd timer 22:30 Europe/Kyiv), `scheduler` (Docker: loop every 5 min,
-  runs once per report day after 22:00, marker `data/last-auto-run`), `sync-now EMAIL`.
+  runs once per report day after 22:00, marker `data/last-auto-run`; nightly 03:00 SQLite backup to
+  `data/backups/`, keep 7), `sync-now EMAIL`. Compose profile `backup` = rclone → user's Google Drive (drive.file, 30 days).
 - Docker (main way): `Dockerfile`, `docker-compose.yml` (project `journal`: tailscale sidecar with Funnel via
   `deploy/tailscale-serve.json`, app in its netns on 127.0.0.1:8000, scheduler). Secrets: `.env`, `tailscale.env`.
   Image installs `requirements.lock` (pip, hashes) — after changing deps regenerate it:

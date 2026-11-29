@@ -14,3 +14,4 @@ tests
 deploy
 *.md
 index.html
+rclone

@@ -1,6 +1,7 @@
 # Журнал уроків у Docker + Tailscale Funnel (постійна HTTPS-адреса без домену і без відкритих портів).
 # Запуск: docker compose up -d --build   Логи: docker compose logs -f   Зупинка: docker compose down
 # Налаштування: .env (застосунок) і tailscale.env (ключ Tailscale) — див. DEPLOY.md.
+# Копії бази на Google Диск (сервіс backup) вмикаються рядком COMPOSE_PROFILES=backup у .env.
 name: journal
 
 x-logging: &logging
@@ -51,3 +52,28 @@ services:
     <<: *app
     container_name: journal-scheduler
     command: ["tutorledger", "scheduler"]
+
+  backup:
+    # нічні копії з data/backups (робить scheduler о 03:00) → Google Диск; там тримаємо KEEP_DAYS днів
+    image: rclone/rclone:1.76.0
+    container_name: journal-backup
+    profiles: [backup]
+    restart: unless-stopped
+    init: true
+    user: "1000:1000"
+    entrypoint: ["/bin/sh", "/scripts/backup-upload.sh"]
+    environment:
+      RCLONE_CONFIG: /config/rclone/rclone.conf
+      REMOTE: "gdrive:TutorLedger backups"
+      KEEP_DAYS: "30"
+      HOME: /tmp
+    volumes:
+      - ./data/backups:/backups:ro
+      - ./rclone:/config/rclone               # токен Google Диска (не в git)
+      - ./deploy/backup-upload.sh:/scripts/backup-upload.sh:ro
+      - /etc/localtime:/etc/localtime:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
