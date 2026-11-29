@@ -22,6 +22,9 @@ admins manage access, rates, see everyone's pay and can view journals read-only.
   runs once per report day after 22:00, marker `data/last-auto-run`), `sync-now EMAIL`.
 - Docker (main way): `Dockerfile`, `docker-compose.yml` (project `journal`: tailscale sidecar with Funnel via
   `deploy/tailscale-serve.json`, app in its netns on 127.0.0.1:8000, scheduler). Secrets: `.env`, `tailscale.env`.
+  Image installs `requirements.lock` (pip, hashes) — after changing deps regenerate it:
+  `uv export --frozen --no-dev --no-emit-project --format requirements-txt -o requirements.lock`.
+  Server disk is a slow USB 2.0 stick (writes ~1–3 s each, IO pressure ~50% idle) — keep the image small.
 - `deploy/`: systemd units, timer, `install.sh` (→ /opt/tutorledger), cloudflared sample. `DEPLOY.md`.
 
 ## Real sheet layout (decided with the user: keep the center's existing form, not the original spec)
