@@ -39,24 +39,17 @@
 Funnel має бути дозволений у політиці мережі (`nodeAttrs` → `funnel` для `autogroup:member`); якщо
 Funnel уже працював на Mac — він дозволений.
 
-### Код з GitHub (приватний репозиторій)
-Сервер лише *читає* репозиторій через окремий deploy key (ключ лише для читання, тільки для цього репозиторію):
+### Код з GitHub
+Репозиторій публічний, тож сервер забирає код через HTTPS без жодних ключів:
 ```bash
-# на сервері, один раз:
-ssh-keygen -t ed25519 -f ~/.ssh/journal_deploy -N "" -C journal-server
-cat >> ~/.ssh/config <<'CFG'
-Host github-journal
-    HostName github.com
-    User git
-    IdentityFile ~/.ssh/journal_deploy
-    IdentitiesOnly yes
-CFG
-cat ~/.ssh/journal_deploy.pub   # → GitHub: репозиторій → Settings → Deploy keys → Add (без «Allow write access»)
-ssh -T git@github-journal       # «Hi <user>/<repo>! You've successfully authenticated»
-git clone git@github-journal:<user>/<repo>.git ~/journal
+git clone https://github.com/Skr1Li/TutorLedger.git ~/journal
 ```
 Якщо `~/journal` уже є (скопійований без git), перетворити на клон, не чіпаючи `.env`, `data/` і т. п.:
-`cd ~/journal && git init -b main && git remote add origin git@github-journal:<user>/<repo>.git && git fetch origin && git reset --hard origin/main && git branch -u origin/main`
+`cd ~/journal && git init -b main && git remote add origin https://github.com/Skr1Li/TutorLedger.git && git fetch origin && git reset --hard origin/main && git branch -u origin/main`
+
+Якщо репозиторій колись стане приватним — потрібен deploy key лише для читання: `ssh-keygen -t ed25519 -f ~/.ssh/journal_deploy`,
+публічний ключ → GitHub → Settings → Deploy keys, у `~/.ssh/config` окремий `Host github-journal` з `IdentitiesOnly yes`,
+і `git remote set-url origin git@github-journal:Skr1Li/TutorLedger.git`.
 
 ### Перший запуск
 ```bash
