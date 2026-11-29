@@ -49,6 +49,12 @@ committed — only test against it locally from a scratch copy.
   Another compose project `other-bot` (~/bots/other-bot) already runs there — never touch it. Journal goes to
   `~/journal`, address `https://journal.<tailnet>.ts.net`. trycloudflare is blocked on their network.
   Never start/restart services or tunnels without the user's explicit OK.
+- DEPLOYED 2026-11-29: `docker compose` stack `journal` running there (fresh DB, same SECRET_KEY as the Mac .env,
+  so the Mac DB could still be migrated). Update = `git archive HEAD | ssh … tar -x -C ~/journal` + build.
+  Image build takes ~40 min from scratch on that disk; tailscaled needed 3 starts on first boot (socket timeout).
+- Weak spot: app uses `network_mode: service:tailscale`; if the tailscale container restarts, the app is left in a
+  dead netns (502) until `docker compose up -d --force-recreate app`. Candidate fix: separate networks with
+  serve proxy to `http://app:8000` (unverified that serve accepts a non-localhost target).
 - Google OAuth app must be published "In production" (Testing mode kills refresh tokens after 7 days).
 - Not verified against live Google APIs yet (formula syntax en_US via API, date pattern "dd.mm, ddd").
 
