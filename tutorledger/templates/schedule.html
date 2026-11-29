@@ -82,24 +82,6 @@
     </div>
   </form>
 </dialog>
-{% if c.readonly and c.is_admin %}
-<dialog id="admin-cancel">
-  <form method="dialog" id="admin-cancel-form">
-    <h3 id="ac-title"></h3>
-    <p class="muted small" id="ac-when"></p>
-    <p class="label">Хто скасував?</p>
-    <fieldset class="seg wide">
-      {% for k, v in CANCELLED_BY.items() %}<label><input type="radio" name="cancelled_by" value="{{ k }}">{{ 'Вчитель' if k == 'tutor' else v|capitalize }}</label>{% endfor %}
-    </fieldset>
-    <label class="check"><input type="checkbox" name="late"> Пізнє скасування</label>
-    <p class="muted small">Пізнє скасування учнем або батьками оплачується повністю. Тема й нотатки вчителя не зміняться.</p>
-    <div class="dialog-actions">
-      <button value="close" class="btn ghost" formnovalidate>Закрити</button>
-      <button value="save" class="btn primary">Скасувати урок</button>
-    </div>
-  </form>
-</dialog>
-{% endif %}
 {% endblock %}
 {% block scripts %}
 <script>window.LESSONS = {{ lessons_json|safe }};</script>

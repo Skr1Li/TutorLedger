@@ -89,4 +89,9 @@ def parse_title(title: str) -> list[Member]:
         return [Member(name=title.strip())]
     members = [_parse_member(p) for p in _split_top_level(text)]
     members = [m for m in members if m.name]
+    if len(members) > 1:
+        # «Пані Марія, день народження», «Олег, перенос»: частина з малої літери — примітка, а не дитина
+        names = [m for m in members if not m.name[:1].islower()]
+        if names:
+            members = names
     return members or [Member(name=text)]

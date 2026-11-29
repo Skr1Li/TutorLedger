@@ -5,7 +5,7 @@
   {% if child.status == 'trial' %}<span class="chip warn">пробний</span>{% elif child.status == 'declined' %}<span class="chip">не продовжив(ла)</span>{% endif %}</h1>
 <p class="muted">{{ child.full_name or 'ПІБ не вказано' }}{% if child.grade %} · {{ child.grade }} клас{% endif %}</p>
 
-{% if child.status != 'regular' and not c.readonly %}
+{% if child.status != 'regular' and c.can_edit %}
 <div class="row">
   <button class="btn primary" data-child-status="regular">Став постійним учнем</button>
   {% if child.status != 'declined' %}<button class="btn ghost" data-child-status="declined">Не продовжив(ла)</button>{% endif %}
@@ -16,17 +16,17 @@
   <summary><b>{{ 'Анкета пробного уроку' if child.status == 'trial' else 'Анкета учня' }}</b></summary>
   <div class="child-form" data-child-id="{{ child.id }}">
     <div class="row">
-      <label class="field grow">ПІБ<input data-cfield="full_name" value="{{ child.full_name }}" {{ 'disabled' if c.readonly }}></label>
-      <label class="field">Клас<input class="num" data-cfield="grade" value="{{ child.grade }}" {{ 'disabled' if c.readonly }}></label>
+      <label class="field grow">ПІБ<input data-cfield="full_name" value="{{ child.full_name }}" {{ 'disabled' if not c.can_edit }}></label>
+      <label class="field">Клас<input class="num" data-cfield="grade" value="{{ child.grade }}" {{ 'disabled' if not c.can_edit }}></label>
     </div>
-    <label class="field">Навчальний заклад<input data-cfield="school" value="{{ child.school }}" {{ 'disabled' if c.readonly }}></label>
+    <label class="field">Навчальний заклад<input data-cfield="school" value="{{ child.school }}" {{ 'disabled' if not c.can_edit }}></label>
     <div class="row">
-      <label class="field grow">ПІБ батьків<input data-cfield="parent_name" value="{{ child.parent_name }}" {{ 'disabled' if c.readonly }}></label>
-      <label class="field grow">Телефон батьків<input type="tel" data-cfield="parent_phone" value="{{ child.parent_phone }}" {{ 'disabled' if c.readonly }}></label>
+      <label class="field grow">ПІБ батьків<input data-cfield="parent_name" value="{{ child.parent_name }}" {{ 'disabled' if not c.can_edit }}></label>
+      <label class="field grow">Телефон батьків<input type="tel" data-cfield="parent_phone" value="{{ child.parent_phone }}" {{ 'disabled' if not c.can_edit }}></label>
     </div>
-    <label class="field">Рівень<input data-cfield="level" value="{{ child.level }}" placeholder="напр. слабка база з алгебри, впевнено з геометрії" {{ 'disabled' if c.readonly }}></label>
-    <label class="field">Цілі<textarea data-cfield="goals" rows="2" placeholder="напр. НМТ на 170+, підтягнути оцінки" {{ 'disabled' if c.readonly }}>{{ child.goals }}</textarea></label>
-    {% if child.status == 'regular' and not c.readonly %}
+    <label class="field">Рівень<input data-cfield="level" value="{{ child.level }}" placeholder="напр. слабка база з алгебри, впевнено з геометрії" {{ 'disabled' if not c.can_edit }}></label>
+    <label class="field">Цілі<textarea data-cfield="goals" rows="2" placeholder="напр. НМТ на 170+, підтягнути оцінки" {{ 'disabled' if not c.can_edit }}>{{ child.goals }}</textarea></label>
+    {% if child.status == 'regular' and c.can_edit %}
     <button class="link small" data-child-status="trial">позначити як пробного</button>{% endif %}
   </div>
 </details>

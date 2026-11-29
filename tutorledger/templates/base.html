@@ -30,7 +30,7 @@
   </select>
   <input type="hidden" name="next" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query }}">
   <noscript><button class="btn ghost small">Показати</button></noscript>
-  {% if c.readonly %}<span class="chip">перегляд · можна скасовувати уроки</span>{% endif %}
+  {% if c.readonly %}<span class="chip">журнал вчителя · ви редагуєте як адміністратор</span>{% endif %}
 </form>
 {% elif c.readonly and not request.url.path.startswith('/admin') %}
 <div class="banner info">Ви переглядаєте журнал <b>{{ c.owner.name or c.owner.email }}</b> — лише читання.</div>

@@ -17,11 +17,11 @@
 {% set ms = members.get(t.id, []) %}
 <article class="card title-card{{ ' hidden-item' if t.hidden }}" data-title="{{ t.id }}" style="--c: {{ t.color }}">
   <div class="row">
-    <input type="color" value="{{ t.color or '#4F7CAC' }}" data-field="color" {{ 'disabled' if c.readonly }} aria-label="Колір">
+    <input type="color" value="{{ t.color or '#4F7CAC' }}" data-field="color" {{ 'disabled' if not c.can_edit }} aria-label="Колір">
     <div class="grow">
       <div class="name">{{ t.title }} <span class="chip">{{ 'група' if ms|length > 1 else 'інд.' }}</span>{% if t.hidden %} <span class="chip">приховано</span>{% endif %}</div>
       {% for a in aliases.get(t.id, []) %}
-        <div class="muted small">+ «{{ a.title }}» {% if not c.readonly %}<button class="link small" data-unmerge="{{ a.id }}">роз'єднати</button>{% endif %}</div>
+        <div class="muted small">+ «{{ a.title }}» {% if c.can_edit %}<button class="link small" data-unmerge="{{ a.id }}">роз'єднати</button>{% endif %}</div>
       {% endfor %}
     </div>
   </div>
@@ -32,11 +32,11 @@
       {% for m in ms %}
       <div class="row member" data-child="{{ m.id }}">
         <a class="grow" href="/students/child/{{ m.id }}">{{ m.name }}{% if m.full_name %} <span class="muted small">· {{ m.full_name }}</span>{% else %} <span class="warn-text small">· немає ПІБ</span>{% endif %}</a>
-        <label class="small">год <input class="num" data-hours="{{ m.id }}" value="{{ m.hours|hours if m.hours else '' }}" placeholder="авто" inputmode="decimal" {{ 'disabled' if c.readonly }}></label>
-        {% if ms|length > 1 and not c.readonly %}<button class="link small" data-remove="{{ m.id }}">прибрати</button>{% endif %}
+        <label class="small">год <input class="num" data-hours="{{ m.id }}" value="{{ m.hours|hours if m.hours else '' }}" placeholder="авто" inputmode="decimal" {{ 'disabled' if not c.can_edit }}></label>
+        {% if ms|length > 1 and c.can_edit %}<button class="link small" data-remove="{{ m.id }}">прибрати</button>{% endif %}
       </div>
       {% endfor %}
-      {% if not c.readonly %}
+      {% if c.can_edit %}
       <div class="row">
         <input list="children-list" class="grow" data-add placeholder="Додати дитину (ім'я)">
         <button class="btn ghost small" data-add-btn>Додати</button>
@@ -59,7 +59,7 @@
       <p class="small">{{ (t.price if t.price is not none else (c.owner.rate_grp if ms|length > 1 else c.owner.rate_ind))|money }} грн
         <span class="muted">· задає адміністратор</span></p>
       {% endif %}
-      {% if not c.readonly %}
+      {% if c.can_edit %}
       <p class="label">Об'єднати з іншою назвою</p>
       <div class="row">
         <select class="grow" data-merge>
@@ -89,10 +89,10 @@
     {% if not ch.full_name %}<span class="chip warn">немає ПІБ</span>{% endif %}
   </div>
   <div class="row">
-    <input class="grow" data-cfield="full_name" value="{{ ch.full_name }}" placeholder="Прізвище Ім'я По батькові" {{ 'disabled' if c.readonly }}>
-    <input class="num" data-cfield="grade" value="{{ ch.grade }}" placeholder="клас" {{ 'disabled' if c.readonly }}>
+    <input class="grow" data-cfield="full_name" value="{{ ch.full_name }}" placeholder="Прізвище Ім'я По батькові" {{ 'disabled' if not c.can_edit }}>
+    <input class="num" data-cfield="grade" value="{{ ch.grade }}" placeholder="клас" {{ 'disabled' if not c.can_edit }}>
   </div>
-  {% if not c.readonly %}
+  {% if c.can_edit %}
   <details class="small"><summary>Це та сама дитина, що…</summary>
     <div class="row">
       <select class="grow" data-cmerge>

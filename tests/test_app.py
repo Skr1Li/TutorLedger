@@ -95,14 +95,16 @@ def test_students_edit(client):
     assert "300" in client.get("/?d=2026-11-03").text
 
 
-def test_admin_view_is_readonly(client):
+def test_admin_can_edit_teacher_journal(client):
     client.cookies.set("tl_session", login_cookie(1))
     assert client.get("/admin").status_code == 200
     r = client.post("/admin/view", data={"user_id": "2"}, follow_redirects=False)
     assert r.status_code == 303
-    assert "можна скасовувати уроки" in client.get("/?d=2026-11-03").text
+    assert "ви редагуєте як адміністратор" in client.get("/?d=2026-11-03").text
     r = client.post("/api/mark", json={"event_id": "e1", "status": "done"})
-    assert r.status_code == 403
+    assert r.status_code == 200                       # адмін може позначати уроки у журналі вчителя
+    r = client.post("/api/child/2", json={"full_name": "Петренко Дарина Олегівна"})
+    assert r.status_code == 200
     r = client.post("/admin", data={"action": "allow", "email": "new@gmail.com", "role": "tutor",
                                     "back": "/admin/access"}, follow_redirects=False)
     assert r.status_code == 303
@@ -202,18 +204,19 @@ def test_match_page(client, tmp_path):
     assert "Коваль Влада Ігорівна (вписано вручну)" in client.get("/students/match").text
 
 
-def test_admin_can_cancel_and_restore_teacher_lessons(client):
+def test_admin_marks_keep_teacher_notes(client):
     client.post("/api/mark", json={"event_id": "e1", "status": None, "topic": "Дроби", "homework": "№1"})
     client.cookies.set("tl_session", login_cookie(1))
     client.post("/admin/view", data={"user_id": "2"})
     page = client.get("/?d=2026-11-03").text
-    assert "Скасувати урок" in page and 'data-act="done"' not in page
-    assert client.post("/api/mark", json={"event_id": "e1", "status": "done"}).status_code == 403
-    r = client.post("/api/mark", json={"event_id": "e1", "status": "cancelled", "cancelled_by": "parents", "late": True})
+    assert 'data-act="done"' in page and 'data-act="cancel"' in page
+    r = client.post("/api/mark", json={"event_id": "e1", "status": "cancelled", "cancelled_by": "parents", "late": True,
+                                       "topic": "Дроби", "homework": "№1"})
     assert r.status_code == 200, r.text
     page = client.get("/?d=2026-11-03").text
-    assert "скасував адмін" in page and "Повернути урок" in page
-    assert client.post("/api/mark", json={"event_id": "e1", "status": None}).status_code == 200
+    assert "скасував адмін" in page
+    assert client.post("/api/mark", json={"event_id": "e1", "status": None, "topic": "Дроби",
+                                          "homework": "№1"}).status_code == 200
     # тема й ДЗ вчителя збереглися
     client.cookies.set("tl_session", login_cookie(2))
     week = client.get("/?d=2026-11-03").text
@@ -292,3 +295,29 @@ def test_admin_view_next_stays_on_site(tmp_path, client):
     for bad in ("//evil.com", "/\\evil.com", "https://evil.com"):
         r = client.post("/admin/view", data={"user_id": "0", "next": bad}, follow_redirects=False)
         assert r.headers["location"] == "/"
+
+
+def test_hide_non_lesson_title_with_comma(client, tmp_path):
+    """«Пані Марія, день народження» — дві «дитини» без справжніх учнів: ховається вся назва.
+    Справжня група з учнем, у якого є ПІБ, не ховається."""
+    from tutorledger.ledger import find_or_create_child
+    conn = connect(tmp_path / "tutorledger.sqlite3")
+    conn.execute("INSERT INTO titles(user_id, title_key, title) VALUES (2, 'bday', 'Пані Марія, день народження')")
+    tid = conn.execute("SELECT id FROM titles WHERE title_key='bday'").fetchone()[0]
+    a, b = find_or_create_child(conn, 2, "Пані Марія"), find_or_create_child(conn, 2, "день народження")
+    conn.executemany("INSERT INTO title_members(title_id, child_id, position) VALUES (?,?,?)", [(tid, a, 1), (tid, b, 2)])
+    real = find_or_create_child(conn, 2, "Соломія")
+    conn.execute("UPDATE children SET full_name='Руденко Соломія Іванівна' WHERE id=?", (real,))
+    conn.execute("INSERT INTO titles(user_id, title_key, title) VALUES (2, 'grp', 'Соломія, Пані Марія')")
+    gid = conn.execute("SELECT id FROM titles WHERE title_key='grp'").fetchone()[0]
+    conn.executemany("INSERT INTO title_members(title_id, child_id, position) VALUES (?,?,?)", [(gid, real, 1), (gid, a, 2)])
+    conn.close()
+    r = client.post("/students/match", data={"action": "hide_selected", "hide_ids": [str(b)]}, follow_redirects=False)
+    assert r.status_code == 303
+    conn = connect(tmp_path / "tutorledger.sqlite3")
+    assert conn.execute("SELECT hidden FROM titles WHERE id=?", (tid,)).fetchone()[0] == 1
+    conn.close()
+    client.post("/students/match", data={"action": f"hide:{a}"})
+    conn = connect(tmp_path / "tutorledger.sqlite3")
+    assert conn.execute("SELECT hidden FROM titles WHERE id=?", (gid,)).fetchone()[0] == 0   # там є справжня учениця
+    conn.close()

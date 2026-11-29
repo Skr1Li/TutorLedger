@@ -6,13 +6,17 @@ Lesson journal for tutors of a math center (users write Ukrainian; UI and docs a
 ## What it does
 Google Calendar (one-way) → journal (mark done/cancelled, topics, group attendance, pay) → the tutor's
 existing Google Sheet "Облік уроків". Multi-user: Google OAuth login (plain Gmail accounts, allowlist),
-admins manage access, rates, see everyone's pay and can view journals read-only.
+admins manage access, rates, see everyone's pay and can open any teacher's journal with FULL edit rights
+(marks, students, matching, sheet) except choosing the teacher's calendars; `Ctx.can_edit`, marks record `changed_by`.
 
 ## Stack / layout
 - Python 3.13, FastAPI + Jinja templates + vanilla JS, SQLite (WAL, synchronous=NORMAL — runs from a
   USB flash drive on Debian). No ORM, no Google SDK (httpx REST in `tutorledger/google.py`).
 - `ledger.py` domain: titles → children, merge, `load_lessons`, pay rules, month report, export rows.
-- `titles.py` parses event titles ("Давід, Поліна та Богдан", "Ірина (1,5 год)", "Пробне: …").
+- `titles.py` parses event titles ("Давід, Поліна та Богдан", "Ірина (1,5 год)", "Пробне: …"); a comma part that
+  starts lowercase is a note, not a child ("Пані Марія, день народження" → one member).
+- Match page "не урок — сховати": hides every title containing that name unless another member is a confirmed
+  student (has ПІБ / trial / conducted lesson) — so "X, день народження" can be hidden, real groups are kept.
 - `calendar_sync.py` window = prev..next month. Events missing from calendar get `removed=1`; marks kept.
 - `sheets.py` writes into the center's real layout (see below). `template.py` builds a new sheet in the
   same layout. `jobs.py` glues calendar+sheet+report log; `run_scheduled` = 15th / last day ≥22:00 Kyiv.

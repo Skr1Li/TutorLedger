@@ -11,7 +11,7 @@
   <p class="muted small">Автоматично оновлюється 15 числа і в останній день місяця після 22:00 (поточний і наступний місяць).
     Рядки, вкладки, формули, «ЗВІТИ», «Графік» і числа, вписані вручну, застосунок не видаляє й не змінює.
     Заплановані уроки пишуться блакитним курсивом.</p>
-  {% if not c.readonly or c.is_admin %}
+  {% if c.can_edit %}
   <form method="post" action="/sheet/update" class="card" onsubmit="this.querySelector('button').disabled=true; this.querySelector('button').textContent='Оновлюю…'">
     <p class="label">Оновити зараз</p>
     <div class="seg wide">

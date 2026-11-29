@@ -24,7 +24,7 @@
       {% elif l.status == 'cancelled' %}<span class="chip bad">Скасовано · {{ CANCELLED_BY.get(l.cancelled_by, '') }}{% if l.late %}, пізно{% endif %}</span>
       {% elif l.end < now %}<span class="chip warn">Не позначено</span>
       {% endif %}
-      {% if l.status == 'cancelled' and l.changed_by and l.changed_by != c.owner.email %}<span class="chip">скасував адмін</span>{% endif %}
+      {% if l.status and l.changed_by and l.changed_by != c.owner.email %}<span class="chip">{{ 'скасував' if l.status == 'cancelled' else 'позначив' }} адмін</span>{% endif %}
       <span class="muted small">{{ l.display_hours|hours }} год{% if l.paid_members() %} · {{ l.amount|money }} грн{% endif %}</span>
     </div>
     {% if l.meet_url or l.board_url %}
@@ -34,16 +34,11 @@
     </div>
     {% endif %}
   </div>
-  {% if not c.readonly %}
+  {% if c.can_edit %}
   <div class="actions">
     {% if l.status != 'done' %}<button class="btn ok" data-act="done">Проведено</button>{% endif %}
     {% if l.status != 'cancelled' %}<button class="btn ghost" data-act="cancel">Скасовано</button>{% endif %}
     <button class="btn ghost icon" data-act="edit" aria-label="Тема, ДЗ і нотатка">✎</button>
-  </div>
-  {% elif c.is_admin %}
-  <div class="actions">
-    {% if l.status == 'cancelled' %}<button class="btn ghost" data-act="admin-restore">Повернути урок</button>
-    {% else %}<button class="btn ghost" data-act="admin-cancel">Скасувати урок</button>{% endif %}
   </div>
   {% endif %}
 </article>

@@ -18,7 +18,7 @@
 {% endif %}
 
 <form method="post" action="/students/match" class="match-form">
-{% if suspicious and not c.readonly %}
+{% if suspicious and c.can_edit %}
   <div class="card suspicious">
     <b>Схоже, не уроки ({{ suspicious|length }})</b>
     <p class="muted small">Ці назви з календаря не схожі ні на кого з таблиці й жодного разу не були проведені.
@@ -49,7 +49,7 @@
     </div>
     <div class="muted small">у календарі: {% for t in r.titles[:3] %}«{{ t }}»{% if not loop.last %}, {% endif %}{% endfor %}{% if r.titles|length > 3 %} …{% endif %}</div>
     <div class="row match-fields">
-      <select name="pib_{{ ch.id }}" class="grow" {{ 'disabled' if c.readonly }} aria-label="Рядок у таблиці для {{ ch.name }}">
+      <select name="pib_{{ ch.id }}" class="grow" {{ 'disabled' if not c.can_edit }} aria-label="Рядок у таблиці для {{ ch.name }}">
         <option value="">— не вибрано —</option>
         {% set in_roster = roster|selectattr('pib', 'equalto', ch.full_name)|list %}
         {% if ch.full_name and not in_roster %}<option value="{{ ch.full_name }}" selected>{{ ch.full_name }} (вписано вручну)</option>{% endif %}
@@ -62,12 +62,12 @@
           {% for e in roster %}<option value="{{ e.pib }}" {{ 'selected' if e.pib == ch.full_name }}>{{ e.pib }}{% if e.grade %} · {{ e.grade }} кл.{% endif %}</option>{% endfor %}
         </optgroup>
       </select>
-      <input class="num" name="grade_{{ ch.id }}" value="{{ ch.grade }}" placeholder="клас" aria-label="Клас" {{ 'disabled' if c.readonly }}>
+      <input class="num" name="grade_{{ ch.id }}" value="{{ ch.grade }}" placeholder="клас" aria-label="Клас" {{ 'disabled' if not c.can_edit }}>
     </div>
     {% if not ch.full_name and sug and sug.candidates and not sug.confident %}
       <div class="small muted">Можливо: {% for e in sug.candidates[:3] %}<button type="button" class="link small" data-pick="{{ ch.id }}" data-value="{{ e.pib }}">{{ e.pib }}</button>{% if not loop.last %}, {% endif %}{% endfor %}</div>
     {% endif %}
-    {% if not c.readonly %}
+    {% if c.can_edit %}
     <details class="small">
       <summary>Немає в таблиці / не урок</summary>
       <input name="pibx_{{ ch.id }}" placeholder="Вписати ПІБ нового учня" class="pibx">
@@ -79,7 +79,7 @@
 {% else %}
   <p class="muted">Немає дітей. Вони з'являться після синхронізації календаря.</p>
 {% endfor %}
-{% if rows and not c.readonly %}
+{% if rows and c.can_edit %}
   <div class="sticky-actions">
     <button class="btn ghost" name="action" value="auto">Підібрати автоматично</button>
     <button class="btn primary" name="action" value="save">Зберегти</button>

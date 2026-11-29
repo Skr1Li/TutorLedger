@@ -55,6 +55,11 @@ class Ctx:
     def is_admin(self) -> bool:
         return self.viewer["role"] == "admin"
 
+    @property
+    def can_edit(self) -> bool:
+        """Свій журнал — завжди; чужий — лише адміністратор (усе, крім вибору календарів вчителя)."""
+        return not self.readonly or self.is_admin
+
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
@@ -140,7 +145,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return Ctx(viewer, owner, teachers)
 
     def editable(c: Ctx) -> None:
-        if c.readonly:
+        if not c.can_edit:
             raise Forbidden("Перегляд чужого журналу — лише читання")
 
     def _allowed(conn: sqlite3.Connection, email: str) -> bool:
@@ -286,26 +291,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if not exists:
                 return JSONResponse({"error": "Урок не знайдено"}, status_code=404)
             status = body.get("status") or None
-            if c.readonly:
-                # Адмін у журналі вчителя може лише скасувати урок або повернути скасований.
-                if not c.is_admin:
-                    raise Forbidden("Перегляд чужого журналу — лише читання")
-                old = conn.execute("SELECT * FROM marks WHERE user_id=? AND event_id=?",
-                                   (c.owner["id"], body["event_id"])).fetchone()
-                if status == "cancelled" or (status is None and old and old["status"] == "cancelled"):
-                    try:
-                        with tx(conn):
-                            save_mark(conn, c.owner["id"], body["event_id"], status=status,
-                                      cancelled_by=body.get("cancelled_by"), late=bool(body.get("late")),
-                                      trial=bool(old["trial"]) if old else False,
-                                      topic=old["topic"] if old else "", note=old["note"] if old else "",
-                                      homework=old["homework"] if old else "",
-                                      next_plan=old["next_plan"] if old else "",
-                                      format=old["format"] if old else None, changed_by=c.viewer["email"])
-                    except ValueError as e:
-                        return JSONResponse({"error": str(e)}, status_code=400)
-                    return {"ok": True}
-                raise Forbidden("Адміністратор може лише скасувати урок або повернути скасований")
+            editable(c)   # адмін у журналі вчителя може все те саме; changed_by покаже, хто змінив
             try:
                 with tx(conn):
                     save_mark(conn, c.owner["id"], body["event_id"], status=status,
@@ -367,8 +353,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             c = ctx(request, conn)
             if "price" in body and not c.is_admin:
                 raise Forbidden("Оплату за учня задає адміністратор")
-            if not (c.is_admin and set(body) <= {"price"}):
-                editable(c)
+            editable(c)
             uid = c.owner["id"]
             t = conn.execute("SELECT * FROM titles WHERE id=? AND user_id=?", (title_id, uid)).fetchone()
             if not t:
@@ -515,6 +500,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             editable(c)
             uid = c.owner["id"]
             action = str(form.get("action", "save"))
+            confirmed: set[int] = set()
+            if action == "hide_selected" or action.startswith("hide:"):
+                today = jobs.kyiv_now().date()
+                history = load_lessons(conn, c.owner, today - timedelta(days=730), today + timedelta(days=62))
+                confirmed = stats.confirmed_child_ids(conn, uid, history)
             with tx(conn):
                 changed = 0
                 for ch in conn.execute("SELECT * FROM children WHERE user_id=?", (uid,)).fetchall():
@@ -532,29 +522,43 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if action == "auto":
                     done = matching.apply_confident(conn, uid, matching.load_roster(conn, uid))
                     msg = f"Підібрано автоматично: {len(done)}. Перевірте позначені «авто»."
-                elif action == "hide_selected":
-                    ids = [int(x) for x in form.getlist("hide_ids") if str(x).isdigit()]
-                    n = 0
+                elif action == "hide_selected" or action.startswith("hide:"):
+                    ids = ([int(x) for x in form.getlist("hide_ids") if str(x).isdigit()] if action == "hide_selected"
+                           else [int(action[5:])] if action[5:].isdigit() else [])
+                    hidden, kept = [], []
                     for cid in ids:
-                        n += conn.execute(
-                            """UPDATE titles SET hidden=1 WHERE user_id=? AND id IN (
-                                 SELECT tm.title_id FROM title_members tm WHERE tm.child_id=?
-                                 AND (SELECT COUNT(*) FROM title_members x WHERE x.title_id=tm.title_id)=1)""",
-                            (uid, cid)).rowcount
-                    msg = f"Сховано назв: {n}. Вони більше не рахуються в ЗП і не пишуться в таблицю."
-                elif action.startswith("hide:"):
-                    cid = int(str(action)[5:])
-                    # ховаємо назви, де ця «дитина» єдина (події, що не є уроками)
-                    hidden = conn.execute(
-                        """UPDATE titles SET hidden=1 WHERE user_id=? AND id IN (
-                             SELECT tm.title_id FROM title_members tm WHERE tm.child_id=?
-                             AND (SELECT COUNT(*) FROM title_members x WHERE x.title_id=tm.title_id)=1)""",
-                        (uid, cid)).rowcount
-                    msg = ("Сховано: це більше не рахується в ЗП і не пишеться в таблицю. Повернути можна в «Учні»."
-                           if hidden else "Нічого не сховано: ця дитина є в груповому уроці")
+                        h, k = _hide_non_lesson(conn, uid, cid, confirmed)
+                        hidden += h
+                        kept += k
+                    if hidden:
+                        msg = (f"Сховано: {', '.join('«' + t + '»' for t in dict.fromkeys(hidden))}. Це більше не рахується "
+                               "в ЗП і не пишеться в таблицю. Повернути можна в «Учні» → «Показати приховані».")
+                    else:
+                        msg = "Нічого не сховано."
+                    if kept:
+                        msg += (f" Не сховано {', '.join('«' + t + '»' for t in dict.fromkeys(kept))}: там є справжні учні — "
+                                "приберіть зайве ім'я з групи в «Учні».")
         finally:
             conn.close()
         return RedirectResponse("/students/match?msg=" + _q(msg), status_code=303)
+
+    def _hide_non_lesson(conn: sqlite3.Connection, uid: int, child_id: int, confirmed: set[int]) -> tuple[list, list]:
+        """Ховає назви з календаря, де є ця «дитина», якщо поруч немає жодного справжнього учня.
+        «Пані Марія, день народження» розбирається як двоє — ховаємо всю назву; справжню групу не чіпаємо."""
+        hidden, kept = [], []
+        rows = conn.execute(
+            """SELECT t.id, t.title FROM titles t JOIN title_members tm ON tm.title_id=t.id
+               WHERE t.user_id=? AND tm.child_id=? AND t.hidden=0""", (uid, child_id)).fetchall()
+        for t in rows:
+            others = [r[0] for r in conn.execute(
+                "SELECT child_id FROM title_members WHERE title_id=? AND child_id<>?", (t["id"], child_id))]
+            if any(o in confirmed for o in others):
+                kept.append(t["title"])
+                continue
+            conn.execute("UPDATE titles SET hidden=1 WHERE id=? AND user_id=?", (t["id"], uid))
+            conn.execute("UPDATE titles SET hidden=1 WHERE alias_of=? AND user_id=?", (t["id"], uid))
+            hidden.append(t["title"])
+        return hidden, kept
 
     @app.get("/students/child/{child_id}", response_class=HTMLResponse)
     def child_history(request: Request, child_id: int):

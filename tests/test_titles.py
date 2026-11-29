@@ -49,3 +49,9 @@ def test_format_and_grade_markers():
     assert parse_title("Поліна (онлайн)") == [Member("Поліна")]
     assert format_from("Макар(онлайн)") == "online" and format_from("Анна 8 клас") == ""
     assert grade_from("Аня Демченко 11 клас") == "11" and grade_from("Кіра 11") == "" and grade_from("4 клас Денис") == "4"
+
+
+def test_lowercase_parts_are_notes_not_children():
+    assert [m.name for m in parse_title("Пані Марія, день народження")] == ["Пані Марія"]
+    assert [m.name for m in parse_title("Олег, перенос")] == ["Олег"]
+    assert [m.name for m in parse_title("Давід, Поліна та Богдан")] == ["Давід", "Поліна", "Богдан"]
