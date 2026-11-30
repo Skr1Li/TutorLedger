@@ -1,7 +1,7 @@
-"""Нова Google Таблиця «Облік уроків» у тій самій формі, що й зразок центру.
+"""A new «Облік уроків» Google Sheet in the same layout as the center's sample.
 
-Формули пишемо англійською з комами: Sheets API завжди приймає формули в en_US,
-а в українській таблиці вони показуються з «;».
+Formulas are written in English with commas: the Sheets API always takes formulas in en_US,
+and a Ukrainian-locale sheet shows them with «;».
 """
 from __future__ import annotations
 
@@ -12,12 +12,12 @@ from .sheets import col_letter, date_to_serial
 
 PLAN = (2, 3)
 DAY1 = 4                      # E
-SEP = (34, 35)                # AI:AJ «ЗП» між 15 і 16 днем
+SEP = (34, 35)                # AI:AJ «ЗП» between day 15 and day 16
 DAY16 = 36                    # AK
 TOTALS = (68, 69)             # BQ, BR
 REPORTS, SCHEDULE = 70, 71    # BS «ЗВІТИ», BT «Графік»
 SUM_LABEL = 72                # BU
-NCOLS = 77                    # до BY
+NCOLS = 77                    # up to BY
 
 
 def day_cols(day: int) -> tuple[int, int]:
@@ -57,13 +57,13 @@ def _merge(sid: int, r0: int, r1: int, c0: int, c1: int) -> dict:
 
 def month_sheet(sid: int, year: int, month: int, people: list[tuple[str, str]],
                 rate_ind: float, rate_grp: float) -> dict:
-    nrows_students = max(len(people), 7)          # блок «ЗП» праворуч займає рядки 3–9
-    trial = 2 + nrows_students                    # індекс рядка «Пробне»
-    last = trial + 1                              # номер рядка «Пробне» (1-based) для формул
+    nrows_students = max(len(people), 7)          # the «ЗП» block on the right takes rows 3–9
+    trial = 2 + nrows_students                    # index of the «Пробне» row
+    last = trial + 1                              # number of the «Пробне» row (1-based) for formulas
     ndays = last_day(year, month)
     rows = [[{} for _ in range(NCOLS)] for _ in range(trial + 1)]
 
-    # Рядок 1
+    # Row 1
     rows[0][0] = _cell(MONTHS[month - 1], bg="#F1C232", bold=True)
     rows[0][PLAN[0]] = _cell("Індив", bg="#F4CCCC")
     rows[0][PLAN[1]] = _cell("Пара/група", bg="#F4CCCC")
@@ -87,14 +87,14 @@ def month_sheet(sid: int, year: int, month: int, people: list[tuple[str, str]],
     rows[0][73] = _cell("01-15", bg="#EFEFEF", italic=True)
     rows[0][75] = _cell("16-31", bg="#EFEFEF", italic=True)
 
-    # Рядок 2
+    # Row 2
     rows[1][0] = _cell("ПІБ", bold=True)
     rows[1][1] = _cell("Клас", bold=True)
     rows[1][PLAN[0]] = _cell("план", bg="#F4CCCC")
     for c, t in zip(range(73, 77), ["Індивідуальні", "Пара/група", "Індивідуальні", "Пара/група"]):
         rows[1][c] = _cell(t)
 
-    # Учні + «Пробне»
+    # Students + «Пробне»
     ind_cols_1 = [col_letter(day_cols(d)[0]) for d in range(1, 16)]
     grp_cols_1 = [col_letter(day_cols(d)[1]) for d in range(1, 16)]
     ind_cols_2 = [col_letter(day_cols(d)[0]) for d in range(16, 32)]

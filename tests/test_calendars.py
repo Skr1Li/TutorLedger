@@ -18,7 +18,7 @@ CALS = [
 
 def test_classify_school_and_personal():
     school, other, suggested = classify(CALS, "Людмила Іваненко")
-    assert [c["id"] for c in school][0] == "c1"            # свій — першим
+    assert [c["id"] for c in school][0] == "c1"            # own one first
     assert {c["id"] for c in school} == {"c1", "c2", "c3"}
     assert {c["id"] for c in other} == {"me@gmail.com", "fam"}
     assert suggested == {"c1"}
@@ -38,4 +38,4 @@ def test_sync_several_calendars(tmp_path):
     res = sync_calendar(conn, user, g, date(2026, 11, 28))
     assert res["total"] == 2
     titles = {r["title"] for r in conn.execute("SELECT title FROM events")}
-    assert titles == {"Анна 8 клас", "ДПА група"}          # особистий календар не читали
+    assert titles == {"Анна 8 клас", "ДПА група"}          # the personal calendar was not read

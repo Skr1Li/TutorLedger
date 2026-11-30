@@ -1,4 +1,4 @@
-"""Синхронізація в один бік: Google Календар → журнал."""
+"""One-way sync: Google Calendar → journal."""
 from __future__ import annotations
 
 import html
@@ -24,7 +24,7 @@ MEET_HOSTS = ("meet.google.com", "zoom.us", "zoom.com", "teams.microsoft.com", "
 
 
 def extract_links(ev: dict) -> tuple[str, str, str]:
-    """(посилання на заняття, посилання на дошку, місце) з події Google Календаря."""
+    """(meeting link, board link, location) from a Google Calendar event."""
     meet = ev.get("hangoutLink") or ""
     for ep in (ev.get("conferenceData") or {}).get("entryPoints", []) or []:
         if ep.get("entryPointType") == "video" and ep.get("uri") and not meet:
@@ -43,7 +43,7 @@ def extract_links(ev: dict) -> tuple[str, str, str]:
 
 
 def sync_window(today: date) -> tuple[date, date]:
-    """Попередній, поточний і наступний місяць."""
+    """Previous, current and next month."""
     y, m = add_months(today.year, today.month, -1)
     start, _ = month_bounds(y, m)
     y2, m2 = add_months(today.year, today.month, 1)
@@ -59,7 +59,7 @@ def sync_calendar(conn: sqlite3.Connection, user: sqlite3.Row, client: GoogleCli
     a, b = kyiv_range_utc(start, end)
     items: list[dict] = []
     seen_ids: set[str] = set()
-    for cal in cals:   # кілька календарів; одна подія могла бути в двох — беремо раз
+    for cal in cals:   # several calendars; one event may be in two of them — take it once
         for ev in client.events(cal["id"], a, b):
             if ev.get("id") not in seen_ids:
                 seen_ids.add(ev.get("id"))
@@ -79,7 +79,7 @@ def sync_calendar(conn: sqlite3.Connection, user: sqlite3.Row, client: GoogleCli
                 continue
             s, e = ev.get("start", {}), ev.get("end", {})
             if "dateTime" not in s or "dateTime" not in e:
-                continue  # події на весь день — не уроки
+                continue  # all-day events are not lessons
             title = (ev.get("summary") or "").strip()
             if not title:
                 continue
@@ -105,7 +105,7 @@ def sync_calendar(conn: sqlite3.Connection, user: sqlite3.Row, client: GoogleCli
             ensure_title(conn, user["id"], title)
         removed = [eid for eid, r in existing.items() if eid not in seen and not r["removed"]]
         for eid in removed:
-            # Позначки не видаляємо: якщо подію повернуть, вони відновляться.
+            # Marks are not deleted: if the event comes back, they are restored.
             conn.execute("UPDATE events SET removed=1 WHERE user_id=? AND event_id=?", (user["id"], eid))
         tidy_children(conn, user["id"])
         conn.execute(

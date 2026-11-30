@@ -1,5 +1,5 @@
-/* Service worker «Журнал уроків»: сторінки відкриваються без інтернету (остання збережена версія).
-   Позначки без інтернету ставить у чергу app.js. */
+/* Service worker of «Журнал уроків»: pages open without internet (the last saved version).
+   Marks made offline are queued by app.js. */
 const VERSION = "tl-v22";
 const STATIC = ["/static/app.css?v=22", "/static/app.js?v=14", "/static/icon.svg", "/static/icon-192.png",
                 "/static/manifest.json", "/offline"];
@@ -20,7 +20,7 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
-  // вхід, вихід, Google OAuth і завантаження файлів — лише з мережі
+  // sign-in, sign-out, Google OAuth and file downloads — network only
   if (url.pathname.startsWith("/auth") || url.pathname.startsWith("/demo/login") ||
       url.pathname.startsWith("/month/export") || url.pathname === "/login") return;
 
@@ -34,7 +34,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (req.mode === "navigate") {
-    // спершу мережа; без неї — остання збережена версія сторінки
+    // network first; without it — the last saved version of the page
     event.respondWith(fetch(req).then((res) => {
       if (res.ok && !res.redirected) {
         const copy = res.clone();

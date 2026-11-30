@@ -78,7 +78,7 @@
 {% endblock %}
 {% block scripts %}
 <script>
-  /* Вибір теми: одразу перефарбовує сторінку й запам'ятовує вибір у куці на рік */
+  /* Theme choice: repaints the page right away and remembers the choice in a cookie for a year */
   document.querySelectorAll('.theme-pick input').forEach(function (r) {
     r.addEventListener('change', function () {
       var t = r.value, root = document.documentElement, secure = location.protocol === 'https:' ? '; secure' : '';

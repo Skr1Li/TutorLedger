@@ -1,4 +1,4 @@
-"""Google OAuth і REST-запити до Calendar та Sheets (через httpx, без важких SDK)."""
+"""Google OAuth and REST calls to Calendar and Sheets (via httpx, no heavy SDKs)."""
 from __future__ import annotations
 
 import time
@@ -30,7 +30,7 @@ class GoogleError(RuntimeError):
 
 
 class TokenRevoked(GoogleError):
-    """Доступ відкликано або токен прострочено — треба увійти ще раз."""
+    """Access was revoked or the token expired — the user has to sign in again."""
 
 
 def auth_url(client_id: str, redirect_uri: str, state: str, login_hint: str | None = None) -> str:
@@ -164,7 +164,7 @@ class GoogleClient:
         )
 
     def sheet_grid(self, spreadsheet_id: str, a1_range: str) -> dict:
-        """Значення + формати однієї вкладки (лише потрібні поля, щоб не тягнути зайве)."""
+        """Values + formats of one tab (only the fields we need, to keep the response small)."""
         fields = (
             "sheets(properties(sheetId,title),merges,"
             "data(startRow,startColumn,rowData(values("

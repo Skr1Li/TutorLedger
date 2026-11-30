@@ -1,24 +1,24 @@
-# Журнал уроків у Docker + Tailscale Funnel (постійна HTTPS-адреса без домену і без відкритих портів).
-# Запуск: docker compose up -d --build   Логи: docker compose logs -f   Зупинка: docker compose down
-# Налаштування: .env (застосунок) і tailscale.env (ключ Tailscale) — див. DEPLOY.md.
-# Копії бази на Google Диск (сервіс backup) вмикаються рядком COMPOSE_PROFILES=backup у .env.
+# «Журнал уроків» in Docker + Tailscale Funnel (a permanent HTTPS address with no domain and no open ports).
+# Start: docker compose up -d --build   Logs: docker compose logs -f   Stop: docker compose down
+# Settings: .env (the app) and tailscale.env (the Tailscale key) — see DEPLOY.md.
+# Database copies to Google Drive (the backup service) are enabled by COMPOSE_PROFILES=backup in .env.
 name: journal
 
 x-logging: &logging
   driver: json-file
-  options: { max-size: "5m", max-file: "2" }   # логи не з'їдають флешку
+  options: { max-size: "5m", max-file: "2" }   # logs must not eat the flash drive
 
 x-app: &app
   build: .
   image: journal:latest
-  init: true                      # коректна зупинка за docker compose down
-  restart: unless-stopped         # після збою чи перезавантаження сервера піднімається сам
+  init: true                      # clean shutdown on docker compose down
+  restart: unless-stopped         # comes back by itself after a crash or a server reboot
   env_file: .env
   environment:
     DATA_DIR: /data
   volumes:
-    - ./data:/data                          # база тут; резервна копія — скопіювати цю теку
-    - /etc/localtime:/etc/localtime:ro      # час у логах — як на сервері
+    - ./data:/data                          # the database lives here; to back up, copy this folder
+    - /etc/localtime:/etc/localtime:ro      # log times match the server
   read_only: true
   tmpfs: [/tmp]
   cap_drop: [ALL]
@@ -31,12 +31,12 @@ services:
     container_name: journal-tailscale
     hostname: journal
     restart: unless-stopped
-    env_file: tailscale.env       # TS_AUTHKEY — потрібен лише для першого входу
+    env_file: tailscale.env       # TS_AUTHKEY — needed only for the first login
     environment:
-      TS_HOSTNAME: journal        # адреса буде https://journal.<tailnet>.ts.net
+      TS_HOSTNAME: journal        # the address will be https://journal.<tailnet>.ts.net
       TS_STATE_DIR: /var/lib/tailscale
       TS_SERVE_CONFIG: /config/serve.json
-      TS_USERSPACE: "true"        # без /dev/net/tun і без прав на мережу хоста
+      TS_USERSPACE: "true"        # no /dev/net/tun and no rights on the host network
     volumes:
       - ./tailscale-state:/var/lib/tailscale
       - ./deploy/tailscale-serve.json:/config/serve.json:ro
@@ -45,7 +45,7 @@ services:
   app:
     <<: *app
     container_name: journal-app
-    network_mode: service:tailscale   # спільна мережа з Tailscale: Funnel → 127.0.0.1:8000
+    network_mode: service:tailscale   # shares the network with Tailscale: Funnel → 127.0.0.1:8000
     depends_on: [tailscale]
 
   scheduler:
@@ -54,7 +54,7 @@ services:
     command: ["tutorledger", "scheduler"]
 
   backup:
-    # нічні копії з data/backups (робить scheduler о 03:00) → Google Диск; там тримаємо KEEP_DAYS днів
+    # nightly copies from data/backups (made by the scheduler at 03:00) → Google Drive, kept there for KEEP_DAYS days
     image: rclone/rclone:1.76.0
     container_name: journal-backup
     profiles: [backup]
@@ -69,7 +69,7 @@ services:
       HOME: /tmp
     volumes:
       - ./data/backups:/backups:ro
-      - ./rclone:/config/rclone               # токен Google Диска (не в git)
+      - ./rclone:/config/rclone               # Google Drive token (not in git)
       - ./deploy/backup-upload.sh:/scripts/backup-upload.sh:ro
       - /etc/localtime:/etc/localtime:ro
     read_only: true

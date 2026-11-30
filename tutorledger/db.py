@@ -1,7 +1,7 @@
-"""SQLite: схема і з'єднання.
+"""SQLite: schema and connections.
 
-Сервер працює з флешки, тому: WAL + synchronous=NORMAL (менше fsync), без ORM,
-записи лише тоді, коли щось справді змінилося.
+The server runs from a USB flash drive, hence WAL + synchronous=NORMAL (fewer fsyncs), no ORM,
+and writes only when something actually changed.
 """
 from __future__ import annotations
 
@@ -168,27 +168,27 @@ CREATE TABLE IF NOT EXISTS sync_log (
 """
 
 
-# Нові колонки: додаються і в нові, і в уже наявні бази (ALTER TABLE ADD COLUMN).
+# New columns: added to both new and existing databases (ALTER TABLE ADD COLUMN).
 COLUMNS = [
-    # ставки: rate_* — оплата вчителю за годину з дитини; share_pct — частка школи від ціни для батьків
+    # rates: rate_* — teacher pay per hour per child; share_pct — the school's share of the parent price
     ("users", "share_pct", "REAL NOT NULL DEFAULT 50"),
-    ("users", "payout_details", "TEXT"),            # реквізити, зашифрований JSON (бачить лише адмін)
-    ("users", "calendar_ids", "TEXT"),              # JSON [{id, name}] — вибрані календарі (можна кілька)
+    ("users", "payout_details", "TEXT"),            # payout details, encrypted JSON (admin only)
+    ("users", "calendar_ids", "TEXT"),              # JSON [{id, name}] — chosen calendars (several allowed)
     ("events", "meet_url", "TEXT NOT NULL DEFAULT ''"),
     ("events", "board_url", "TEXT NOT NULL DEFAULT ''"),
     ("events", "location", "TEXT NOT NULL DEFAULT ''"),
     ("marks", "homework", "TEXT NOT NULL DEFAULT ''"),
     ("marks", "next_plan", "TEXT NOT NULL DEFAULT ''"),
-    ("marks", "format", "TEXT"),                    # NULL (авто) | online | offline
-    ("marks", "changed_by", "TEXT"),                # хто востаннє змінив позначку (email)
-    ("absences", "late", "INTEGER NOT NULL DEFAULT 0"),  # пізно скасував(ла) — оплачується
+    ("marks", "format", "TEXT"),                    # NULL (auto) | online | offline
+    ("marks", "changed_by", "TEXT"),                # who last changed the mark (email)
+    ("absences", "late", "INTEGER NOT NULL DEFAULT 0"),  # cancelled late — paid
     ("children", "status", "TEXT NOT NULL DEFAULT 'regular'"),  # regular | trial | declined
     ("children", "school", "TEXT NOT NULL DEFAULT ''"),
     ("children", "parent_name", "TEXT NOT NULL DEFAULT ''"),
     ("children", "parent_phone", "TEXT NOT NULL DEFAULT ''"),
     ("children", "level", "TEXT NOT NULL DEFAULT ''"),
     ("children", "goals", "TEXT NOT NULL DEFAULT ''"),
-    ("children", "pib_auto", "INTEGER NOT NULL DEFAULT 0"),   # ПІБ підібрано автоматично — варто перевірити
+    ("children", "pib_auto", "INTEGER NOT NULL DEFAULT 0"),   # full name was matched automatically — worth checking
     ("titles", "meet_url", "TEXT NOT NULL DEFAULT ''"),
     ("titles", "board_url", "TEXT NOT NULL DEFAULT ''"),
     ("titles", "format", "TEXT NOT NULL DEFAULT ''"),     # '' | online | offline
@@ -202,16 +202,16 @@ def migrate(conn: sqlite3.Connection) -> None:
             try:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
             except sqlite3.OperationalError as e:
-                # вебсервер і планувальник стартують одночасно — колонку міг щойно додати інший процес
+                # the web server and the scheduler start together — the other process may have just added the column
                 if "duplicate column" not in str(e):
                     raise
 
 
-BUSY_TIMEOUT = 30   # секунд чекати, поки інший запис звільнить базу
+BUSY_TIMEOUT = 30   # seconds to wait for another writer to release the database
 
 
 def connect(path: Path) -> sqlite3.Connection:
-    # Флешка на сервері інколи пише по кілька секунд: краще почекати довше, ніж показати помилку.
+    # The server's flash drive sometimes takes seconds per write: better to wait longer than to show an error.
     conn = sqlite3.connect(path, timeout=BUSY_TIMEOUT, isolation_level=None)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")

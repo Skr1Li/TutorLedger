@@ -1,5 +1,5 @@
-{#- Іконки журналу: один SVG-спрайт на сторінку, лінії 2px, сітка 24×24, колір = currentColor.
-    Використання: {% from "_icons.html" import icon %} … {{ icon('calendar') }} -#}
+{#- Journal icons: one SVG sprite per page, 2px strokes, 24×24 grid, colour = currentColor.
+    Usage: {% from "_icons.html" import icon %} … {{ icon('calendar') }} -#}
 {% macro icon(name, cls='') -%}
 <svg class="ic{{ ' ' ~ cls if cls }}" aria-hidden="true" focusable="false"><use href="#i-{{ name }}"/></svg>
 {%- endmacro %}
@@ -105,7 +105,7 @@
 </svg>
 {%- endmacro %}
 
-{#- Знак журналу (той самий, що іконка застосунку): зошит з галочкою -#}
+{#- The journal's logo mark (same as the app icon): a notebook with a check mark -#}
 {% macro logo(size=28) -%}
 <svg class="logo" width="{{ size }}" height="{{ size }}" viewBox="0 0 64 64" aria-hidden="true">
   <rect width="64" height="64" rx="15" fill="var(--brand, #2f5d8a)"/>

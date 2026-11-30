@@ -18,7 +18,7 @@ def test_hours_in_brackets_with_comma():
 
 
 def test_names_with_letters_inside_words_not_split():
-    # «і» всередині слова не роздільник
+    # «і» inside a word is not a separator
     assert [m.name for m in parse_title("Віталій 9 клас")] == ["Віталій 9 клас"]
 
 

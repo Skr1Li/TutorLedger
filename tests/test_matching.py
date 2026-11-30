@@ -1,6 +1,6 @@
 from tutorledger.matching import RosterEntry, suggest
 
-# Вигадані ПІБ, схожі за будовою на справжні
+# Made-up full names, structured like real ones
 ROSTER = [
     RosterEntry("Демченко Анна Петрівна", "11"),
     RosterEntry("Мороз Анна Ігорівна", "8"),
@@ -39,9 +39,9 @@ def test_unique_first_name_and_spelling_variants():
 
 
 def test_ambiguous_or_unknown_is_not_confident():
-    assert pick("Поліна") is None          # дві Поліни, класу немає
-    assert pick("Аня") is None             # дві Анни
-    assert pick("Денис 4 клас") is None    # немає в таблиці
+    assert pick("Поліна") is None          # two Полінас, no grade
+    assert pick("Аня") is None             # two Аннас
+    assert pick("Денис 4 клас") is None    # not in the sheet
     s = suggest("Поліна", "", ROSTER)
     assert {e.pib for e in s.candidates} == {"Білоус Поліна Сергіївна", "Остапчук Поліна Олегівна"}
 

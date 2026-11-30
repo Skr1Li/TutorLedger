@@ -1,4 +1,4 @@
-# /etc/cloudflared/config.yml — для варіанту з власним доменом у Cloudflare
+# /etc/cloudflared/config.yml — for the option with your own domain on Cloudflare
 tunnel: tutorledger
 credentials-file: /etc/cloudflared/<TUNNEL-ID>.json
 ingress:

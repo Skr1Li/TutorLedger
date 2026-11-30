@@ -1,4 +1,4 @@
-"""Google Sheets і Calendar у пам'яті: для тестів і демо-режиму (лише те, чим користується застосунок)."""
+"""In-memory Google Sheets and Calendar for tests and the demo mode (only what the app uses)."""
 from __future__ import annotations
 
 import copy

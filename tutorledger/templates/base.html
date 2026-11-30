@@ -6,7 +6,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>
-  /* тема, вибрана на цьому пристрої («Ще» → «Вигляд»); до показу сторінки — без спалаху */
+  /* the theme chosen on this device («Ще» → «Вигляд»); applied before the page shows — no flash */
   (function () {
     var m = document.cookie.match(/(?:^|; )tl_theme=(light|dark)/), r = document.documentElement;
     if (m) r.dataset.theme = m[1]; else r.removeAttribute("data-theme");
@@ -73,7 +73,7 @@
 <div id="toast" class="toast" hidden></div>
 {% if c %}
 <script>
-  /* висота шапки — для липких елементів під нею */
+  /* header height — for sticky elements below it */
   (function () {
     var h = document.querySelector(".top");
     function set() { document.documentElement.style.setProperty("--hdr", h.offsetHeight + "px"); }

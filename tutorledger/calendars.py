@@ -1,4 +1,4 @@
-"""Які календарі вчителя читає журнал. Можна вибрати кілька; особисті не показуємо зайвий раз."""
+"""Which of the teacher's calendars the journal reads. Several can be chosen; personal ones are not shown needlessly."""
 from __future__ import annotations
 
 import json
@@ -12,7 +12,7 @@ SCHOOL_HINT = re.compile(r"вчител|викладач|урок|підгото
 
 
 def user_calendars(user: sqlite3.Row) -> list[dict]:
-    """[{id, name}] вибраних календарів (зі старого поля calendar_id теж)."""
+    """[{id, name}] of the chosen calendars (also from the old calendar_id field)."""
     keys = user.keys()
     raw = user["calendar_ids"] if "calendar_ids" in keys else None
     if raw:
@@ -37,7 +37,7 @@ def save_user_calendars(conn: sqlite3.Connection, user_id: int, chosen: list[dic
 
 
 def classify(calendars: list[dict], person_name: str) -> tuple[list[dict], list[dict], set[str]]:
-    """(схожі на календарі школи, інші, ідентифікатори, які варто запропонувати)."""
+    """(look like school calendars, others, ids worth suggesting)."""
     school, other = [], []
     for cal in calendars:
         summary = cal.get("summary", "")

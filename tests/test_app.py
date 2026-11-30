@@ -22,7 +22,7 @@ def login_cookie(uid: int) -> str:
 
 
 def login_as(client, uid: int) -> None:
-    # Сервер сам оновлює куку (сеанс пристрою), тож стару прибираємо, щоб у банці не було двох однакових.
+    # The server refreshes the cookie itself (device session), so drop the old one to avoid two identical cookies in the jar.
     client.cookies.clear()
     client.cookies.set("tl_session", login_cookie(uid))
 
@@ -70,11 +70,11 @@ def test_mark_and_month(client):
     r = client.post("/api/mark", json={"event_id": "e2", "status": "done", "absent": [3], "topic": "Рівняння"})
     assert r.status_code == 200, r.text
     r = client.post("/api/mark", json={"event_id": "e1", "status": "cancelled"})
-    assert r.status_code == 400  # треба вказати, хто скасував
+    assert r.status_code == 400  # who cancelled must be given
     r = client.post("/api/mark", json={"event_id": "e1", "status": "cancelled", "cancelled_by": "tutor", "late": True})
     assert r.status_code == 200
     page = client.get("/month?y=2026&m=11").text
-    assert "225" in page  # Дарина 1,5 год × 150
+    assert "225" in page  # Дарина 1.5 h × 150
     page = client.get("/month?y=2026&m=11").text
     assert "група «Дарина та Влада»" in page and "Скопіювати" in page and "Завантажити CSV" not in page
     data = json.loads(page.split('id="month-data">')[1].split("</script>")[0])
@@ -88,7 +88,7 @@ def test_students_edit(client):
     assert r.status_code == 200
     assert "Демченко Анна Петрівна" in client.get("/students").text
     r = client.post("/api/title/1", json={"price": "300"})
-    assert r.status_code == 403            # оплату за учня задає адмін
+    assert r.status_code == 403            # per-student price is set by the admin
     r = client.post("/api/title/1", json={"color": "#123456", "meet_url": "https://meet.google.com/x",
                                           "board_url": "https://miro.com/app/board/1", "format": "online"})
     assert r.status_code == 200
@@ -108,7 +108,7 @@ def test_admin_can_edit_teacher_journal(client):
     assert r.status_code == 303
     assert "Ви редагуєте як адміністратор" in client.get("/?d=2026-11-03").text
     r = client.post("/api/mark", json={"event_id": "e1", "status": "done"})
-    assert r.status_code == 200                       # адмін може позначати уроки у журналі вчителя
+    assert r.status_code == 200                       # an admin can mark lessons in a teacher's journal
     r = client.post("/api/child/2", json={"full_name": "Петренко Дарина Олегівна"})
     assert r.status_code == 200
     r = client.post("/admin", data={"action": "allow", "email": "new@gmail.com", "role": "tutor",
@@ -127,7 +127,7 @@ def test_lesson_fields_and_late_cancel(client):
                                        "topic": "Рівняння", "homework": "№ 12–15", "next_plan": "Системи"})
     assert r.status_code == 200, r.text
     month = client.get("/month?y=2026&m=11").text
-    assert "пізні скасування" in month           # Влада пізно скасувала — оплачується
+    assert "пізні скасування" in month           # Влада cancelled late — paid
     r = client.post("/api/mark", json={"event_id": "e1", "status": "cancelled", "cancelled_by": "parents", "late": True})
     assert r.status_code == 200
     assert "оплачується" in client.get("/?d=2026-11-03").text
@@ -151,7 +151,7 @@ def test_admin_rates_payouts_details(client, tmp_path):
                                     "share_pct": "40"}, follow_redirects=False)
     assert r.status_code == 303
     page = client.get("/admin/teacher/2?y=2026&m=11").text
-    assert "не виплачено" in page                 # 1 проведений урок × 300
+    assert "не виплачено" in page                 # 1 done lesson × 300
     client.post("/admin", data={"action": "payout", "user_id": "2", "ym": "2026-11", "amount": "300",
                                 "paid_on": "2026-11-30", "method": "картка"})
     page = client.get("/admin/teacher/2?y=2026&m=11").text
@@ -160,11 +160,11 @@ def test_admin_rates_payouts_details(client, tmp_path):
                                 "iban": "UA213223130000026007233566001", "card": "4441111122223333"})
     page = client.get("/admin/teacher/2").text
     assert "•••• 3333" in page
-    raw = b"".join(f.read_bytes() for f in tmp_path.glob("tutorledger.sqlite3*"))  # разом із WAL
-    assert b"4441111122223333" not in raw          # у базі — лише зашифровано
+    raw = b"".join(f.read_bytes() for f in tmp_path.glob("tutorledger.sqlite3*"))  # including the WAL
+    assert b"4441111122223333" not in raw          # stored encrypted only
     stats_page = client.get("/admin?y=2026&m=11").text
-    assert "Коли зайнятий центр" in stats_page and "500" in stats_page   # 300 / (1 − 0,4) = 500 від батьків
-    # вчитель не бачить адмінських сторінок і реквізитів
+    assert "Коли зайнятий центр" in stats_page and "500" in stats_page   # 300 / (1 − 0.4) = 500 from parents
+    # a teacher cannot see admin pages or payout details
     login_as(client, 2)
     assert client.get("/admin/teacher/2").status_code == 403
     assert "виплачено" in client.get("/month?y=2026&m=11").text
@@ -179,14 +179,14 @@ def test_pwa_assets(client):
 
 def test_admin_switcher_on_schedule(client, tmp_path):
     conn = connect(tmp_path / "tutorledger.sqlite3")
-    conn.execute("UPDATE users SET calendar_id=NULL WHERE id=1")   # адмін без власних уроків
+    conn.execute("UPDATE users SET calendar_id=NULL WHERE id=1")   # an admin without lessons of their own
     conn.close()
     login_as(client, 1)
     page = client.get("/?d=2026-11-03").text
-    assert 'id="journal-of"' in page and "Анна 8 клас" in page        # одразу журнал вчителя
+    assert 'id="journal-of"' in page and "Анна 8 клас" in page        # the teacher's journal right away
     r = client.post("/admin/view", data={"user_id": "0", "next": "/students"}, follow_redirects=False)
     assert r.headers["location"] == "/students"
-    assert "Анна 8 клас" not in client.get("/?d=2026-11-03").text     # тепер «Мій журнал»
+    assert "Анна 8 клас" not in client.get("/?d=2026-11-03").text     # now «Мій журнал»
     r = client.post("/admin/view", data={"user_id": "2", "next": "https://evil.example"}, follow_redirects=False)
     assert r.headers["location"] == "/"
     assert 'id="journal-of"' not in client.get("/admin").text
@@ -223,7 +223,7 @@ def test_admin_marks_keep_teacher_notes(client):
     assert "скасував адмін" in page
     assert client.post("/api/mark", json={"event_id": "e1", "status": None, "topic": "Дроби",
                                           "homework": "№1"}).status_code == 200
-    # тема й ДЗ вчителя збереглися
+    # the teacher's topic and homework are kept
     login_as(client, 2)
     week = client.get("/?d=2026-11-03").text
     assert "Дроби" in week and "№1" in week and "скасував адмін" not in week
@@ -243,7 +243,7 @@ def test_setup_and_calendar_privacy(client, monkeypatch):
                                     "sheet_url": "https://docs.google.com/spreadsheets/d/abcdefghijklmnopqrstuvwxyz123/edit"},
                     follow_redirects=False)
     assert r.headers["location"] == "/"
-    # адмін у налаштуваннях вчителя бачить лише назву вибраного календаря, без списку особистих
+    # in a teacher's settings an admin sees only the chosen calendar's name, not the list of personal ones
     client.cookies.clear()
     login_as(client, 1)
     client.post("/admin/view", data={"user_id": "2"})
@@ -262,16 +262,16 @@ def test_children_count_ignores_non_lessons(client, tmp_path):
     conn.execute("UPDATE users SET sheet_id='s1' WHERE id=2")
     conn.execute("INSERT INTO sheet_roster(user_id, pib, grade) VALUES (2, 'Шевченко Ірина Василівна', '11')")
     conn.close()
-    client.post("/api/mark", json={"event_id": "e2", "status": "done"})    # Дарина й Влада — проведено
+    client.post("/api/mark", json={"event_id": "e2", "status": "done"})    # Дарина and Влада — done
     page = client.get("/students").text
-    assert "3 дитини" in page and "3 назви" in page    # учні: Анна, Дарина, Влада; не зіставлено: Ірина, Манікюр, Екзамен
+    assert "3 дитини" in page and "3 назви" in page    # students: Анна, Дарина, Влада; not matched: Ірина, Манікюр, Екзамен
     match = client.get("/students/match").text
     assert "Схоже, не уроки" in match and "Манікюр" in match
     import re
     ids = re.findall(r'name="hide_ids" value="(\d+)"', match)
-    assert len(ids) == 2                         # Манікюр і Екзамен; Ірина схожа на рядок таблиці — не тут
+    assert len(ids) == 2                         # Манікюр and Екзамен; Ірина looks like a sheet row — not here
     client.post("/students/match", data={"action": "hide_selected", "hide_ids": ids})
-    assert "1 назва" in client.get("/students").text   # лишилась тільки Ірина
+    assert "1 назва" in client.get("/students").text   # only Ірина is left
     login_as(client, 1)
     admin = client.get("/admin?y=2026&m=11").text
     assert "Дітей цього місяця" in admin
@@ -304,8 +304,8 @@ def test_admin_view_next_stays_on_site(tmp_path, client):
 
 
 def test_hide_non_lesson_title_with_comma(client, tmp_path):
-    """«Пані Марія, день народження» — дві «дитини» без справжніх учнів: ховається вся назва.
-    Справжня група з учнем, у якого є ПІБ, не ховається."""
+    """«Пані Марія, день народження» — two "children" and no real students: the whole title is hidden.
+    A real group with a student who has a full name is not hidden."""
     from tutorledger.ledger import find_or_create_child
     conn = connect(tmp_path / "tutorledger.sqlite3")
     conn.execute("INSERT INTO titles(user_id, title_key, title) VALUES (2, 'bday', 'Пані Марія, день народження')")
@@ -325,7 +325,7 @@ def test_hide_non_lesson_title_with_comma(client, tmp_path):
     conn.close()
     client.post("/students/match", data={"action": f"hide:{a}"})
     conn = connect(tmp_path / "tutorledger.sqlite3")
-    assert conn.execute("SELECT hidden FROM titles WHERE id=?", (gid,)).fetchone()[0] == 0   # там є справжня учениця
+    assert conn.execute("SELECT hidden FROM titles WHERE id=?", (gid,)).fetchone()[0] == 0   # a real student is there
     conn.close()
 
 
@@ -339,25 +339,25 @@ def test_sheet_history_shows_five_and_hides_older(client, tmp_path):
     assert page.count('class="report ok"') == 8
     head, older = page.split('<details class="more">')
     assert head.count('class="report ok"') == 5 and "Показати старіші (3)" in older
-    assert "17.11.2026 23:14" in head and "UTC" not in page          # київський час, а не UTC
+    assert "17.11.2026 23:14" in head and "UTC" not in page          # Kyiv time, not UTC
 
 
 def test_theme_choice_is_remembered_per_device(client):
     page = client.get("/settings").text
-    assert '<html lang="uk">' in page and 'value="auto" checked' in page          # за замовчуванням — як у системі
+    assert '<html lang="uk">' in page and 'value="auto" checked' in page          # default — follow the system
     client.cookies.set("tl_theme", "dark")
     page = client.get("/settings").text
     assert '<html lang="uk" data-theme="dark">' in page and 'value="dark" checked' in page
-    assert 'data-theme="dark"' in client.get("/login").text                      # і на сторінці входу
+    assert 'data-theme="dark"' in client.get("/login").text                      # also on the sign-in page
     client.cookies.set("tl_theme", "pink")
-    assert "data-theme" not in client.get("/settings").text.split("<head>")[0]   # невідоме значення ігноруємо
+    assert "data-theme" not in client.get("/settings").text.split("<head>")[0]   # unknown values are ignored
 
 
 def test_heat_view_counts_lessons_per_week():
     from tutorledger.stats import HEAT_HOURS, heat_view
     heat = [[0] * len(HEAT_HOURS) for _ in range(7)]
-    heat[0][HEAT_HOURS.index(15)] = 5        # листопад 2026: п'ять понеділків — по уроку щопонеділка о 15:00
-    heat[4][HEAT_HOURS.index(17)] = 3        # чотири п'ятниці, три уроки → ≈0,8 на тиждень
+    heat[0][HEAT_HOURS.index(15)] = 5        # November 2026: five Mondays — one lesson every Monday at 15:00
+    heat[4][HEAT_HOURS.index(17)] = 3        # four Fridays, three lessons → ≈0.8 per week
     hv = heat_view(heat, 2026, 11)
     mon15 = next(x for x in hv["cells"] if x["row"] == 2 and x["col"] == HEAT_HOURS.index(15) + 2)
     fri17 = next(x for x in hv["cells"] if x["row"] == 6 and x["col"] == HEAT_HOURS.index(17) + 2)
@@ -365,14 +365,14 @@ def test_heat_view_counts_lessons_per_week():
     assert fri17["label"] == "0,8" and fri17["tip"].startswith("≈0,8 ур. на тиждень")
     assert hv["insight"].startswith("Найбільше уроків у понеділок — у середньому 1 за день")
     assert hv["totals"][4]["label"] == "0,8" and hv["top"] == "1"
-    # на телефоні сітка повертається: дні — стовпці
+    # on a phone the grid turns: days are columns
     assert (mon15["prow"], mon15["pcol"]) == (HEAT_HOURS.index(15) + 2, 2)
 
 
 def test_admin_load_page_and_teacher_grid(client, tmp_path):
     from tutorledger.ledger import load_lessons, month_bounds
     from tutorledger.stats import teacher_grid
-    assert client.get("/admin/load").status_code == 403                    # вчителю — ні
+    assert client.get("/admin/load").status_code == 403                    # not for teachers
     client.post("/api/mark", json={"event_id": "e1", "status": "done"})
     client.post("/api/mark", json={"event_id": "e2", "status": "cancelled", "cancelled_by": "parents", "late": True})
     conn = connect(tmp_path / "tutorledger.sqlite3")
@@ -381,7 +381,7 @@ def test_admin_load_page_and_teacher_grid(client, tmp_path):
     g = teacher_grid(load_lessons(conn, tutor, start, end), 2026, 11, date(2026, 11, 4))
     cells = {r["name"]: [c for c in r["cells"] if c] for r in g["rows"]}
     assert cells["Анна 8 клас"][0]["cls"] == "ind done" and cells["Анна 8 клас"][0]["label"] == "1"
-    assert "grp" in cells["Дарина"][0]["cls"] and "late" in cells["Дарина"][0]["cls"]   # пізнє скасування сім'єю — оплачується
+    assert "grp" in cells["Дарина"][0]["cls"] and "late" in cells["Дарина"][0]["cls"]   # late cancellation by the family — paid
     assert "planned" in cells["Ірина"][0]["cls"] and cells["Ірина"][0]["label"] == "1,5"
     assert g["day_total"][2] == "1" and g["days"][3]["today"]
     login_as(client, 1)
@@ -393,14 +393,14 @@ def test_admin_attention_rooms_payroll_and_log(client, tmp_path):
     from datetime import datetime
     from tutorledger.config import KYIV
     from tutorledger.stats import attention
-    # вчитель позначає: Анна проведено, потім змінює тему; група — скасовано батьками двічі не буде, лише раз
+    # the teacher marks: Анна done, then changes the topic
     client.post("/api/mark", json={"event_id": "e1", "status": "done"})
     client.post("/api/mark", json={"event_id": "e1", "status": "done", "topic": "Дроби"})
-    client.post("/api/mark", json={"event_id": "e1", "status": "done", "topic": "Дроби"})      # без змін — не пишемо
+    client.post("/api/mark", json={"event_id": "e1", "status": "done", "topic": "Дроби"})      # no change — nothing written
     conn = connect(tmp_path / "tutorledger.sqlite3")
     log = conn.execute("SELECT what, changed_by FROM mark_log ORDER BY id").fetchall()
     assert [r["what"] for r in log] == ["статус", "тема"] and log[0]["changed_by"] == "t@example.com"
-    # «потребує уваги» станом на 30 листопада: Анна проведена 3-го і більше не має уроків → зникла; Ірина не позначена
+    # "needs attention" as of 30 November: Анна was done on the 3rd and has no more lessons → gone; Ірина is unmarked
     at = attention(conn, datetime(2026, 11, 30, 12, 0, tzinfo=KYIV))
     assert [x["name"] for x in at["gone"]] == ["Анна 8 клас"] and at["gone"][0]["days"] == 27
     assert at["unmarked"][0]["count"] == 2 and at["unmarked"][0]["oldest"] == date(2026, 11, 4)
@@ -417,15 +417,15 @@ def test_admin_attention_rooms_payroll_and_log(client, tmp_path):
 
 def test_admin_scales_to_many_teachers(client, tmp_path):
     conn = connect(tmp_path / "tutorledger.sqlite3")
-    for i in range(3, 16):                                   # 15 вчителів разом
+    for i in range(3, 16):                                   # 15 teachers in total
         conn.execute("INSERT INTO users(email, name, calendar_id) VALUES (?, ?, ?)", (f"t{i}@example.com", f"Вчитель {i:02d}", f"c{i}"))
     login_as(client, 1)
     page = client.get("/admin?y=2026&m=11&sort=unmarked").text
     assert 'id="t-search"' in page and '<option value="unmarked" selected>' in page
-    assert page.count('class="t-more"') == 4                 # 14 вчителів (адмін без уроків не рахується), 10 видно одразу
+    assert page.count('class="t-more"') == 4                 # 14 teachers (an admin without lessons is not counted), 10 visible right away
     assert "Показати всіх (14)" in page
     load = client.get("/admin/load?uid=2&y=2026&m=11").text
-    assert 'class="tsel"' in load and "з 15" in load          # компактний вибір замість 15 «пігулок»
+    assert 'class="tsel"' in load and "з 15" in load          # a compact picker instead of 15 chips
     log = client.get("/admin/log").text
     assert "Усі вчителі" in log
 
@@ -443,7 +443,7 @@ def test_busy_database_shows_friendly_page(client, monkeypatch):
     r = client.post("/api/mark", json={"event_id": "e1", "status": "done"})
     assert r.status_code == 503 and "зайнятий" in r.json()["error"]
     r = client.post("/settings", data={"action": "sheet_unlink"})
-    assert r.status_code == 503 and "history.back()" in r.text          # форму треба надіслати ще раз
+    assert r.status_code == 503 and "history.back()" in r.text          # the form has to be sent again
 
 
 def test_other_database_errors_are_not_hidden(client, monkeypatch):
@@ -474,8 +474,8 @@ def test_busy_database_during_google_login(client, monkeypatch):
     anon = TestClient(client.app)
     anon.cookies.set("tl_session", TimestampSigner(SECRET).sign(b64encode(json.dumps({"oauth_state": "s1"}).encode())).decode())
     r = anon.get("/auth/callback?code=c&state=s1")
-    assert r.status_code == 503 and 'href="/auth/start"' in r.text          # не увійшли — кнопка «Увійти ще раз»
-    signed = TestClient(client.app)                                         # уже увійшли на цьому пристрої раніше
+    assert r.status_code == 503 and 'href="/auth/start"' in r.text          # not signed in — "sign in again" button
+    signed = TestClient(client.app)                                         # already signed in on this device
     signed.cookies.set("tl_session", TimestampSigner(SECRET).sign(b64encode(json.dumps({"uid": 2, "oauth_state": "s2"}).encode())).decode())
     r = signed.get("/auth/callback?code=c&state=s2")
     assert r.status_code == 503 and "Відкрити журнал" in r.text and 'href="/auth/start"' not in r.text

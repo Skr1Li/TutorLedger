@@ -1,4 +1,4 @@
-"""Розбір назв подій: «Давід, Поліна та Богдан», «Ірина (1,5 год)», «Анна 8 клас»."""
+"""Parsing event titles: «Давід, Поліна та Богдан», «Ірина (1,5 год)», «Анна 8 клас»."""
 from __future__ import annotations
 
 import re
@@ -8,7 +8,7 @@ _APOSTROPHES = str.maketrans({"’": "'", "ʼ": "'", "`": "'", "‘": "'"})
 _SEPARATOR_WORDS = re.compile(r"\s+(?:та|і|й|и|and)\s+|\s*[,;&+]\s*", re.IGNORECASE)
 _HOURS = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:год|г|h)\.?", re.IGNORECASE)
 _TRIAL = re.compile(r"^\s*пробн\w*(?:\s+урок\w*)?\s*[:\-–—]?\s*", re.IGNORECASE)
-# «(онлайн)», «(очно)» у назві — це формат уроку, а не частина імені
+# «(онлайн)», «(очно)» in a title is the lesson format, not part of the name
 _FORMAT_WORDS = re.compile(r"^\s*(онлайн|online|очно|офлайн|offline|зум|zoom)\s*$", re.IGNORECASE)
 _GRADE = re.compile(r"(\d{1,2})\s*(?:-?\s*(?:й|ий|ій))?\s*кл(?:ас|\.)?", re.IGNORECASE)
 
@@ -37,7 +37,7 @@ class Member:
 
 
 def normalize(text: str) -> str:
-    """Ключ для порівняння назв і ПІБ: без регістру, зайвих пробілів і різних апострофів."""
+    """Key for comparing titles and full names: case-insensitive, no extra spaces, one kind of apostrophe."""
     return " ".join(text.translate(_APOSTROPHES).casefold().split())
 
 
@@ -46,11 +46,11 @@ def is_trial(title: str) -> bool:
 
 
 def _split_top_level(text: str) -> list[str]:
-    """Ділить по роздільниках лише поза дужками, бо «(1,5 год)» містить кому."""
+    """Splits on separators only outside brackets, because «(1,5 год)» contains a comma."""
     parts: list[str] = []
     depth = 0
     buf: list[str] = []
-    protected = []  # позиції всередині дужок
+    protected = []  # positions inside brackets
     for ch in text:
         if ch == "(":
             depth += 1
@@ -90,7 +90,7 @@ def parse_title(title: str) -> list[Member]:
     members = [_parse_member(p) for p in _split_top_level(text)]
     members = [m for m in members if m.name]
     if len(members) > 1:
-        # «Пані Марія, день народження», «Олег, перенос»: частина з малої літери — примітка, а не дитина
+        # «Пані Марія, день народження», «Олег, перенос»: a part starting lowercase is a note, not a child
         names = [m for m in members if not m.name[:1].islower()]
         if names:
             members = names

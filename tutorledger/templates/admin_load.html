@@ -73,7 +73,7 @@
 {% endblock %}
 {% block scripts %}
 <script>
-  /* Підказка для клітинок сітки: таблиця прокручується вбік, тож підказка — поверх сторінки, а не всередині таблиці */
+  /* Hint for grid cells: the table scrolls sideways, so the hint sits on top of the page, not inside the table */
   (function () {
     var tip = document.getElementById("lg-tip");
     function show(el) {
@@ -94,7 +94,7 @@
     var wrap = document.querySelector(".lg-wrap");
     if (wrap) {
       wrap.addEventListener("scroll", hide, { passive: true });
-      /* на вузькому екрані одразу показати сьогоднішній день */
+      /* on a narrow screen, show today right away */
       var now = wrap.querySelector("thead .now"), nm = wrap.querySelector("thead .nm");
       if (now && wrap.scrollWidth > wrap.clientWidth) wrap.scrollLeft = Math.max(0, now.offsetLeft - nm.offsetWidth - 3 * now.offsetWidth);
     }

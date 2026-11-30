@@ -121,8 +121,8 @@
 </div>
 {%- endmacro %}
 
-{#- Вибір вчителя для адмін-сторінок: перемикач-«пігулка» (рідний список) і стрілки до попереднього/наступного.
-    Працює і з 3, і з 50 вчителями. all_label — пункт «усі» (uid=0), якщо сторінка його підтримує. -#}
+{#- Teacher picker for admin pages: a pill over the native list, plus previous/next arrows.
+    Works with 3 teachers and with 50. all_label — an "all" option (uid=0) if the page supports it. -#}
 {% macro teacher_select(teachers, current, base, qs='', all_label='') -%}
 {% set ids = teachers|map(attribute='id')|list %}
 {% set idx = ids.index(current.id) if current and current.id in ids else -1 %}

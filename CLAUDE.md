@@ -1,7 +1,8 @@
 # TutorLedger — notes for Claude
 
 Lesson journal for tutors of a math center (users write Ukrainian; UI and docs are Ukrainian,
-**commit messages are English**). Commit as you go.
+**code comments, docstrings and commit messages are English** — user-facing strings stay Ukrainian).
+Commit as you go.
 
 ## What it does
 Google Calendar (one-way) → journal (mark done/cancelled, topics, group attendance, pay) → the tutor's

@@ -1,8 +1,8 @@
-"""Зіставлення дітей з календаря з рядками (ПІБ) прив'язаної Google Таблиці.
+"""Matching calendar children to rows (full names) of the linked Google Sheet.
 
-У календарі діти записані як «Аня Демченко 11 клас», «Макар», «Остапчук Поліна», а в таблиці —
-«Демченко Анна Петрівна». Список ПІБ беремо з таблиці (вкладка місяця + «Дані про учнів»)
-і підбираємо найімовірніший рядок за прізвищем, ім'ям (з пестливими формами) і класом.
+In the calendar children appear as «Аня Демченко 11 клас», «Макар», «Остапчук Поліна», and in the sheet as
+«Демченко Анна Петрівна». The list of full names comes from the sheet (month tab + «Дані про учнів»),
+and the most likely row is picked by surname, first name (including diminutives) and grade.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from .google import GoogleClient
 from .sheets import find_month_tab, quote_tab
 from .titles import grade_from, normalize
 
-# Пестливі й розмовні форми → повне ім'я (у «ключовій» формі, див. _key)
+# Diminutive and colloquial forms → full first name (in the normalised form, see _key)
 DIMINUTIVES = {
     "аня": "анна", "анюта": "анна", "ганна": "анна", "аннa": "анна",
     "іра": "ірина", "ірочка": "ірина", "ірка": "ірина",
@@ -53,7 +53,7 @@ STOP_WORDS = {"клас", "кл", "нмт", "зно", "онлайн", "очно"
 
 
 def _key(word: str) -> str:
-    """Слово для порівняння: малі літери, без апострофів, и/і та е/є/ё вирівняні."""
+    """A word for comparison: lower case, no apostrophes, и/і and е/є/ё folded."""
     w = normalize(word).replace("'", "")
     w = w.translate(str.maketrans({"и": "і", "ї": "і", "ы": "і", "є": "е", "ё": "е", "э": "е", "ґ": "г"}))
     return w
@@ -119,14 +119,14 @@ def suggest(child_name: str, child_grade: str, roster: list[RosterEntry]) -> Sug
         return Suggestion(None, 0, False, [])
     best_score, best = scored[0]
     runner = scored[1][0] if len(scored) > 1 else 0
-    # Упевнено: є прізвище, або ім'я + клас, або ім'я унікальне в таблиці.
-    # Довгі назви («Основи програмування (Лаб)… Петренко Олег Іванович») — це не діти, лише підказка.
+    # Confident: there is a surname, or first name + grade, or the first name is unique in the sheet.
+    # Long titles («Основи програмування (Лаб)… Петренко Олег Іванович») are not children — only a suggestion.
     short = len(name_tokens(child_name)) <= 3
     confident = short and best_score >= 2 and best_score > runner and (best_score >= 3 or len(scored) == 1)
     return Suggestion(best, best_score, confident, [e for _s, e in scored[:5]])
 
 
-# --- Список ПІБ з таблиці -----------------------------------------------------------
+# --- Full names from the sheet ---------------------------------------------------------------
 
 def _clean_pib(value) -> str:
     return " ".join(str(value).split()) if value is not None else ""
@@ -140,7 +140,7 @@ def _grade_text(value) -> str:
 
 
 def read_roster(client: GoogleClient, spreadsheet_id: str, today: date) -> list[RosterEntry]:
-    """ПІБ і клас з вкладки поточного місяця (колонки A, B) і з «Дані про учнів» (колонка A)."""
+    """Full name and grade from the current month tab (columns A, B) and from «Дані про учнів» (column A)."""
     tab, tabs = find_month_tab(client, spreadsheet_id, today.year, today.month)
     ranges = []
     if tab is not None:
@@ -158,7 +158,7 @@ def read_roster(client: GoogleClient, spreadsheet_id: str, today: date) -> list[
             low = normalize(pib)
             if not pib or low in ("піб", "пiб") or low.startswith(("пробн", "разом", "всього")):
                 continue
-            if len(name_tokens(pib)) < 2:      # «Листопад», «Денис» без прізвища — не ПІБ
+            if len(name_tokens(pib)) < 2:      # «Листопад», «Денис» without a surname — not a full name
                 continue
             grade = _grade_text(row[1]) if len(row) > 1 else ""
             key = normalize(pib)
@@ -179,7 +179,7 @@ def load_roster(conn: sqlite3.Connection, user_id: int) -> list[RosterEntry]:
 
 
 def apply_confident(conn: sqlite3.Connection, user_id: int, roster: list[RosterEntry]) -> list[tuple[str, str]]:
-    """Дітям без ПІБ підставляє впевнено знайдений рядок таблиці. Повертає [(ім'я, ПІБ)]."""
+    """Fills in a confidently matched sheet row for children without a full name. Returns [(name, full name)]."""
     done = []
     for ch in conn.execute(
         """SELECT c.* FROM children c WHERE c.user_id=? AND c.full_name='' AND EXISTS

@@ -1,4 +1,4 @@
-"""Зведені дії: синхронізація календаря + оновлення таблиці + звіт."""
+"""Combined actions: calendar sync + sheet update + report."""
 from __future__ import annotations
 
 import json
@@ -41,17 +41,17 @@ def client_for(settings: Settings, user: sqlite3.Row) -> GoogleClient | None:
 
 
 def is_report_day(d: date) -> bool:
-    """15 число і останній день місяця (28/29/30/31)."""
+    """The 15th and the last day of the month (28/29/30/31)."""
     return d.day == 15 or d.day == last_day(d.year, d.month)
 
 
 def auto_run_due(now: datetime, last_run: str | None) -> bool:
-    """Чи пора автоматичному оновленню: звітний день, після 22:00 за Києвом і ще не запускалось сьогодні."""
+    """Is it time for the automatic update: a report day, after 22:00 Kyiv time, and not run yet today."""
     return is_report_day(now.date()) and now.hour >= 22 and last_run != now.date().isoformat()
 
 
-BACKUP_HOUR = 3      # щоночі о 03:00 за Києвом
-BACKUP_KEEP = 7      # стільки копій тримаємо на сервері (на Google Диску — довше, див. docker-compose.yml)
+BACKUP_HOUR = 3      # every night at 03:00 Kyiv time
+BACKUP_KEEP = 7      # copies kept on the server (Google Drive keeps them longer, see docker-compose.yml)
 
 
 def backup_path(settings: Settings, day: date) -> Path:
@@ -63,8 +63,8 @@ def backup_due(settings: Settings, now: datetime) -> bool:
 
 
 def backup_db(settings: Settings, day: date, keep: int = BACKUP_KEEP) -> Path:
-    """Цілісна копія бази (SQLite backup API, працює під час запису) у data/backups/.
-    Файл з'являється під остаточною назвою лише готовим, тож rclone не забере половину."""
+    """A consistent copy of the database (SQLite backup API, works during writes) in data/backups/.
+    The file appears under its final name only when complete, so rclone never picks up half of it."""
     target = backup_path(settings, day)
     target.parent.mkdir(exist_ok=True)
     tmp = target.with_name(target.name + ".tmp")
@@ -72,7 +72,7 @@ def backup_db(settings: Settings, day: date, keep: int = BACKUP_KEEP) -> Path:
     dst = sqlite3.connect(tmp)
     try:
         src.backup(dst)
-        dst.execute("PRAGMA journal_mode=DELETE")   # один самодостатній файл, без -wal
+        dst.execute("PRAGMA journal_mode=DELETE")   # one self-contained file, no -wal
     finally:
         dst.close()
         src.close()
@@ -91,7 +91,7 @@ def log(conn: sqlite3.Connection, user_id: int, kind: str, trigger: str, ok: boo
         "INSERT INTO sync_log(user_id, kind, trigger, ok, summary) VALUES (?,?,?,?,?)",
         (user_id, kind, trigger, int(ok), json.dumps(summary, ensure_ascii=False, default=str)),
     )
-    # Тримаємо базу маленькою: останні 60 записів на людину.
+    # Keep the database small: the last 60 entries per person.
     conn.execute(
         "DELETE FROM sync_log WHERE user_id=? AND id NOT IN "
         "(SELECT id FROM sync_log WHERE user_id=? ORDER BY id DESC LIMIT 60)",
@@ -110,7 +110,7 @@ def update_sheet(
     conn: sqlite3.Connection, settings: Settings, user_id: int, *, trigger: str,
     months: list[tuple[int, int]] | None = None, today: date | None = None, force: bool = False,
 ) -> dict:
-    """Оновлює вкладки місяців і повертає короткий звіт (він же зберігається в журналі)."""
+    """Updates the month tabs and returns a short report (also stored in the update log)."""
     today = today or kyiv_now().date()
     user = conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
     summary: dict = {"date": today.isoformat(), "months": [], "problems": []}
@@ -124,7 +124,7 @@ def update_sheet(
         if user["calendar_id"]:
             summary["calendar"] = sync_calendar(conn, user, client, today)
             user = conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
-        # Свіжий список ПІБ з таблиці + автоматичне зіставлення дітей без ПІБ
+        # Fresh list of full names from the sheet + automatic matching of children without one
         roster = matching.read_roster(client, user["sheet_id"], today)
         conn.execute("BEGIN")
         try:
@@ -189,7 +189,7 @@ def create_spreadsheet(conn: sqlite3.Connection, settings: Settings, user: sqlit
 
 
 def run_scheduled(conn: sqlite3.Connection, settings: Settings, now: datetime | None = None, *, ignore_day: bool = False) -> list[dict]:
-    """Викликається таймером щовечора після 22:00 за Києвом; працює лише у звітні дні."""
+    """Called by the timer every evening after 22:00 Kyiv time; only does work on report days."""
     now = now or kyiv_now()
     if not ignore_day and (not is_report_day(now.date()) or now.hour < 22):
         return []

@@ -1,8 +1,9 @@
-"""Сеанси входу: з яких пристроїв людина зараз увійшла, і можливість завершити будь-який із них
-(як «Активні сеанси» в Telegram).
+"""Sign-in sessions: which devices a person is signed in on, with a way to end any of them
+(like "Active sessions" in Telegram).
 
-У підписаній куці лежить випадковий токен сеансу, у базі — лише його SHA-256: навіть з копією бази
-чужий сеанс не підробиш. Завершений сеанс зникає з таблиці, і наступний запит з тієї куки веде на вхід.
+The signed cookie holds a random session token, the database only its SHA-256: even a copy of the database
+cannot be used to forge someone's session. An ended session disappears from the table, and the next request
+with that cookie goes to the sign-in page.
 """
 from __future__ import annotations
 
@@ -15,8 +16,8 @@ from datetime import date, datetime, timedelta, timezone
 
 from .config import KYIV
 
-LIFETIME = timedelta(days=60)          # як Max-Age куки: хто не заходив 60 днів — сеанс закінчився
-TOUCH_EVERY = timedelta(minutes=15)    # last_seen пишемо не частіше: сервер працює з повільної флешки
+LIFETIME = timedelta(days=60)          # like the cookie's Max-Age: no visit for 60 days ends the session
+TOUCH_EVERY = timedelta(minutes=15)    # last_seen is written no more often: the server runs from a slow flash drive
 UA_MAX = 400
 
 
@@ -25,12 +26,12 @@ def _hash(token: str) -> str:
 
 
 def _utc(value: str) -> datetime:
-    # datetime('now') у SQLite — UTC без поясу
+    # SQLite's datetime('now') is UTC without a zone
     return datetime.fromisoformat(value).replace(tzinfo=timezone.utc)
 
 
 def start(conn: sqlite3.Connection, user_id: int, user_agent: str) -> str:
-    """Новий сеанс; повертає токен для куки."""
+    """New session; returns the token for the cookie."""
     token = secrets.token_urlsafe(32)
     conn.execute("DELETE FROM sessions WHERE last_seen < datetime('now', ?)", (f"-{LIFETIME.days} days",))
     conn.execute("INSERT INTO sessions(token_hash, user_id, user_agent) VALUES (?,?,?)",
@@ -39,8 +40,8 @@ def start(conn: sqlite3.Connection, user_id: int, user_agent: str) -> str:
 
 
 def check(conn: sqlite3.Connection, user_id: int, token: str, user_agent: str) -> tuple[sqlite3.Row | None, bool]:
-    """(сеанс, чи відмічено візит). None — сеансу немає або він закінчився.
-    Візит відмічаємо не частіше ніж раз на TOUCH_EVERY: тоді ж сервер продовжує куку ще на 60 днів."""
+    """(session, whether the visit was recorded). None — no such session or it has expired.
+    A visit is recorded at most once per TOUCH_EVERY; at that point the server also extends the cookie by 60 days."""
     row = conn.execute("SELECT * FROM sessions WHERE token_hash=? AND user_id=?",
                        (_hash(token), user_id)).fetchone()
     if row is None:
@@ -56,7 +57,7 @@ def check(conn: sqlite3.Connection, user_id: int, token: str, user_agent: str) -
                          (user_agent or row["user_agent"], row["id"]))
             return row, True
         except sqlite3.OperationalError:
-            pass   # база зайнята — не біда, відмітимо наступного разу
+            pass   # database busy — no harm, record it next time
     return row, False
 
 
@@ -72,7 +73,7 @@ def end_others(conn: sqlite3.Connection, user_id: int, keep_id: int) -> int:
     return conn.execute("DELETE FROM sessions WHERE user_id=? AND id<>?", (user_id, keep_id)).rowcount
 
 
-# --- Як показати сеанс людині ---------------------------------------------------------------
+# --- How a session is shown to a person --------------------------------------------------------
 
 @dataclass
 class Device:
@@ -86,12 +87,12 @@ class Device:
 
     @property
     def icon(self) -> str:
-        """Назва іконки з templates/_icons.html."""
+        """Icon name from templates/_icons.html."""
         return {"computer": "laptop", "tablet": "tablet"}.get(self.kind, "phone")
 
 
 def describe(user_agent: str) -> tuple[str, str, str]:
-    """(kind, пристрій, браузер) з User-Agent. Без зовнішніх баз — лише найпоширеніші випадки."""
+    """(kind, device, browser) from the User-Agent. No external databases — only the common cases."""
     ua = user_agent or ""
     if "iPhone" in ua:
         kind, device = "phone", "iPhone"
@@ -122,7 +123,7 @@ def describe(user_agent: str) -> tuple[str, str, str]:
 
 
 def devices(conn: sqlite3.Connection, user_id: int, current_id: int) -> list[Device]:
-    """Поточний сеанс першим, далі — від останнього активного."""
+    """The current session first, then the most recently active."""
     out = []
     for r in conn.execute("SELECT * FROM sessions WHERE user_id=? ORDER BY last_seen DESC, id DESC", (user_id,)):
         kind, device, browser = describe(r["user_agent"])
@@ -136,7 +137,7 @@ WEEKDAYS_SHORT = ["пн", "вт", "ср", "чт", "пт", "сб", "нд"]
 
 
 def when(moment: datetime, today: date) -> str:
-    """Як у Telegram: сьогодні — час, цього тижня — день тижня, інакше — дата."""
+    """Like Telegram: today — the time, this week — the weekday, otherwise — the date."""
     d = moment.date()
     if d == today:
         return moment.strftime("%H:%M")

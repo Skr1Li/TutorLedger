@@ -1,6 +1,6 @@
 #!/bin/sh
-# Контейнер journal-backup: кожні 6 годин відправляє нічні копії бази (data/backups) на Google Диск
-# і прибирає там копії, старші за KEEP_DAYS днів. rclone бачить лише файли, які сам створив (scope drive.file).
+# The journal-backup container: every 6 hours uploads the nightly database copies (data/backups) to Google Drive
+# and removes copies older than KEEP_DAYS days there. rclone only sees files it created itself (drive.file scope).
 set -u
 FILES="tutorledger-*.sqlite3"
 while true; do

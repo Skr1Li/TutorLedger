@@ -9,7 +9,7 @@ function toast(text) {
   toast._t = setTimeout(() => { el.hidden = true; }, 3500);
 }
 
-/* Повідомлення, що висить, поки сервер не відповість (сервер може думати кілька секунд). */
+/* A message that stays until the server answers (the server may take a few seconds). */
 function busy(text) {
   const el = document.getElementById("toast");
   clearTimeout(toast._t);
@@ -19,9 +19,9 @@ function busy(text) {
   return () => { el.hidden = true; el.classList.remove("busy"); };
 }
 
-/* ---------------- Офлайн-черга ----------------
-   Якщо немає інтернету, позначки уроків зберігаються в телефоні й надсилаються,
-   щойно з'явиться зв'язок. Інші зміни (учні, налаштування) потребують мережі. */
+/* ---------------- Offline queue ----------------
+   Without internet, lesson marks are stored on the phone and sent as soon as
+   the connection is back. Other changes (students, settings) need the network. */
 const QUEUE_KEY = "tl-queue";
 const QUEUEABLE = ["/api/mark"];
 
@@ -29,7 +29,7 @@ function readQueue() {
   try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]"); } catch (e) { return []; }
 }
 function writeQueue(items) {
-  try { localStorage.setItem(QUEUE_KEY, JSON.stringify(items)); } catch (e) { /* немає сховища */ }
+  try { localStorage.setItem(QUEUE_KEY, JSON.stringify(items)); } catch (e) { /* no storage */ }
   showQueueBanner();
 }
 function showQueueBanner() {
@@ -68,11 +68,11 @@ async function flushQueue() {
         headers: { "Content-Type": "application/json", "X-Requested-With": "tl" },
         body: JSON.stringify(item.body),
       });
-      if (res.status === 401) break;           // треба увійти — спробуємо пізніше
-      items.shift();                          // 2xx або помилка даних — далі не повторюємо
+      if (res.status === 401) break;           // sign-in needed — try later
+      items.shift();                          // 2xx or a data error — do not retry
       if (res.ok) sent++;
       writeQueue(items);
-    } catch (e) { break; }                     // мережа знову зникла
+    } catch (e) { break; }                     // the network is gone again
   }
   flushing = false;
   showQueueBanner();
@@ -111,14 +111,14 @@ async function api(url, body) {
     throw new Error("Немає з'єднання з сервером");
   }
   let data = {};
-  try { data = await res.json(); } catch (e) { /* порожня відповідь */ }
+  try { data = await res.json(); } catch (e) { /* empty response */ }
   if (res.status === 401) { location.href = "/login"; throw new Error("login"); }
   if (!res.ok) { throw new Error(data.error || "Помилка збереження"); }
   return data;
 }
 
 function reloadKeepingScroll() {
-  try { sessionStorage.setItem("tl-scroll", String(window.scrollY)); } catch (e) { /* немає сховища */ }
+  try { sessionStorage.setItem("tl-scroll", String(window.scrollY)); } catch (e) { /* no storage */ }
   location.reload();
 }
 
@@ -129,10 +129,10 @@ function reloadKeepingScroll() {
       sessionStorage.removeItem("tl-scroll");
       window.addEventListener("load", () => window.scrollTo(0, Number(y)));
     }
-  } catch (e) { /* немає сховища */ }
+  } catch (e) { /* no storage */ }
 })();
 
-/* ---------------- Розклад ---------------- */
+/* ---------------- Schedule ---------------- */
 function initSchedule() {
   const dlg = document.getElementById("mark");
   const form = document.getElementById("mark-form");
@@ -315,13 +315,13 @@ function initSchedule() {
   });
 }
 
-/* ---------------- Учні ---------------- */
+/* ---------------- Students ---------------- */
 function initStudents() {
   const titleOf = (el) => el.closest("[data-title]")?.dataset.title;
 
   let pending = false;
   async function post(url, body, reload = true, btn = null) {
-    if (pending && reload) return;            // друге натискання, поки сервер ще думає
+    if (pending && reload) return;            // a second click while the server is still busy
     pending = reload;
     if (btn) btn.disabled = true;
     const done = reload ? busy("Зберігаю… сторінка оновиться сама") : null;
@@ -382,7 +382,7 @@ function initStudents() {
   });
 }
 
-/* ---------------- Адмін: вчитель ---------------- */
+/* ---------------- Admin: teacher ---------------- */
 function initAdminTeacher() {
   const out = document.getElementById("parent-price");
   const num = (v) => Number(String(v).replace(",", ".").replace(/\s/g, ""));
@@ -418,7 +418,7 @@ function initAdminTeacher() {
   }
 }
 
-/* ---------------- Місяць: копіювання ---------------- */
+/* ---------------- Month: copying ---------------- */
 function initMonthCopy() {
   const btn = document.getElementById("copy-month");
   const src = document.getElementById("month-data");
@@ -502,7 +502,7 @@ function initMonthCopy() {
       }
       toast("Скопійовано");
     } catch (e) {
-      // запасний шлях для старих браузерів
+      // fallback for old browsers
       const ta = document.createElement("textarea");
       ta.value = text;
       document.body.append(ta);

@@ -1,7 +1,7 @@
-"""Демо-режим для локальної перевірки без Google: тестові уроки й таблиця в пам'яті.
+"""Demo mode for local checks without Google: test lessons and an in-memory sheet.
 
-Вмикається лише командою `tutorledger demo` (слухає тільки 127.0.0.1, окрема база).
-Усі імена, телефони й реквізити тут вигадані.
+Enabled only by `tutorledger demo` (listens on 127.0.0.1 only, separate database).
+All names, phone numbers and payout details here are made up.
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ OFFLINE = {"Анна 8 клас": "Кабінет 2", "Дарина та Вла�
            "Пробне: Олег": "Кабінет 1", "Софія 10 клас": "Кабінет 3", "Максим і Тарас": "Кабінет 3",
            "Пробне: Ліза": "Кабінет 3"}
 
-# календар → день тижня (0 = пн) → (година, хвилини, тривалість у хв, назва події)
+# calendar → weekday (0 = Mon) → (hour, minutes, duration in min, event title)
 SCHEDULES = {
     "cal1": {
         0: [(15, 30, 60, "Анна 8 клас"), (17, 0, 60, "Дарина та Влада")],
@@ -63,7 +63,7 @@ PIB = {
     "Тарас": ("Кравець Тарас Андрійович", "9"),
     "Єва": ("Савчук Єва Петрівна", "11"),
     "Ліза": ("Олійник Єлизавета Сергіївна", "8"),
-    # «Богдан», «Макар» і «Аня 8 клас» без ПІБ — щоб було видно попередження
+    # «Богдан», «Макар» and «Аня 8 клас» have no full name — so the warning is visible
 }
 TOPICS = ["Дроби", "Рівняння", "Відсотки", "Подібність трикутників", "Квадратні рівняння",
           "Площі фігур", "Степені", "Системи рівнянь", "Функції", "Підготовка до НМТ"]
@@ -99,7 +99,7 @@ def build_events(today: date) -> list[dict]:
             for h, m, minutes, title in weekly[d.weekday()]:
                 events.append(_event(f"{cal}-{d.isoformat()}-{h:02d}{m:02d}", title, _utc(d, h, m), minutes, cal))
             d += timedelta(days=1)
-    # Кілька уроків сьогодні від поточного часу — щоб працювала картка «Сьогодні першим».
+    # A few lessons today from the current time — so the "first today" card works.
     now = datetime.now(KYIV)
     for i, title in enumerate(["Анна 8 клас", "Ірина (1,5 год)"]):
         s = (now + timedelta(hours=1 + i * 2)).replace(minute=0, second=0, microsecond=0)
@@ -120,7 +120,7 @@ def seed(conn: sqlite3.Connection, today: date, secret: str, teachers: int = 2) 
     FAKE.calendars_list = _calendars()
     FAKE.event_list = build_events(today)
     if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
-        # події додаткових вчителів (--teachers) генеруються так само щоразу — інакше синхронізація їх «видалить»
+        # events of extra teachers (--teachers) are generated the same way every time — otherwise sync would "remove" them
         for r in conn.execute("SELECT calendar_id FROM users WHERE calendar_id LIKE 'demo-t%'"):
             FAKE.event_list += _extra_events(int(r["calendar_id"][6:]), today)
         _ensure_sheet(conn, today)
@@ -149,11 +149,11 @@ def seed(conn: sqlite3.Connection, today: date, secret: str, teachers: int = 2) 
 
     t1 = conn.execute("SELECT id FROM users WHERE email=?", (TUTOR_EMAIL,)).fetchone()["id"]
     t2 = conn.execute("SELECT id FROM users WHERE email=?", (TUTOR2_EMAIL,)).fetchone()["id"]
-    # Ліза після пробного стала постійною — для статистики конверсії
+    # Ліза became a regular student after her trial — for the conversion stats
     conn.execute("UPDATE children SET status='regular', goals='Підтягнути алгебру' WHERE name='Ліза'")
     conn.execute("UPDATE children SET level='Слабка база з дробів', goals='Не відставати від класу', "
                  "parent_name='Бондар Ірина', parent_phone='050 000 00 01' WHERE name='Олег'")
-    # Виплати за попередній місяць: першому вчителю повністю, другому частково
+    # Payouts for the previous month: the first teacher in full, the second in part
     py, pm = add_months(today.year, today.month, -1)
     from .stats import payroll
     for uid, part in ((t1, 1.0), (t2, 0.6)):
@@ -173,7 +173,7 @@ def seed(conn: sqlite3.Connection, today: date, secret: str, teachers: int = 2) 
     _ensure_sheet(conn, today)
 
 
-# --- Багато вчителів (tutorledger demo --teachers 30): перевірити, як інтерфейс тримає великий центр ---------
+# --- Many teachers (tutorledger demo --teachers 30): check how the UI copes with a large center ---------
 
 EXTRA_FIRST = ["Олена", "Ірина", "Наталія", "Оксана", "Тетяна", "Світлана", "Юлія", "Мар'яна", "Катерина", "Анастасія",
                "Андрій", "Олександр", "Максим", "Дмитро", "Сергій", "Віктор", "Роман", "Ігор", "Павло", "Богдана"]
@@ -191,7 +191,7 @@ GIRLS = {"Аліна", "Вероніка", "Дарія", "Злата", "Карі
 
 
 def _extra_plan(i: int) -> dict:
-    """Вигаданий вчитель №i: ім'я, ставки й тижневий розклад. Детерміновано — однаково при кожному запуску."""
+    """Made-up teacher no. i: name, rates and weekly schedule. Deterministic — the same on every run."""
     rnd = random.Random(1000 + i)
     kids = rnd.sample(KIDS, rnd.randint(8, 16))
     titles, j = [], 0
@@ -248,7 +248,7 @@ def _add_extra_teacher(conn: sqlite3.Connection, i: int, today: date) -> None:
     sync_calendar(conn, user, FAKE, today)
     rnd = plan["rnd"]
     for kid in plan["kids"]:
-        if rnd.random() < 0.9:          # кожен десятий — ще без ПІБ, як у житті
+        if rnd.random() < 0.9:          # every tenth has no full name yet, like in real life
             conn.execute("UPDATE children SET full_name=?, grade=? WHERE user_id=? AND name=?",
                          (f"{rnd.choice(KID_LAST)} {kid} {rnd.choice(KID_MID_F if kid in GIRLS else KID_MID_M)}", str(rnd.randint(5, 11)), user["id"], kid))
     _mark_past(conn, user["id"], today)
@@ -263,7 +263,7 @@ def _fill_children(conn: sqlite3.Connection, user_id: int) -> None:
 
 
 def _mark_past(conn: sqlite3.Connection, user_id: int, today: date) -> None:
-    """Минулі уроки позначені, крім останніх двох днів; є скасування, пізні скасування й відсутні."""
+    """Past lessons are marked except the last two days; there are cancellations, late cancellations and absences."""
     now_utc = _iso(datetime.now(timezone.utc))
     cutoff = _iso(_utc(today - timedelta(days=2), 0, 0))
     past = conn.execute(
@@ -271,7 +271,7 @@ def _mark_past(conn: sqlite3.Connection, user_id: int, today: date) -> None:
         (user_id, now_utc),
     ).fetchall()
     children = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM children WHERE user_id=?", (user_id,))}
-    who = conn.execute("SELECT email FROM users WHERE id=?", (user_id,)).fetchone()["email"]   # автор позначок у журналі змін
+    who = conn.execute("SELECT email FROM users WHERE id=?", (user_id,)).fetchone()["email"]   # author of the marks in the change log
     for i, e in enumerate(past):
         if e["start_utc"] >= cutoff:
             continue
@@ -292,7 +292,7 @@ def _mark_past(conn: sqlite3.Connection, user_id: int, today: date) -> None:
 
 
 def _ensure_sheet(conn: sqlite3.Connection, today: date) -> None:
-    """Тестова «Облік уроків» у пам'яті: попередній місяць як шаблон, частина учнів уже є."""
+    """An in-memory test «Облік уроків»: the previous month as the template, some students already there."""
     if FAKE.tabs:
         return
     prev = today.replace(day=1) - timedelta(days=1)

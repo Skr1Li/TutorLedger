@@ -1,4 +1,4 @@
-"""Статистика школи для адміністратора та облік виплат вчителям."""
+"""School statistics for the admin and teacher payroll."""
 from __future__ import annotations
 
 import json
@@ -16,12 +16,12 @@ HEAT_HOURS = list(range(8, 22))   # 8:00–21:59
 HISTORY_DAYS = 730
 
 
-# --- Виплати ---------------------------------------------------------------------
+# --- Payroll -------------------------------------------------------------------------
 
 @dataclass
 class Payroll:
-    accrued: float        # підтверджена ЗП за місяць
-    planned: float        # ще не позначені уроки
+    accrued: float        # confirmed pay for the month
+    planned: float        # lessons not marked yet
     paid: float
     payouts: list[sqlite3.Row]
 
@@ -56,7 +56,7 @@ def payroll(conn: sqlite3.Connection, user: sqlite3.Row, year: int, month: int,
     return Payroll(rep.earned, rep.planned, round(sum(r["amount"] for r in rows), 2), rows)
 
 
-# --- Реквізити -------------------------------------------------------------------
+# --- Payout details ------------------------------------------------------------------
 
 DETAIL_FIELDS = [("recipient", "Отримувач (ПІБ або ФОП)"), ("iban", "IBAN"), ("card", "Номер картки"),
                  ("bank", "Банк"), ("tax_id", "ІПН / РНОКПП"), ("note", "Примітка")]
@@ -87,7 +87,7 @@ def mask(value: str) -> str:
     return "•••• " + digits[-4:]
 
 
-# --- Статистика школи ---------------------------------------------------------------
+# --- School statistics -------------------------------------------------------------------
 
 @dataclass
 class TeacherStats:
@@ -97,12 +97,12 @@ class TeacherStats:
     cancelled: int = 0
     late_paid: int = 0
     unmarked: int = 0
-    hours: float = 0.0              # заплановані + проведені (без скасованих), години вчителя
+    hours: float = 0.0              # planned + done (without cancelled), teacher hours
     hours_per_week: float = 0.0
     children: int = 0
     trials: int = 0
     trials_converted: int = 0
-    unconfirmed: int = 0            # назви з календаря, ще не зіставлені з таблицею
+    unconfirmed: int = 0            # calendar titles not matched to the sheet yet
     online: int = 0
     offline: int = 0
     earned: float = 0.0
@@ -140,14 +140,14 @@ class SchoolStats:
     trials: int = 0
     trials_converted: int = 0
     avg_group: float = 0.0
-    heat: list[list[int]] = field(default_factory=list)     # 7 днів × HEAT_HOURS
+    heat: list[list[int]] = field(default_factory=list)     # 7 days × HEAT_HOURS
     heat_max: int = 0
-    trend: list[dict] = field(default_factory=list)          # 6 місяців
+    trend: list[dict] = field(default_factory=list)          # 6 months
 
 
 def confirmed_child_ids(conn: sqlite3.Connection, user_id: int, history: list[Lesson]) -> set[int]:
-    """Хто справді учень: зіставлений з рядком таблиці (є ПІБ), пробний або мав проведений урок.
-    Решта назв з календаря («Манікюр», «Екзамен», власні пари) дітьми не рахуються."""
+    """Who is really a student: matched to a sheet row (has a full name), on trial, or had a done lesson.
+    Other calendar titles («Манікюр», «Екзамен», the teacher's own classes) do not count as children."""
     ids = {r["id"] for r in conn.execute(
         "SELECT id FROM children WHERE user_id=? AND (full_name<>'' OR status='trial')", (user_id,))}
     for lesson in history:
@@ -157,7 +157,7 @@ def confirmed_child_ids(conn: sqlite3.Connection, user_id: int, history: list[Le
 
 
 def month_children(lessons: list[Lesson], confirmed: set[int]) -> tuple[set[int], set[int]]:
-    """(учні з уроками цього місяця, назви з уроками цього місяця, які ще не підтверджені як учні)."""
+    """(students with lessons this month, titles with lessons this month not yet confirmed as students)."""
     real, unknown = set(), set()
     for lesson in lessons:
         if lesson.status == "cancelled" and not lesson.late_paid:
@@ -283,7 +283,7 @@ def school_stats(conn: sqlite3.Connection, year: int, month: int, now) -> School
     return st
 
 
-# --- Карта навантаження (день тижня × година початку) --------------------------------------
+# --- Busy map (weekday × start hour) ------------------------------------------------------
 
 HEAT_DAYS = ["Понеділок", "Вівторок", "Середа", "Четвер", "П'ятниця", "Субота", "Неділя"]
 HEAT_DAYS_IN = ["у понеділок", "у вівторок", "у середу", "у четвер", "у п'ятницю", "у суботу", "у неділю"]
@@ -295,9 +295,9 @@ def _dec(x: float) -> str:
 
 
 def heat_view(heat: list[list[int]], year: int, month: int) -> dict:
-    """Карта для людей: не «уроків за місяць» (місяць має 4 або 5 понеділків), а скільки уроків у середньому
-    починається щотижня в цей день і годину. Плюс підказки, підсумок за день, легенда й висновок одним реченням.
-    Розкладка подвійна: на широкому екрані дні — рядки, на телефоні — стовпці (row/col і prow/pcol)."""
+    """The map for people: not "lessons per month" (a month has 4 or 5 Mondays) but how many lessons on average
+    start every week on that day and hour. Plus hints, a per-day total, a legend and a one-sentence takeaway.
+    Two layouts: on a wide screen days are rows, on a phone they are columns (row/col and prow/pcol)."""
     ndays = last_day(year, month)
     times = [sum(1 for d in range(1, ndays + 1) if date(year, month, d).weekday() == wd) for wd in range(7)]
     avg = [[v / times[d] for v in row] for d, row in enumerate(heat)]
@@ -314,17 +314,17 @@ def heat_view(heat: list[list[int]], year: int, month: int) -> dict:
                    else f"{when}\nбез уроків")
             cls = " ".join(c for c in (
                 "k1" if a >= 0.65 else "", "k2" if a >= 0.75 else "",
-                "l" if i < 3 else "r" if i > nh - 4 else "",            # підказка біля краю не вилазить за екран
+                "l" if i < 3 else "r" if i > nh - 4 else "",            # a hint near the edge must not stick out of the screen
                 "pl" if d < 2 else "pr" if d > 4 else "") if c)
             cells.append({"label": _dec(v) if n else "", "a": a, "tip": tip, "cls": cls, "n": n,
                           "row": d + 2, "col": i + 2, "prow": i + 2, "pcol": d + 2})
-    day_avg = [sum(r) for r in avg]                                  # уроків за такий день у середньому
-    hour_week = [sum(avg[d][i] for d in range(7)) for i in range(nh)]  # уроків на тиждень, що стартують о цій годині
+    day_avg = [sum(r) for r in avg]                                  # lessons on such a day on average
+    hour_week = [sum(avg[d][i] for d in range(7)) for i in range(nh)]  # lessons per week starting at this hour
     if top:
         bd = max(range(7), key=lambda d: day_avg[d])
         bh = max(range(nh), key=lambda i: hour_week[i])
         h = HEAT_HOURS[bh]
-        span = f"{h}:00\u2060–\u2060{h + 1}:00"   # «16:00–17:00» не розривається між рядками
+        span = f"{h}:00\u2060–\u2060{h + 1}:00"   # «16:00–17:00» must not break across lines
         insight = (f"Найбільше уроків {HEAT_DAYS_IN[bd]} — у середньому {_dec(day_avg[bd])} за день. "
                    f"Найпопулярніший час — {span}: ≈{_dec(hour_week[bh])} ур. на тиждень.")
     else:
@@ -344,7 +344,7 @@ def heat_view(heat: list[list[int]], year: int, month: int) -> dict:
 
 
 def heat_counts(lessons: list[Lesson]) -> list[list[int]]:
-    """Скільки уроків стартує в кожен день тижня й годину (як у school_stats: без скасованих)."""
+    """How many lessons start on each weekday and hour (as in school_stats: without cancelled ones)."""
     heat = [[0] * len(HEAT_HOURS) for _ in range(7)]
     for l in lessons:
         if l.status != "cancelled" and l.start.hour in HEAT_HOURS:
@@ -352,12 +352,12 @@ def heat_counts(lessons: list[Lesson]) -> list[list[int]]:
     return heat
 
 
-# --- Місяць вчителя «як у таблиці» ----------------------------------------------------------
+# --- A teacher's month "like the sheet" ---------------------------------------------------
 
 def teacher_grid(lessons: list[Lesson], year: int, month: int, today: date) -> dict:
-    """Рядки — учні, стовпці — дні місяця, у клітинці — години, як у вкладці «Листопад» таблиці.
-    Рахується те саме, що журнал пише в таблицю: скасовані не входять (крім пізнього скасування сім'єю),
-    відсутні діти не оплачуються, непозначені уроки — «заплановано»."""
+    """Rows are students, columns are days of the month, a cell holds hours, as in the «Листопад» tab of the sheet.
+    Counted exactly as the journal writes the sheet: cancelled lessons are excluded (except late cancellations by
+    the family), absent children are not paid, unmarked lessons are "planned"."""
     ndays = last_day(year, month)
     rep = month_report(lessons, year, month)
     cells: dict[tuple[int, int], dict] = {}
@@ -413,11 +413,11 @@ def teacher_grid(lessons: list[Lesson], year: int, month: int, today: date) -> d
     }
 
 
-# --- «Потребує уваги»: непозначені уроки, учні, що зникли, часті скасування -----------------
+# --- "Needs attention": unmarked lessons, students who stopped coming, frequent cancellations -------
 
-GONE_AFTER_DAYS = 14      # після останнього проведеного уроку минуло стільки днів, а нових уроків немає
-GONE_LOOKBACK_DAYS = 60   # …і дитина ходила не раніше, ніж стільки днів тому (давніх не згадуємо)
-CANCEL_WINDOW_DAYS = 30   # скасування й пропуски рахуємо за останні 30 днів
+GONE_AFTER_DAYS = 14      # this many days have passed since the last done lesson, and there are no new lessons
+GONE_LOOKBACK_DAYS = 60   # …and the child attended no earlier than this many days ago (older ones are not mentioned)
+CANCEL_WINDOW_DAYS = 30   # cancellations and absences are counted over the last 30 days
 CANCEL_MIN = 2
 
 
@@ -426,10 +426,10 @@ def _teachers(conn: sqlite3.Connection) -> list[sqlite3.Row]:
 
 
 def attention(conn: sqlite3.Connection, now: datetime) -> dict:
-    """Що варто перевірити адміністратору сьогодні (незалежно від місяця, який він переглядає)."""
+    """What the admin should check today (regardless of the month being viewed)."""
     today = now.date()
     start = today - timedelta(days=GONE_LOOKBACK_DAYS + 31)
-    end = today + timedelta(days=45)            # заплановані уроки наперед — щоб не вважати «зниклим» того, хто ще прийде
+    end = today + timedelta(days=45)            # planned lessons ahead — so someone who is still coming is not counted as "gone"
     unmarked, gone, cancels = [], [], []
     for u in _teachers(conn):
         lessons = load_lessons(conn, u, start, end)
@@ -476,7 +476,7 @@ def attention(conn: sqlite3.Connection, now: datetime) -> dict:
             "gone": gone, "cancels": cancels[:10]}
 
 
-# Сортування таблиці вчителів на сторінці статистики: ключ → (підпис, функція)
+# Sorting of the teachers table on the stats page: key → (label, function)
 TEACHER_SORTS = {
     "name": ("за ім'ям", lambda t: ((t.user["name"] or t.user["email"]).casefold(),)),
     "unmarked": ("спершу з непозначеними", lambda t: (-t.unmarked, (t.user["name"] or "").casefold())),

@@ -1,4 +1,4 @@
-"""Команди: serve, cron (для таймера systemd), scheduler (для Docker), sync-now."""
+"""Commands: serve, cron (for the systemd timer), scheduler (for Docker), sync-now."""
 from __future__ import annotations
 
 import argparse
@@ -29,7 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    # запити до Google не пишемо: там адреси календарів і зайвий шум
+    # Google requests are not logged: they contain calendar addresses and are noise
     logging.getLogger("httpx").setLevel(logging.WARNING)
     if args.cmd == "demo":
         return run_demo(args.port, args.reset, args.teachers)
@@ -73,8 +73,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def run_scheduler(settings, every: int) -> int:
-    """Замість таймера systemd (у Docker його немає). Дата останнього запуску лежить у теці даних,
-    тож після перезапуску контейнера того ж вечора таблиці вдруге не оновлюються."""
+    """Replaces the systemd timer (Docker has none). The date of the last run is kept in the data folder,
+    so after a container restart on the same evening the sheets are not updated twice."""
     import signal
     import threading
 
@@ -126,7 +126,7 @@ def run_demo(port: int, reset: bool, teachers: int = 2) -> int:
     if reset:
         for f in data_dir.glob("tutorledger.sqlite3*"):
             f.unlink()
-    # постійний ключ демо, щоб зашифровані реквізити читалися після перезапуску
+    # a persistent demo key, so encrypted payout details stay readable after a restart
     key_file = data_dir / "secret"
     if not key_file.exists():
         key_file.write_text(secrets.token_urlsafe(32))

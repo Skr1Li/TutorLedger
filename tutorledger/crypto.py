@@ -1,4 +1,4 @@
-"""Шифрування refresh-токенів Google у базі (ключ виводиться з SECRET_KEY)."""
+"""Encryption of Google refresh tokens in the database (the key is derived from SECRET_KEY)."""
 from __future__ import annotations
 
 import base64

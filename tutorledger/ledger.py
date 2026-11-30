@@ -1,4 +1,4 @@
-"""Предметна логіка: учні й групи, уроки, оплата, звіт за місяць."""
+"""Domain logic: students and groups, lessons, pay, the month report."""
 from __future__ import annotations
 
 import calendar
@@ -24,10 +24,10 @@ PALETTE = ["#4F7CAC", "#C0504D", "#9BBB59", "#8064A2", "#F79646", "#2C9C9C", "#B
 CANCELLED_BY = {"student": "учень", "parents": "батьки", "tutor": "я"}
 
 
-# --- Учні та назви -------------------------------------------------------------
+# --- Students and titles -----------------------------------------------------------
 
 def ensure_title(conn: sqlite3.Connection, user_id: int, title: str) -> int:
-    """Створює запис для нової назви події: розбирає дітей і години в дужках."""
+    """Creates the record for a new event title: parses the children and the hours in brackets."""
     key = normalize(title)
     row = conn.execute(
         "SELECT id FROM titles WHERE user_id=? AND title_key=?", (user_id, key)
@@ -62,7 +62,7 @@ def find_or_create_child(conn: sqlite3.Connection, user_id: int, name: str, stat
 
 
 def tidy_children(conn: sqlite3.Connection, user_id: int) -> None:
-    """Прибирає «(онлайн)» з імен, зливає дублікати, що з'явилися через це, і бере клас з імені."""
+    """Strips «(онлайн)» from names, merges the duplicates this creates, and takes the grade from the name."""
     rows = conn.execute("SELECT id, name, grade FROM children WHERE user_id=? ORDER BY id", (user_id,)).fetchall()
     by_key: dict[str, int] = {}
     for r in rows:
@@ -90,13 +90,13 @@ def canonical_title_id(conn: sqlite3.Connection, title_id: int) -> int:
 
 
 def merge_titles(conn: sqlite3.Connection, user_id: int, source_id: int, target_id: int) -> None:
-    """«Аня 8 клас» → «Анна 8 клас»: події джерела рахуються як цільова назва."""
+    """«Аня 8 клас» → «Анна 8 клас»: the source title's events count as the target title."""
     target_id = canonical_title_id(conn, target_id)
     if source_id == target_id:
         return
     conn.execute("UPDATE titles SET alias_of=? WHERE user_id=? AND id=?", (target_id, user_id, source_id))
     conn.execute("UPDATE titles SET alias_of=? WHERE user_id=? AND alias_of=?", (target_id, user_id, source_id))
-    # Діти, що лишилися лише в джерелі, і так самі, що й у цілі (за позицією) — переносимо.
+    # Children left only in the source are the same as in the target (by position) — move them over.
     src = [r["child_id"] for r in conn.execute(
         "SELECT child_id FROM title_members WHERE title_id=? ORDER BY position", (source_id,))]
     dst = [r["child_id"] for r in conn.execute(
@@ -114,7 +114,7 @@ def merge_children(conn: sqlite3.Connection, user_id: int, source_id: int, targe
     dst = conn.execute("SELECT * FROM children WHERE id=? AND user_id=?", (target_id, user_id)).fetchone()
     if not src or not dst:
         return
-    # ПІБ і клас не губимо: якщо в цілі порожньо, беремо з джерела.
+    # Do not lose the full name and grade: if the target has none, take them from the source.
     conn.execute(
         "UPDATE children SET full_name=?, grade=? WHERE id=?",
         (dst["full_name"] or src["full_name"], dst["grade"] or src["grade"], target_id),
@@ -136,9 +136,9 @@ def is_orphan(conn: sqlite3.Connection, child_id: int) -> bool:
     return conn.execute("SELECT 1 FROM title_members WHERE child_id=? LIMIT 1", (child_id,)).fetchone() is None
 
 
-# --- Уроки ---------------------------------------------------------------------
+# --- Lessons -------------------------------------------------------------------------
 
-# Пізнє скасування з боку сім'ї оплачується повністю; якщо скасував вчитель — ні.
+# A late cancellation by the family is paid in full; one by the teacher is not.
 PAID_LATE_BY = ("student", "parents")
 FORMATS = {"online": "Онлайн", "offline": "Очно"}
 
@@ -151,7 +151,7 @@ class LessonMember:
     grade: str
     hours: float
     absent: bool = False
-    absent_late: bool = False   # пізно скасував(ла) свою участь — оплачується
+    absent_late: bool = False   # cancelled their own participation late — paid
     status: str = "regular"     # regular | trial | declined
 
 
@@ -162,7 +162,7 @@ class Lesson:
     title_id: int
     display_title: str
     color: str
-    start: datetime  # Київ
+    start: datetime  # Kyiv
     end: datetime
     status: str | None
     cancelled_by: str | None
@@ -170,18 +170,18 @@ class Lesson:
     trial: bool
     topic: str
     note: str
-    rate: float                 # оплата вчителю за годину з дитини
+    rate: float                 # teacher pay per hour per child
     members: list[LessonMember] = field(default_factory=list)
     homework: str = ""
     next_plan: str = ""
-    format: str | None = None   # online | offline | None (невідомо)
+    format: str | None = None   # online | offline | None (unknown)
     format_override: str | None = None
     meet_url: str = ""
     board_url: str = ""
     location: str = ""
-    share: float = 0.5          # частка школи від ціни для батьків
+    share: float = 0.5          # the school's share of the parent price
     prev: "Lesson | None" = None
-    changed_by: str = ""        # email того, хто востаннє змінив позначку
+    changed_by: str = ""        # email of whoever last changed the mark
 
     @property
     def is_group(self) -> bool:
@@ -197,7 +197,7 @@ class Lesson:
 
     @property
     def display_hours(self) -> float:
-        """Години, які рахуються: для інд. уроку — з дужок у назві, якщо вони там є."""
+        """Hours that count: for an individual lesson — from brackets in the title, if present."""
         if len(self.members) == 1:
             return self.members[0].hours
         return self.duration_hours
@@ -208,17 +208,17 @@ class Lesson:
 
     @property
     def late_paid(self) -> bool:
-        """Пізнє скасування учнем або батьками — оплачується повністю."""
+        """A late cancellation by the student or parents — paid in full."""
         return self.status == "cancelled" and self.late and self.cancelled_by in PAID_LATE_BY
 
     @property
     def confirmed(self) -> bool:
-        """Урок позначено і він іде в ЗП як підтверджений (проведено або пізнє скасування сім'єю)."""
+        """The lesson is marked and counts towards pay as confirmed (done or cancelled late by the family)."""
         return self.status == "done" or self.late_paid
 
     def paid_members(self) -> list[LessonMember]:
-        """Хто входить у ЗП. Скасовані — ніхто (крім пізнього скасування сім'єю), відсутні — ні,
-        але дитина, що пізно скасувала участь у груповому уроці, оплачується."""
+        """Who is included in pay. Cancelled — nobody (except a late cancellation by the family), absent — no,
+        but a child who cancelled their part of a group lesson late is paid."""
         if self.status == "cancelled":
             return list(self.members) if self.late_paid else []
         if self.status == "done":
@@ -231,7 +231,7 @@ class Lesson:
 
     @property
     def parent_rate(self) -> float:
-        """Ціна для батьків за годину з дитини, округлена до гривні."""
+        """Parent price per hour per child, rounded to whole hryvnias."""
         return float(round(self.rate / (1 - self.share))) if self.share < 1 else self.rate
 
     @property
@@ -283,7 +283,7 @@ def load_lessons(
     conn: sqlite3.Connection, user: sqlite3.Row, start: date, end_exclusive: date, include_hidden: bool = False
 ) -> list[Lesson]:
     a, b = kyiv_range_utc(start, end_exclusive)
-    # Назви зіставляємо в Python, бо normalize() не виразити в SQL.
+    # Titles are matched in Python because normalize() cannot be expressed in SQL.
     titles = {r["title_key"]: r for r in conn.execute("SELECT * FROM titles WHERE user_id=?", (user["id"],))}
     by_id = {r["id"]: r for r in titles.values()}
     members_cache: dict[int, list[sqlite3.Row]] = {}
@@ -304,7 +304,7 @@ def load_lessons(
 
     share = float(user["share_pct"] if "share_pct" in user.keys() else 50) / 100
     lessons: list[Lesson] = []
-    # Усе, що залежить лише від тексту назви, рахуємо раз на назву: щотижневий урок повторюється десятки разів.
+    # Everything that depends only on the title text is computed once per title: a weekly lesson repeats dozens of times.
     per_title: dict[str, tuple] = {}
     name_key: dict[int, str] = {}
     for e in conn.execute(
@@ -318,7 +318,7 @@ def load_lessons(
         if info is None:
             t = titles.get(normalize(e["title"]))
             canon = by_id.get(canonical_title_id(conn, t["id"]), t) if t is not None else None
-            # Години з дужок беремо з назви саме цієї події, якщо вони там є.
+            # Hours in brackets are taken from this particular event's title, if present.
             own = {normalize(m.name): m.hours for m in parse_title(e["title"]) if m.hours} if t is not None else {}
             info = per_title[e["title"]] = (canon, own, is_trial(e["title"]))
         canon, own_hours, title_trial = info
@@ -367,7 +367,7 @@ def load_lessons(
 
 
 def attach_previous(conn: sqlite3.Connection, user: sqlite3.Row, lessons: list[Lesson], days: int = 180) -> None:
-    """Для картки «Перед уроком»: попередній проведений урок цієї ж назви (учня чи групи)."""
+    """For the "before the lesson" card: the previous done lesson with the same title (student or group)."""
     if not lessons:
         return
     first = min(lesson.day for lesson in lessons)
@@ -420,7 +420,7 @@ def save_mark(
                 "INSERT OR IGNORE INTO absences(user_id, event_id, child_id, late) VALUES (?,?,?,?)",
                 (user_id, event_id, cid, int(cid in late_set)),
             )
-    # журнал змін: що саме відрізняється від попередньої позначки
+    # change log: what exactly differs from the previous mark
     what = []
     prev = dict(before) if before else {}
     new_vals = {"status": status, "cancelled_by": cancelled_by, "late": int(late), "trial": int(trial),
@@ -441,13 +441,13 @@ def save_mark(
                      (user_id, event_id, status, cancelled_by, int(late), ", ".join(what), changed_by))
 
 
-# --- Звіт за місяць ----------------------------------------------------------------
+# --- Month report ----------------------------------------------------------------------
 
 @dataclass
 class MonthPart:
-    """Де саме займалась дитина: індивідуально або в конкретній групі."""
+    """Where the child studied: individually or in a particular group."""
     title_id: int
-    group: str                 # '' — індивідуально; інакше назва групи
+    group: str                 # '' — individual; otherwise the group title
     dates: list[date] = field(default_factory=list)
     late_dates: list[date] = field(default_factory=list)
     hours: float = 0.0
@@ -468,13 +468,13 @@ class ChildMonth:
     full_name: str
     grade: str
     done_dates: list[date] = field(default_factory=list)
-    late_dates: list[date] = field(default_factory=list)   # пізні скасування, що оплачуються
+    late_dates: list[date] = field(default_factory=list)   # late cancellations that are paid
     hours_ind: float = 0.0
     hours_grp: float = 0.0
     amount: float = 0.0
     planned_hours: float = 0.0
     planned_amount: float = 0.0
-    parts: dict[int, MonthPart] = field(default_factory=dict)   # title_id → частина
+    parts: dict[int, MonthPart] = field(default_factory=dict)   # title_id → part
 
     def sorted_parts(self) -> list[MonthPart]:
         return sorted(self.parts.values(), key=lambda p: (bool(p.group), p.group.casefold()))
@@ -485,13 +485,13 @@ class MonthReport:
     year: int
     month: int
     children: list[ChildMonth]
-    earned: float           # ЗП вчителя: підтверджено (проведені + пізні скасування сім'єю)
-    planned: float          # ЗП вчителя: ще не позначені
+    earned: float           # teacher pay: confirmed (done + late cancellations by the family)
+    planned: float          # teacher pay: not marked yet
     earned_first_half: float
     planned_first_half: float
-    revenue: float = 0.0          # ціна для батьків за підтверджені
+    revenue: float = 0.0          # parent price for confirmed lessons
     revenue_planned: float = 0.0
-    school: float = 0.0           # частка школи з підтверджених
+    school: float = 0.0           # the school's share of confirmed lessons
 
     @property
     def total(self) -> float:
@@ -542,7 +542,7 @@ def month_report(lessons: list[Lesson], year: int, month: int) -> MonthReport:
 
 
 def export_rows(lessons: list[Lesson], year: int, month: int) -> list[list]:
-    """Дані для таблиці: [ПІБ, дата або «план», тип, години]."""
+    """Rows for export: [full name, date or «план», type, hours]."""
     out: list[list] = []
     plan: dict[tuple[str, str], float] = defaultdict(float)
     for lesson in lessons:

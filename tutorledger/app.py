@@ -1,4 +1,4 @@
-"""Вебзастосунок «Журнал уроків»."""
+"""The «Журнал уроків» web app."""
 from __future__ import annotations
 
 import csv
@@ -32,8 +32,8 @@ from .ledger import (
 log = logging.getLogger("tutorledger")
 HERE = Path(__file__).parent
 CAL_STALE = timedelta(minutes=10)
-LOG_SHOWN = 5     # історія оновлень таблиці: стільки видно одразу
-LOG_LIMIT = 50    # …і стільки найбільше відкривається кнопкою
+LOG_SHOWN = 5     # sheet update history: shown right away
+LOG_LIMIT = 50    # …and the most that opens behind the button
 
 
 class NeedLogin(Exception):
@@ -48,8 +48,8 @@ class Forbidden(Exception):
 class Ctx:
     viewer: sqlite3.Row
     owner: sqlite3.Row
-    teachers: list = field(default_factory=list)   # для перемикача журналів (лише адмінам)
-    session_id: int = 0                           # поточний сеанс (пристрій) того, хто увійшов
+    teachers: list = field(default_factory=list)   # for the journal switcher (admins only)
+    session_id: int = 0                           # current session (device) of whoever is signed in
 
     @property
     def readonly(self) -> bool:
@@ -61,7 +61,7 @@ class Ctx:
 
     @property
     def can_edit(self) -> bool:
-        """Свій журнал — завжди; чужий — лише адміністратор (усе, крім вибору календарів вчителя)."""
+        """Your own journal — always; someone else's — admins only (everything except choosing the teacher's calendars)."""
         return not self.readonly or self.is_admin
 
 
@@ -77,8 +77,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
-    # На робочому сервері шаблони читаються один раз: інакше під час оновлення новий шаблон
-    # може підхопитися раніше за новий код (так було з фільтром plural).
+    # On the production server templates are read once: otherwise during an update a new template
+    # could be picked up before the new code (this happened with the plural filter).
     templates.env.auto_reload = settings.demo
     templates.env.filters["hours"] = fmt_hours
     templates.env.filters["money"] = fmt_money
@@ -95,10 +95,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def db() -> sqlite3.Connection:
         return connect(settings.db_path)
 
-    # --- службове ---------------------------------------------------------------
+    # --- service -------------------------------------------------------------------
     @app.middleware("http")
     async def same_origin(request: Request, call_next):
-        # Друга лінія захисту від CSRF (перша — кука SameSite=Lax): POST лише з нашої адреси.
+        # Second line of CSRF defence (the first is the SameSite=Lax cookie): POST only from our own origin.
         if request.method == "POST":
             origin = request.headers.get("origin")
             if origin and origin != base_origin:
@@ -123,7 +123,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.exception_handler(sqlite3.OperationalError)
     async def _db_busy(request: Request, exc: sqlite3.OperationalError):
-        """База зайнята довгим записом (повільний диск): зрозуміла сторінка замість «Internal Server Error»."""
+        """The database is held by a long write (slow disk): a clear page instead of «Internal Server Error»."""
         if "locked" not in str(exc) and "busy" not in str(exc):
             raise exc
         log.warning("database busy on %s %s", request.method, request.url.path)
@@ -147,7 +147,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         uid = request.session.get("uid")
         if not uid:
             if request.cookies.get("tl_session"):
-                # кука є, але Starlette її не прийняв: підпис не той (змінено SECRET_KEY) або минуло 60 днів
+                # there is a cookie, but Starlette rejected it: wrong signature (SECRET_KEY changed) or 60 days have passed
                 log.info("session cookie rejected on %s", request.url.path)
             raise NeedLogin()
         viewer = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
@@ -165,14 +165,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 raise NeedLogin()
             session_id = cur["id"]
             if touched:
-                # Starlette переписує куку лише коли сесія змінилась — так 60 днів рахуються від останнього візиту
+                # Starlette rewrites the cookie only when the session changes — this way the 60 days count from the last visit
                 request.session["seen"] = int(datetime.now(timezone.utc).timestamp())
         else:
-            # кука з часів до сеансів: не викидаємо людину, а заводимо їй сеанс
+            # a cookie from before sessions existed: don't sign the person out, create a session for them
             try:
                 token = sessions.start(conn, uid, ua)
             except sqlite3.OperationalError:
-                token = None   # база зайнята — спробуємо на наступному запиті
+                token = None   # database busy — try again on the next request
             session_id = 0
             if token:
                 request.session["sid"] = token
@@ -187,7 +187,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if as_uid:
                 owner = conn.execute("SELECT * FROM users WHERE id=?", (as_uid,)).fetchone() or viewer
             elif not viewer["calendar_id"] and teachers:
-                # адмін без власних уроків одразу бачить журнал першого вчителя
+                # an admin without lessons of their own sees the first teacher's journal right away
                 owner = next((t for t in teachers if t["calendar_id"]), teachers[0])
         return Ctx(viewer, owner, teachers, session_id)
 
@@ -210,7 +210,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return None
         last = user["last_cal_sync"]
         if not force and last:
-            # last_cal_sync пише SQLite datetime('now') — це UTC без поясу
+            # last_cal_sync is written by SQLite datetime('now') — UTC without a zone
             last_dt = datetime.fromisoformat(last).replace(tzinfo=timezone.utc)
             if datetime.now(timezone.utc) - last_dt < CAL_STALE:
                 return None
@@ -223,7 +223,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return f"Не вдалося оновити календар: {e}"
         return None
 
-    # --- вхід -------------------------------------------------------------------
+    # --- sign-in -------------------------------------------------------------------
     @app.get("/login", response_class=HTMLResponse)
     def login(request: Request, error: str = ""):
         return render(request, "login.html", None, error=error,
@@ -293,7 +293,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request.session.clear()
         return RedirectResponse("/login", status_code=303)
 
-    # --- пристрої (сеанси входу) ---------------------------------------------------------
+    # --- devices (sign-in sessions) ------------------------------------------------------
     @app.get("/sessions", response_class=HTMLResponse)
     def sessions_page(request: Request, msg: str = ""):
         conn = db()
@@ -322,7 +322,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             conn.close()
         return RedirectResponse("/sessions?msg=" + _q(msg), status_code=303)
 
-    # --- розклад ------------------------------------------------------------------
+    # --- schedule ------------------------------------------------------------------
     @app.get("/", response_class=HTMLResponse)
     def schedule(request: Request, view: str = "week", d: str = "", refresh: int = 0):
         conn = db()
@@ -377,7 +377,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if not exists:
                 return JSONResponse({"error": "Урок не знайдено"}, status_code=404)
             status = body.get("status") or None
-            editable(c)   # адмін у журналі вчителя може все те саме; changed_by покаже, хто змінив
+            editable(c)   # an admin in a teacher's journal can do the same; changed_by shows who made the change
             try:
                 with tx(conn):
                     save_mark(conn, c.owner["id"], body["event_id"], status=status,
@@ -397,7 +397,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             conn.close()
 
-    # --- учні ---------------------------------------------------------------------
+    # --- students ------------------------------------------------------------------
     @app.get("/students", response_class=HTMLResponse)
     def students(request: Request, hidden: int = 0):
         conn = db()
@@ -629,8 +629,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return RedirectResponse("/students/match?msg=" + _q(msg), status_code=303)
 
     def _hide_non_lesson(conn: sqlite3.Connection, uid: int, child_id: int, confirmed: set[int]) -> tuple[list, list]:
-        """Ховає назви з календаря, де є ця «дитина», якщо поруч немає жодного справжнього учня.
-        «Пані Марія, день народження» розбирається як двоє — ховаємо всю назву; справжню групу не чіпаємо."""
+        """Hides calendar titles containing this "child" if no real student is next to it.
+        «Пані Марія, день народження» parses as two people — the whole title is hidden; a real group is left alone."""
         hidden, kept = [], []
         rows = conn.execute(
             """SELECT t.id, t.title FROM titles t JOIN title_members tm ON tm.title_id=t.id
@@ -666,7 +666,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             conn.close()
 
-    # --- місяць -------------------------------------------------------------------
+    # --- month ---------------------------------------------------------------------
     @app.get("/month", response_class=HTMLResponse)
     def month(request: Request, y: int = 0, m: int = 0):
         conn = db()
@@ -716,7 +716,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return Response("﻿" + buf.getvalue(), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{name}.csv"'})
 
-    # --- таблиця --------------------------------------------------------------------
+    # --- sheet ---------------------------------------------------------------------
     @app.get("/sheet", response_class=HTMLResponse)
     def sheet_page(request: Request, msg: str = ""):
         conn = db()
@@ -771,7 +771,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         conn = db()
         try:
             c = ctx(request, conn)
-            c = Ctx(c.viewer, c.viewer, c.teachers)   # налаштовуємо лише себе
+            c = Ctx(c.viewer, c.viewer, c.teachers)   # only our own settings
             school, other, suggested, err = _list_calendars(c.viewer)
             selected = {x["id"] for x in cals_mod.user_calendars(c.viewer)}
             return render(request, "setup.html", c, school=school, other=other, suggested=suggested,
@@ -798,7 +798,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             conn.close()
         return RedirectResponse("/", status_code=303)
 
-    # --- налаштування ---------------------------------------------------------------
+    # --- settings ------------------------------------------------------------------
     @app.get("/settings", response_class=HTMLResponse)
     def settings_page(request: Request, warn: str = "", msg: str = ""):
         conn = db()
@@ -853,7 +853,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             conn.close()
         return RedirectResponse("/settings?msg=" + _q(msg), status_code=303)
 
-    # --- адміністрування ------------------------------------------------------------
+    # --- administration ------------------------------------------------------------
     def require_admin(request: Request, conn: sqlite3.Connection) -> Ctx:
         c = ctx(request, conn)
         if not c.is_admin:
@@ -887,7 +887,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/admin/load", response_class=HTMLResponse)
     def admin_load(request: Request, uid: int = 0, y: int = 0, m: int = 0):
-        """Навантаження одного вчителя: місяць «як у таблиці» і карта зайнятості."""
+        """One teacher's load: the month "like the sheet" and the busy map."""
         conn = db()
         try:
             c = require_admin(request, conn)
@@ -909,7 +909,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/admin/payroll.csv")
     def admin_payroll_csv(request: Request, y: int = 0, m: int = 0):
-        """Відомість ЗП за місяць для бухгалтера (Excel відкриває як таблицю). Реквізитів тут немає — лише суми."""
+        """Monthly payroll sheet for the accountant (Excel opens it as a table). No payout details — sums only."""
         conn = db()
         try:
             require_admin(request, conn)
@@ -937,7 +937,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/admin/log", response_class=HTMLResponse)
     def admin_log(request: Request, uid: int = 0):
-        """Журнал змін позначок: хто, коли і що змінив (останні 300)."""
+        """Change log of marks: who changed what and when (last 300)."""
         conn = db()
         try:
             c = require_admin(request, conn)
@@ -1080,12 +1080,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if not c.is_admin:
                 raise Forbidden()
             uid = int(form.get("user_id", 0) or 0)
-            # явний вибір «свого» журналу теж запам'ятовуємо, щоб не спрацював автовибір вчителя
+            # an explicit choice of one's "own" journal is remembered too, so the automatic teacher choice does not kick in
             request.session["as_uid"] = uid if uid else c.viewer["id"]
         finally:
             conn.close()
         nxt = str(form.get("next", "/"))
-        if not nxt.startswith("/") or nxt.startswith("//") or "\\" in nxt:   # браузер читає «/\evil.com» як «//evil.com»
+        if not nxt.startswith("/") or nxt.startswith("//") or "\\" in nxt:   # browsers read «/\evil.com» as «//evil.com»
             nxt = "/"
         return RedirectResponse(nxt, status_code=303)
 
@@ -1095,14 +1095,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/sw.js")
     def service_worker():
-        # з кореня сайту, щоб service worker керував усіма сторінками
+        # from the site root, so the service worker controls every page
         return Response((HERE / "static" / "sw.js").read_text(encoding="utf-8"),
                         media_type="application/javascript",
                         headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
 
     @app.get("/privacy", response_class=HTMLResponse)
     def privacy(request: Request):
-        # публічна сторінка: Google вимагає її для публікації OAuth-застосунку
+        # public page: Google requires it to publish the OAuth app
         return render(request, "privacy.html", None, contact_email=settings.contact_email)
 
     @app.get("/offline", response_class=HTMLResponse)
@@ -1146,16 +1146,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     return app
 
 
-# --- дрібниці ---------------------------------------------------------------------
+# --- small helpers ---------------------------------------------------------------
 
 def _initials(name: str) -> str:
-    """«Олена Коваль» → «ОК», «Вчитель (демо)» → «В»: літери для аватарки."""
+    """«Олена Коваль» → «ОК», «Вчитель (демо)» → «В»: letters for the avatar."""
     words = [w for w in re.split(r"[\s@._-]+", name or "") if w and w[0].isalpha()]
     return ("".join(w[0] for w in words[:2]) or "?").upper()
 
 
 def _plural(n: int, one: str, few: str, many: str) -> str:
-    """Українська множина: 1 дитина, 2 дитини, 5 дітей."""
+    """Ukrainian plural forms: 1 дитина, 2 дитини, 5 дітей."""
     n = abs(int(n))
     if n % 10 == 1 and n % 100 != 11:
         return one
@@ -1195,7 +1195,7 @@ def _report(row: sqlite3.Row | None) -> dict | None:
     data = json.loads(row["summary"])
     data["ok"] = bool(row["ok"])
     data["created_at"] = row["created_at"]
-    # created_at пише SQLite datetime('now') — UTC; людям показуємо київський час
+    # created_at is written by SQLite datetime('now') — UTC; people are shown Kyiv time
     data["when"] = datetime.fromisoformat(row["created_at"]).replace(tzinfo=timezone.utc).astimezone(KYIV) \
         .strftime("%d.%m.%Y %H:%M")
     data["trigger"] = row["trigger"]

@@ -1,11 +1,11 @@
-"""Запис журналу в Google Таблицю «Облік уроків» тієї ж форми, що й у центрі.
+"""Writes the journal into the «Облік уроків» Google Sheet in the center's own layout.
 
-Форма вкладки місяця (як у прикладі):
-  рядок 1: «Листопад» | … | Індив | Пара/група | Індив | Пара/група … | ЗП | … | ЗВІТИ | Графік | ЗП-блок
-  рядок 2: ПІБ | Клас | план | (дата дня 1) | | (дата дня 2) | | …
-  рядки 3…: учні; далі рядок «Пробне».
-Колонки знаходимо за заголовками, рядки — за ПІБ, тож переставлені чи видалені рядки
-таблицю не ламають. Формули, ручні значення, «ЗВІТИ» і «Графік» не чіпаємо.
+Layout of a month tab (as in the sample):
+  row 1: «Листопад» | … | Індив | Пара/група | Індив | Пара/група … | ЗП | … | ЗВІТИ | Графік | ЗП block
+  row 2: ПІБ | Клас | план | (date of day 1) | | (date of day 2) | | …
+  rows 3…: students; then the «Пробне» row.
+Columns are found by their headers and rows by full name, so moved or deleted rows do not break
+the sheet. Formulas, manual values, «ЗВІТИ» and «Графік» are never touched.
 """
 from __future__ import annotations
 
@@ -22,12 +22,12 @@ from .titles import normalize
 TRIAL_KEY = "__trial__"
 ROW_SEEN = "__row__"
 SERIAL_EPOCH = date(1899, 12, 30)
-PLANNED_COLOR = {"red": 0.29, "green": 0.53, "blue": 0.91}  # блакитний
+PLANNED_COLOR = {"red": 0.29, "green": 0.53, "blue": 0.91}  # light blue
 NORMAL_COLOR = {"red": 0.0, "green": 0.0, "blue": 0.0}
 MISSING_DAY_BG = {"red": 0.72, "green": 0.72, "blue": 0.72}
 ERRORS = ("#REF!", "#VALUE!", "#ERROR!", "#N/A", "#DIV/0!", "#NAME?", "#NUM!", "#NULL!")
 TEXT_FIELDS = "userEnteredFormat.textFormat.italic,userEnteredFormat.textFormat.foregroundColorStyle"
-MAX_COL = 120  # до колонки DP
+MAX_COL = 120  # up to column DP
 MAX_ROW = 400
 
 
@@ -60,11 +60,11 @@ def date_to_serial(d: date) -> int:
     return (d - SERIAL_EPOCH).days
 
 
-# --- Модель вкладки -------------------------------------------------------------------
+# --- Tab model -----------------------------------------------------------------------------
 
 @dataclass
 class Cell:
-    value: Any = None       # число, рядок або None
+    value: Any = None       # a number, a string or None
     formula: bool = False
     is_date: bool = False
     italic: bool = False
@@ -131,13 +131,13 @@ def parse_grid(data: dict) -> Grid:
 @dataclass
 class Layout:
     plan: tuple[int, int] | None
-    days: list[tuple[int, int]]           # 31 пар (інд, груп), позиційно
+    days: list[tuple[int, int]]           # 31 pairs (individual, group), by position
     totals: tuple[int, int] | None
     first_row: int
     trial_row: int | None
-    rows: dict[int, str]                    # індекс рядка → нормалізоване ПІБ
-    copy_segments: list[tuple[int, int]]    # колонки, які копіюємо в новий рядок
-    dates: dict[int, date] = field(default_factory=dict)  # номер дня → дата з рядка 2
+    rows: dict[int, str]                    # row index → normalised full name
+    copy_segments: list[tuple[int, int]]    # columns copied into a new row
+    dates: dict[int, date] = field(default_factory=dict)  # day number → date from row 2
 
     def day_cols(self, day: int) -> tuple[int, int]:
         return self.days[day - 1]
@@ -203,18 +203,18 @@ def detect_layout(grid: Grid) -> Layout:
         (c for c in range(end + 1, width + 8) if grid.text(0, c).casefold().startswith("зп")), None
     )
     copy_end = (summary_start - 1) if summary_start else end + 2
-    # Колонки між 15-м і 16-м днем (злиті «ЗП») не копіюємо: вставка в злиття ламається.
+    # Columns between day 15 and day 16 (the merged «ЗП») are not copied: pasting into a merge breaks it.
     copy_segments = [(0, days[14][1]), (days[15][0], copy_end)]
     return Layout(plan, days, totals, first_row, trial_row, rows, copy_segments, dates)
 
 
-# --- Що має бути в таблиці -----------------------------------------------------------
+# --- What the sheet should contain -----------------------------------------------------
 
 @dataclass
 class Desired:
     values: dict[tuple[str, str], float] = field(default_factory=lambda: defaultdict(float))
     planned: dict[tuple[str, str], bool] = field(default_factory=dict)
-    names: dict[str, tuple[str, str]] = field(default_factory=dict)   # key → (ПІБ, клас)
+    names: dict[str, tuple[str, str]] = field(default_factory=dict)   # key → (full name, grade)
     missing_pib: set[str] = field(default_factory=set)
 
 
@@ -224,7 +224,7 @@ def build_desired(lessons: list[Lesson], year: int, month: int) -> Desired:
         if lesson.day.year != year or lesson.day.month != month:
             continue
         if lesson.status == "cancelled" and not lesson.late_paid:
-            continue  # скасовані не пишемо; пізнє скасування сім'єю — як звичайні години
+            continue  # cancelled lessons are not written; a late cancellation by the family counts as normal hours
         kind = "g" if lesson.is_group else "i"
         paid = {m.child_id for m in lesson.paid_members()}
         for m in lesson.members:
@@ -247,7 +247,7 @@ def build_desired(lessons: list[Lesson], year: int, month: int) -> Desired:
     return d
 
 
-# --- Пошук або створення вкладки ---------------------------------------------------------
+# --- Finding or creating the tab ------------------------------------------------------
 
 def _row2_month(values: list) -> tuple[int, int] | None:
     for v in values[2:]:
@@ -277,7 +277,7 @@ def find_month_tab(client: GoogleClient, spreadsheet_id: str, year: int, month: 
 
 
 def _latest_template_tab(client: GoogleClient, spreadsheet_id: str, tabs: list[dict], year: int, month: int) -> dict | None:
-    """Попередній місяць, а якщо його немає — найпізніша вкладка-місяць до цільового."""
+    """The previous month, or if it is missing — the latest month tab before the target."""
     month_names = {m.casefold() for m in MONTHS}
     cands = [t for t in tabs if t["title"].strip().casefold().split(" ")[0] in month_names]
     if not cands:
@@ -307,7 +307,7 @@ def _grid_range(sheet_id: int, r0: int, r1: int, c0: int, c1: int) -> dict:
 
 
 def prepare_new_month(grid: Grid, layout: Layout, year: int, month: int) -> list[dict]:
-    """Запити, що перетворюють копію попереднього місяця на новий місяць."""
+    """Requests that turn a copy of the previous month into the new month."""
     sid = grid.sheet_id
     end_row = (layout.trial_row if layout.trial_row is not None else max(layout.rows, default=2)) + 1
     reqs: list[dict] = []
@@ -332,7 +332,7 @@ def prepare_new_month(grid: Grid, layout: Layout, year: int, month: int) -> list
                 "range": _grid_range(sid, 1, 2, ci, ci + 1),
                 "rows": [{"values": [{
                     "userEnteredValue": {"numberValue": date_to_serial(d)},
-                    # «01.11, нд» — день тижня Google підставляє мовою таблиці
+                    # «01.11, нд» — Google fills in the weekday in the sheet's language
                     "userEnteredFormat": {"numberFormat": {"type": "DATE", "pattern": "dd.mm, ddd"}},
                 }]}],
                 "fields": "userEnteredValue,userEnteredFormat.numberFormat",
@@ -348,7 +348,7 @@ def prepare_new_month(grid: Grid, layout: Layout, year: int, month: int) -> list
                 "cell": {"userEnteredFormat": {"backgroundColorStyle": {"rgbColor": MISSING_DAY_BG}}},
                 "fields": "userEnteredFormat.backgroundColorStyle",
             }})
-    # Очищаємо числа днів і плану минулого місяця (формули й текст не чіпаємо).
+    # Clear last month's day and plan numbers (formulas and text are left alone).
     data_cols = [c for pair in layout.days for c in pair] + (list(layout.plan) if layout.plan else [])
     for r in range(layout.first_row, end_row):
         for c in data_cols:
@@ -366,7 +366,7 @@ def prepare_new_month(grid: Grid, layout: Layout, year: int, month: int) -> list
     return reqs
 
 
-# --- Основний сценарій ------------------------------------------------------------------
+# --- Main flow -------------------------------------------------------------------------
 
 @dataclass
 class SheetReport:
@@ -449,7 +449,7 @@ def sync_month(
     sid = grid.sheet_id
     owned = _owned(conn, user["id"], spreadsheet_id, sid)
 
-    # 1. Нові учні — перед «Пробне». Рядок, який ми вже бачили, а людина видалила, не повертаємо.
+    # 1. New students go before «Пробне». A row we have seen and a person deleted is not brought back.
     row_keys = {k for (k, _c) in desired.values if k != TRIAL_KEY}
     to_insert = []
     for key in sorted(row_keys, key=lambda k: desired.names[k][0].casefold()):
@@ -465,7 +465,7 @@ def sync_month(
         grid = _read(client, spreadsheet_id, tab["title"])
         layout = detect_layout(grid)
 
-    # 2. Клітинки.
+    # 2. Cells.
     ndays = last_day(year, month)
     targets: dict[tuple[str, str], tuple[int, int]] = {}
     keys_for_rows = row_keys | {k for (k, _c) in owned if k not in (TRIAL_KEY,)} | {TRIAL_KEY}
@@ -508,14 +508,14 @@ def sync_month(
             rep.written += 1
             record[(key, ck)] = want
         elif want is not None:
-            # Порожньо в журналі, а в клітинці ручне число — просто лишаємо, без шуму у звіті.
+            # Empty in the journal but a manual number in the cell — just leave it, without noise in the report.
             label = "план" if ck.startswith("plan") else f"{ck[1:-1]} число"
             rep.conflicts.append(
                 f"{grid.text(r, 0)}, {label}: у таблиці {_h(cur)}, у журналі {_h(want)} — ручне значення залишено"
             )
     client.batch_update(spreadsheet_id, reqs)
 
-    # 3. Запам'ятати, що наше.
+    # 3. Remember what is ours.
     conn.execute("BEGIN")
     try:
         for (key, ck), value in record.items():
@@ -542,7 +542,7 @@ def sync_month(
         conn.execute("ROLLBACK")
         raise
 
-    # 4. Перевірка.
+    # 4. Check.
     check = _read(client, spreadsheet_id, tab["title"])
     _check(check, rep, user)
     return rep
@@ -575,7 +575,7 @@ def _insert_rows(grid: Grid, layout: Layout, people: list[tuple[str, str]]) -> l
     reqs: list[dict] = []
     for i, (pib, grade) in enumerate(people):
         row = at + i
-        src = source + i if source < at else source + i + 1  # рядок «Пробне» зсувається вниз
+        src = source + i if source < at else source + i + 1  # the «Пробне» row shifts down
         reqs.append({"insertDimension": {
             "range": {"sheetId": sid, "dimension": "ROWS", "startIndex": row, "endIndex": row + 1},
             "inheritFromBefore": row > layout.first_row,
@@ -588,7 +588,7 @@ def _insert_rows(grid: Grid, layout: Layout, people: list[tuple[str, str]]) -> l
             }})
             values = []
             for c in range(c0, c1 + 1):
-                cell = grid.at(source, c)  # формули визначаємо за вихідним рядком прочитаної сітки
+                cell = grid.at(source, c)  # formulas are detected from the source row of the grid we read
                 if c == 0:
                     values.append({"userEnteredValue": {"stringValue": pib}})
                 elif c == 1:
@@ -597,7 +597,7 @@ def _insert_rows(grid: Grid, layout: Layout, people: list[tuple[str, str]]) -> l
                     values.append(None)
                 else:
                     values.append({"userEnteredFormat": _cell_fmt(False)})
-            # Формули лишаємо як скопійовані, решту очищаємо.
+            # Formulas stay as copied, the rest is cleared.
             start = c0
             run: list[dict] = []
             for offset, v in enumerate(values + [None]):

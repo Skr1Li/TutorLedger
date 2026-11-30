@@ -11,7 +11,7 @@ EnvironmentFile=/opt/tutorledger/.env
 ExecStart=/opt/tutorledger/.venv/bin/tutorledger serve --host 127.0.0.1 --port 8000
 Restart=on-failure
 RestartSec=5
-# Менше записів на флешку: без зайвих логів доступу, тимчасові файли в RAM.
+# Fewer writes to the flash drive: no extra access logs, temporary files in RAM.
 PrivateTmp=true
 NoNewPrivileges=true
 ProtectSystem=strict

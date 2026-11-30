@@ -1,1 +1,1 @@
-"""TutorLedger — журнал уроків для репетиторів."""
+"""TutorLedger — a lesson journal for tutors."""

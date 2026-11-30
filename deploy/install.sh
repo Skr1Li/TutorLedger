@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Встановлення на Debian. Запускати від root з теки репозиторію: sudo bash deploy/install.sh
+# Install on Debian. Run as root from the repository folder: sudo bash deploy/install.sh
 set -euo pipefail
 APP=/opt/tutorledger
 SRC="$(cd "$(dirname "$0")/.." && pwd)"

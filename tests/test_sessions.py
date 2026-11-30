@@ -5,7 +5,7 @@ from datetime import date, datetime
 from fastapi.testclient import TestClient
 from itsdangerous import TimestampSigner
 
-from test_app import SECRET, client  # noqa: F401  (фікстура)
+from test_app import SECRET, client  # noqa: F401  (fixture)
 from tutorledger import sessions
 from tutorledger.config import KYIV
 from tutorledger.db import connect
@@ -49,7 +49,7 @@ def test_describe_user_agents():
 
 
 def test_when_like_telegram():
-    today = date(2026, 11, 30)   # понеділок
+    today = date(2026, 11, 30)   # Monday
     assert sessions.when(datetime(2026, 11, 30, 10, 0, tzinfo=KYIV), today) == "10:00"
     assert sessions.when(datetime(2026, 11, 29, 23, 0, tzinfo=KYIV), today) == "вчора"
     assert sessions.when(datetime(2026, 11, 27, 9, 0, tzinfo=KYIV), today) == "пт"
@@ -58,12 +58,12 @@ def test_when_like_telegram():
 
 
 def test_old_cookie_gets_a_session_and_page_lists_it(client, tmp_path):
-    assert client.get("/settings").status_code == 200          # кука без sid — людину не викидає
+    assert client.get("/settings").status_code == 200          # a cookie without sid — the person is not signed out
     conn = open_db(tmp_path)
     assert conn.execute("SELECT COUNT(*) FROM sessions WHERE user_id=2").fetchone()[0] == 1
     page = client.get("/sessions").text
     assert "у мережі" in page and "Інших сеансів немає" in page
-    assert conn.execute("SELECT COUNT(*) FROM sessions WHERE user_id=2").fetchone()[0] == 1   # не плодить нових
+    assert conn.execute("SELECT COUNT(*) FROM sessions WHERE user_id=2").fetchone()[0] == 1   # no new sessions piling up
 
 
 def test_end_other_device(client, tmp_path):
@@ -76,9 +76,9 @@ def test_end_other_device(client, tmp_path):
     r = client.post("/sessions/end", data={"id": str(phone_id)}, follow_redirects=False)
     assert r.status_code == 303
     r = phone.get("/", follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/login"   # завершений сеанс веде на вхід
+    assert r.status_code == 303 and r.headers["location"] == "/login"   # an ended session leads to the sign-in page
     assert phone.post("/api/mark", json={"event_id": "e1", "status": "done"}).status_code == 401
-    assert client.get("/").status_code == 200                            # свій пристрій працює далі
+    assert client.get("/").status_code == 200                            # your own device keeps working
 
 
 def test_end_all_others_keeps_current(client, tmp_path):
@@ -92,7 +92,7 @@ def test_end_all_others_keeps_current(client, tmp_path):
     assert a.get("/", follow_redirects=False).status_code == 303
     assert b.get("/", follow_redirects=False).status_code == 303
     assert client.get("/").status_code == 200
-    # чужі сеанси не чіпаємо, навіть якщо підставити їхній номер
+    # other people's sessions are not touched, even if their id is passed in
     client.post("/sessions/end", data={"id": str(boss_id)})
     assert boss.get("/admin").status_code == 200
 
@@ -108,14 +108,14 @@ def test_cannot_end_current_from_list(client, tmp_path):
 
 def test_logout_kills_the_cookie_for_good(client, tmp_path):
     client.get("/")
-    old = next(c.value for c in client.cookies.jar if c.name == "tl_session" and c.domain)   # кука з сеансом
+    old = next(c.value for c in client.cookies.jar if c.name == "tl_session" and c.domain)   # the cookie with the session
     client.post("/logout")
     conn = open_db(tmp_path)
     assert conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 0
     thief = TestClient(client.app)
     thief.cookies.set("tl_session", old)
     r = thief.get("/", follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == "/login"   # стара кука після «Вийти» не діє
+    assert r.status_code == 303 and r.headers["location"] == "/login"   # an old cookie no longer works after «Вийти»
 
 
 def test_settings_links_to_devices(client):
@@ -135,9 +135,9 @@ def test_visit_extends_login_by_60_days(client, tmp_path):
     client.get("/")
     conn = open_db(tmp_path)
     r = client.get("/")
-    assert "set-cookie" not in r.headers                  # частих записів немає: сервер на флешці
+    assert "set-cookie" not in r.headers                  # no frequent writes: the server runs from a flash drive
     conn.execute("UPDATE sessions SET last_seen=datetime('now', '-1 hour')")
     r = client.get("/")
-    assert "Max-Age=5184000" in r.headers.get("set-cookie", "")   # кука знову на 60 днів від цього візиту
+    assert "Max-Age=5184000" in r.headers.get("set-cookie", "")   # the cookie is good for 60 days from this visit again
     seen = conn.execute("SELECT last_seen >= datetime('now', '-1 minute') FROM sessions").fetchone()[0]
     assert seen == 1

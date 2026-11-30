@@ -3,7 +3,7 @@ Description=Щовечора о 22:30 за Києвом перевіряти, ч
 
 [Timer]
 OnCalendar=*-*-* 22:30:00 Europe/Kyiv
-# Якщо сервер був вимкнений о 22:30 і увімкнувся до півночі — запуститься одразу.
+# If the server was off at 22:30 and comes back before midnight, the job runs right away.
 Persistent=true
 RandomizedDelaySec=120
 

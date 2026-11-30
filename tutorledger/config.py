@@ -1,4 +1,4 @@
-"""Налаштування з оточення (.env підхоплюється автоматично)."""
+"""Settings from the environment (.env is picked up automatically)."""
 from __future__ import annotations
 
 import os
@@ -31,8 +31,8 @@ class Settings:
     secret_key: str
     admin_emails: set[str] = field(default_factory=set)
     data_dir: Path = Path("data")
-    demo: bool = False  # лише для `tutorledger demo`: без Google, тестові дані
-    contact_email: str = ""  # для сторінки /privacy (можна не вказувати)
+    demo: bool = False  # only for `tutorledger demo`: no Google, test data
+    contact_email: str = ""  # for the /privacy page (optional)
 
     @property
     def db_path(self) -> Path:

@@ -1,7 +1,7 @@
-/* «Журнал уроків» — стилі.
-   Токени → база → компоненти (кнопки, поля, картки, чипи) → каркас (шапка, навігація) → сторінки. */
+/* «Журнал уроків» — styles.
+   Tokens → base → components (buttons, fields, cards, chips) → frame (header, navigation) → pages. */
 
-/* ---------- Токени ---------- */
+/* ---------- Tokens ---------- */
 :root {
   --bg: #f3f5f8; --surface: #ffffff; --surface-2: #eef1f5; --raise: #ffffff;
   --line: #e2e6ec; --line-strong: #cdd4dd;
@@ -14,10 +14,10 @@
   --shadow-2: 0 6px 24px rgb(16 24 40 / .10);
   --radius: 14px; --radius-sm: 10px; --tabs-h: 62px;
   --card: var(--surface); --info-bg: var(--primary-soft);
-  --s1: #2a78d6; --s2: #eb6834;   /* індивідуальні / групові уроки на графіках */
+  --s1: #2a78d6; --s2: #eb6834;   /* individual / group lessons in charts */
   color-scheme: light;
 }
-/* Темна тема: за налаштуванням системи, якщо людина не вибрала іншу в «Ще» → «Вигляд» (data-theme) */
+/* Dark theme: follows the system unless the person chose otherwise in «Ще» → «Вигляд» (data-theme) */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #0e1115; --surface: #171b21; --surface-2: #20252d; --raise: #2b323c;
@@ -44,14 +44,14 @@
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hx-cell.k1 { color: var(--primary-text); } }
 :root[data-theme="dark"] .hx-cell.k1 { color: var(--primary-text); }
 
-/* ---------- База ---------- */
+/* ---------- Base ---------- */
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--text);
   font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   padding-bottom: calc(var(--tabs-h) + 14px + env(safe-area-inset-bottom)); }
 main { max-width: 780px; margin: 0 auto; padding: 14px 16px 28px; }
-main.wide { max-width: 1280px; }   /* сторінки-таблиці на весь місяць */
+main.wide { max-width: 1280px; }   /* table pages spanning the whole month */
 a { color: var(--primary); text-underline-offset: 2px; }
 h1 { font-size: 1.45rem; letter-spacing: -.01em; margin: .4em 0 .5em; }
 h2 { font-size: 1.12rem; letter-spacing: -.005em; margin: 1.3em 0 .5em; }
@@ -65,9 +65,9 @@ a, button, summary, label, select { touch-action: manipulation; -webkit-tap-high
 .err { color: var(--bad); } .warn-text { color: var(--warn); } .ok-text { color: var(--ok); }
 .planned { color: var(--planned); font-style: italic; }
 
-/* ---------- Кнопки ----------
-   .btn — вторинна (заливка + рамка), .primary — головна дія, .ok — «Проведено»,
-   .ghost — на поверхні картки, .danger — руйнівна. .link — лише текст. */
+/* ---------- Buttons ----------
+   .btn — secondary (fill + border), .primary — the main action, .ok — «Проведено»,
+   .ghost — on a card surface, .danger — destructive. .link — text only. */
 .btn { --b-bg: var(--surface-2); --b-fg: var(--text); --b-bd: var(--line-strong);
   display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 8px 15px;
   border: 1px solid var(--b-bd); border-radius: var(--radius-sm); background: var(--b-bg); color: var(--b-fg);
@@ -92,7 +92,7 @@ a, button, summary, label, select { touch-action: manipulation; -webkit-tap-high
 .link.bad { color: var(--bad); }
 .back { display: inline-flex; align-items: center; gap: 2px; font-weight: 600; text-decoration: none; margin: 2px 0 6px; }
 
-/* ---------- Поля ---------- */
+/* ---------- Fields ---------- */
 input, textarea, select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm); padding: 8px 11px; min-height: 40px; max-width: 100%;
   transition: border-color .15s, box-shadow .15s; }
@@ -105,7 +105,7 @@ input[type=checkbox]:focus, input[type=radio]:focus { box-shadow: none; }
 .num { width: 90px; }
 .check, .radio-row { display: flex; align-items: center; gap: 9px; font-weight: 400; padding: 5px 0; }
 
-/* Сегменти: вкладки-перемикачі й групи прапорців */
+/* Segments: tab switches and checkbox groups */
 .seg { display: inline-flex; gap: 2px; padding: 3px; margin: 0; border: 1px solid var(--line); border-radius: 12px;
   background: var(--surface-2); }
 .seg a, .seg label { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 13px;
@@ -115,7 +115,7 @@ input[type=checkbox]:focus, input[type=radio]:focus { box-shadow: none; }
 .seg a.on, .seg label:has(input:checked) { background: var(--raise); color: var(--primary); box-shadow: var(--shadow-1); }
 .seg label:has(input:focus-visible) { outline: 2px solid var(--primary); }
 .seg input { position: absolute; opacity: 0; pointer-events: none; }
-/* кілька прапорців (місяці для оновлення): вибране — з галочкою й тлом, щоб відрізнялося від невибраного */
+/* several checkboxes (months to update): checked ones get a tick and a fill, to stand apart from unchecked */
 .seg label:has(input[type=checkbox]:checked) { background: var(--primary-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 40%, transparent); }
 .seg label:has(input[type=checkbox]:checked)::before { content: ""; width: 14px; height: 14px; flex: none; background: currentColor;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
@@ -123,7 +123,7 @@ input[type=checkbox]:focus, input[type=radio]:focus { box-shadow: none; }
 .seg.wide { display: flex; } .seg.wide label { flex: 1; text-align: center; }
 .seg label .ic, .seg a .ic { width: 16px; height: 16px; }
 
-/* ---------- Картки, банери, чипи ---------- */
+/* ---------- Cards, banners, chips ---------- */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px;
   margin: 10px 0; box-shadow: var(--shadow-1); }
 .card > h2:first-child { margin-top: 0; }
@@ -147,7 +147,7 @@ input[type=checkbox]:focus, input[type=radio]:focus { box-shadow: none; }
 .dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
 .plain { list-style: none; padding: 0; } .plain li { padding: 7px 0; border-bottom: 1px solid var(--line); }
 
-/* Розгортання: власна стрілка замість трикутника браузера */
+/* Disclosure: our own arrow instead of the browser triangle */
 details > summary { cursor: pointer; color: var(--primary); margin-top: 6px; list-style: none; font-weight: 600; }
 details > summary::-webkit-details-marker { display: none; }
 details:not(.more) > summary::before { content: ""; display: inline-block; width: 15px; height: 15px; margin-right: 4px;
@@ -156,7 +156,7 @@ details:not(.more) > summary::before { content: ""; display: inline-block; width
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 6l6 6-6 6'/%3E%3C/svg%3E") center / contain no-repeat; }
 details[open]:not(.more) > summary::before { transform: rotate(90deg); }
 
-/* ---------- Шапка ---------- */
+/* ---------- Header ---------- */
 .top { position: sticky; top: 0; z-index: 10; background: var(--surface); border-bottom: 1px solid var(--line);
   padding-top: env(safe-area-inset-top); }
 .top-in { max-width: 1080px; margin: 0 auto; display: flex; align-items: center; gap: 16px; padding: 9px 16px; min-height: 58px; }
@@ -170,7 +170,7 @@ details[open]:not(.more) > summary::before { transform: rotate(90deg); }
   box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px color-mix(in srgb, var(--av) 40%, transparent); }
 .avatar.sm { width: 26px; height: 26px; font-size: .68rem; box-shadow: none; }
 
-/* Навігація: на телефоні — панель знизу, на широкому екрані — у шапці */
+/* Navigation: a bottom bar on phones, in the header on wide screens */
 .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; height: calc(var(--tabs-h) + env(safe-area-inset-bottom));
   padding: 0 4px env(safe-area-inset-bottom); background: var(--surface); border-top: 1px solid var(--line); }
 .tabs a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
@@ -182,7 +182,7 @@ details[open]:not(.more) > summary::before { transform: rotate(90deg); }
 .tabs a:hover .tab-ic { background: var(--surface-2); }
 .tabs a.on:hover .tab-ic { background: var(--primary-soft); }
 
-/* Контекст адміністратора: чий журнал відкрито */
+/* Admin context: whose journal is open */
 .ctx { border-top: 1px solid var(--line); background: var(--surface); }
 .ctx.other { background: var(--primary-soft); border-top-color: color-mix(in srgb, var(--primary) 15%, transparent); }
 .ctx-in { max-width: 1080px; margin: 0 auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 7px 16px; }
@@ -215,7 +215,7 @@ details[open]:not(.more) > summary::before { transform: rotate(90deg); }
 }
 @media (max-width: 380px) { .brand span { font-size: .95rem; } }
 
-/* ---------- Розклад ---------- */
+/* ---------- Schedule ---------- */
 .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 14px 0 6px; flex-wrap: wrap; }
 .toolbar .nav { display: flex; gap: 6px; }
 .period { margin-top: 10px; display: flex; align-items: center; gap: 8px; }
@@ -256,14 +256,14 @@ details[open]:not(.more) > summary::before { transform: rotate(90deg); }
 .prep-box { background: var(--primary-soft); border-radius: var(--radius-sm); padding: 9px 12px; font-size: .9rem; }
 .offline-banner { position: sticky; top: calc(var(--hdr, 58px) + 8px); z-index: 4; }
 
-/* Місяць у розкладі: компактні рядки, дотик розгортає картку */
+/* Month view of the schedule: compact rows, a tap expands the card */
 .compact .lesson { padding: 9px 14px 9px 16px; margin: 6px 0; cursor: pointer; gap: 2px 12px; }
 .compact .lesson:not(.expanded) :is(.members, .loc, .topic, .hw, .prep, .links, .actions, .time small) { display: none; }
 .compact .lesson:not(.expanded) .state { margin-top: 2px; }
 .compact .lesson.expanded { box-shadow: 0 0 0 2px var(--primary) inset; }
 .hint { margin: 6px 0 0; }
 
-/* Вікно уроку */
+/* Lesson dialog */
 dialog { border: 0; border-radius: 18px; padding: 0; width: min(540px, calc(100vw - 24px)); background: var(--surface);
   color: var(--text); box-shadow: var(--shadow-2); }
 dialog::backdrop { background: rgb(8 12 18 / .5); }
@@ -272,7 +272,7 @@ dialog form { padding: 18px; display: flex; flex-direction: column; gap: 11px; }
 .attend-row { padding: 5px 0; border-bottom: 1px solid var(--line); }
 .attend-row select { max-width: 60%; }
 
-/* ---------- Учні, зіставлення ---------- */
+/* ---------- Students, matching ---------- */
 .title-card { border-left: 4px solid var(--c); } .title-card .name { font-weight: 650; }
 .hidden-item { opacity: .55; }
 .members-edit .member { padding: 5px 0; border-bottom: 1px solid var(--line); }
@@ -287,7 +287,7 @@ dialog form { padding: 18px; display: flex; flex-direction: column; gap: 11px; }
   justify-content: flex-end; padding: 10px 0; background: linear-gradient(transparent, var(--bg) 30%); }
 @media (min-width: 900px) { .sticky-actions { bottom: 0; } }
 
-/* ---------- Місяць, ЗП, звіти ---------- */
+/* ---------- Month, pay, reports ---------- */
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; box-shadow: var(--shadow-1); }
 .stat span { display: block; font-size: .8rem; font-weight: 600; color: var(--muted); }
@@ -324,14 +324,14 @@ details.more > summary { list-style: none; margin: 4px 0 6px; }
 details.more .if-open, details.more[open] .if-closed { display: none; }
 details.more[open] .if-open { display: inline; }
 
-/* Статистика школи */
+/* School statistics */
 .subnav { display: flex; gap: 4px; margin: 4px 0 12px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
 .subnav::-webkit-scrollbar { display: none; }
 .subnav a { flex: none; white-space: nowrap; }
 .subnav a { padding: 9px 12px; text-decoration: none; color: var(--muted); font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .subnav a:hover { color: var(--text); }
 .subnav a.on { color: var(--primary); border-bottom-color: var(--primary); }
-/* Карта «Коли зайнятий центр»: сітка, що на телефоні повертається (дні — стовпці, години — рядки) */
+/* «Коли зайнятий центр» map: a grid that turns on phones (days become columns, hours rows) */
 .heat-lead { font-weight: 600; margin: 4px 0 6px; }
 .heat2 { display: grid; gap: 3px; margin: 12px 0 8px; max-width: 900px; font-variant-numeric: tabular-nums;
   grid-template-columns: 92px repeat(14, minmax(0, 1fr)) 58px; grid-auto-rows: 34px; }
@@ -344,9 +344,9 @@ details.more[open] .if-open { display: inline; }
 .hx-cell { position: relative; border-radius: 7px; font-size: .8rem; font-weight: 700; color: var(--text);
   background: color-mix(in oklab, var(--primary) calc(var(--a) * 100%), var(--surface-2)); transition: box-shadow .12s; }
 .hx-cell.k2 { color: var(--primary-text); }
-.hx-cell[tabindex] { cursor: pointer; }   /* iPhone показує підказку по дотику лише «клікабельним» елементам */
+.hx-cell[tabindex] { cursor: pointer; }   /* iPhone shows a hint on tap only for "clickable" elements */
 .hx-cell[tabindex]:hover, .hx-cell:focus-visible { box-shadow: inset 0 0 0 2px var(--text); outline: none; z-index: 2; }
-/* підказка: значення першим рядком; біля країв прив'язана до краю */
+/* hint: the value on the first line; near the edges it is anchored to the edge */
 .hx-cell[tabindex]:hover::after, .hx-cell[tabindex]:focus::after { content: attr(data-tip); position: absolute; z-index: 6;
   bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 240px; white-space: pre-line;
   text-align: left; background: var(--text); color: var(--bg); font-size: .78rem; font-weight: 500; line-height: 1.4;
@@ -378,7 +378,7 @@ details.more[open] .if-open { display: inline; }
 .legend { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: middle; }
 .rates-form .field { flex: 1 1 140px; }
 
-/* Навантаження вчителя: вибір вчителя й сітка «як у таблиці» */
+/* Teacher load: teacher picker and the grid "like the sheet" */
 .tpick { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 8px; margin: 4px 0 6px; scrollbar-width: thin; }
 .tpick a { display: inline-flex; align-items: center; gap: 7px; flex: none; padding: 4px 12px 4px 4px; border-radius: 99px;
   border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); text-decoration: none; font-weight: 600; font-size: .9rem; }
@@ -407,7 +407,7 @@ table.lgrid { border-collapse: separate; border-spacing: 0; font-size: .8rem; fo
 .lgrid .tot small { display: block; font-size: .7rem; font-weight: 600; line-height: 1; }
 .lgrid tfoot > * { background: var(--surface-2); color: var(--muted); font-weight: 700; border-top: 1px solid var(--line-strong); border-bottom: 0; }
 .lgrid tfoot .tot { color: var(--text); }
-/* клітинка з годинами: колір = тип уроку (+ крапка в групових), пунктир = ще не позначено, штрих = пізнє скасування */
+/* hours cell: colour = lesson type (+ a dot for groups), dashed = not marked yet, hatched = late cancellation */
 .lgrid .c, .lg-legend .c { --k: var(--s1); position: relative; display: inline-grid; place-items: center; width: 27px; height: 25px;
   border-radius: 6px; font-weight: 700; color: var(--text); cursor: pointer; border: 1.5px solid transparent;
   background: color-mix(in oklab, var(--k) 30%, var(--surface)); }
@@ -420,7 +420,7 @@ table.lgrid { border-collapse: separate; border-spacing: 0; font-size: .8rem; fo
   font-size: .8rem; line-height: 1.4; padding: 8px 11px; border-radius: 10px; box-shadow: var(--shadow-2); pointer-events: none; }
 @media (max-width: 600px) { .lgrid .nm { min-width: 128px; max-width: 150px; padding: 0 8px; } }
 
-/* «Потребує уваги» */
+/* «Потребує уваги» (needs attention) */
 .attn { display: grid; grid-template-columns: 1fr; gap: 10px; }
 .attn-card { margin: 0; display: flex; flex-direction: column; }
 .attn-card h3 { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
@@ -433,13 +433,13 @@ table.lgrid { border-collapse: separate; border-spacing: 0; font-size: .8rem; fo
 .h2-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 1.3em; }
 .h2-row h2 { margin: 0; }
 
-/* Журнал змін */
+/* Change log */
 .log-day { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 18px 0 4px; }
 .log-row { display: flex; gap: 12px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--radius-sm); margin: 6px 0; }
 .log-time { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); min-width: 44px; }
 
-/* Великий центр: вибір вчителя, пошук і згортання довгих списків */
+/* Large center: teacher picker, search and folding of long lists */
 .tsel { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 12px; }
 .tsel .jpick { min-width: 0; max-width: min(100%, 360px); }
 .ttools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0 8px; }
@@ -451,7 +451,7 @@ table.teachers.folded tr.t-more { display: none; }
 .attn-more[open] > summary { margin-bottom: 6px; }
 h2 .muted { font-weight: 600; }
 
-/* ---------- Налаштування, пристрої ---------- */
+/* ---------- Settings, devices ---------- */
 .cal-row { padding: 9px 0; border-bottom: 1px solid var(--line); }
 .cal-row:last-of-type { border-bottom: 0; }
 .other-cals { margin-top: 8px; }
@@ -469,7 +469,7 @@ h2 .muted { font-weight: 600; }
   border-top: 1px solid var(--line); padding: 12px 0; color: var(--bad); font: inherit; font-weight: 600; cursor: pointer; }
 .sess-note { margin: 4px 4px 0; }
 
-/* ---------- Вхід ---------- */
+/* ---------- Sign-in ---------- */
 .login { max-width: 440px; margin: 0 auto; padding-top: 10vh; text-align: center; }
 .login .logo { border-radius: 18px; box-shadow: var(--shadow-2); }
 .login h1 { margin: 18px 0 6px; font-size: 1.7rem; }
@@ -477,7 +477,7 @@ h2 .muted { font-weight: 600; }
 .login .btn.big { width: 100%; margin: 16px 0 10px; }
 .demo-note { border: 2px dashed var(--warn); }
 
-/* ---------- Тестова таблиця (демо) ---------- */
+/* ---------- Test sheet (demo) ---------- */
 .sheet-wrap { overflow: auto; max-height: 70vh; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 table.sheet { border-collapse: collapse; font-size: .75rem; }
 table.sheet th, table.sheet td { border: 1px solid var(--line); padding: 2px 4px; white-space: nowrap; min-width: 28px; text-align: center; }
@@ -486,7 +486,7 @@ table.sheet thead th { position: sticky; top: 0; background: var(--bg); z-index:
 table.sheet tbody th { position: sticky; left: 0; background: var(--bg); }
 table.sheet td.f { color: var(--muted); }
 
-/* ---------- Сповіщення ---------- */
+/* ---------- Notifications ---------- */
 .toast { position: fixed; left: 50%; bottom: calc(var(--tabs-h) + 18px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   background: var(--text); color: var(--bg); padding: 11px 16px; border-radius: 12px; z-index: 20; max-width: calc(100vw - 32px);
   box-shadow: var(--shadow-2); font-weight: 500; }
@@ -497,11 +497,11 @@ table.sheet td.f { color: var(--muted); }
 
 a.strong { font-weight: 600; }
 
-/* ---------- Телефон ---------- */
+/* ---------- Phone ---------- */
 @media (max-width: 600px) {
   main { padding: 10px 12px 24px; }
   h1 { font-size: 1.3rem; }
-  /* iOS не збільшує сторінку при фокусі, якщо шрифт поля ≥ 16px */
+  /* iOS does not zoom the page on focus if the field font is ≥ 16px */
   input, select, textarea { font-size: 16px; }
   .top-in { padding: 8px 12px; min-height: 54px; gap: 10px; }
   .ctx-in { padding: 6px 12px; gap: 8px; }
@@ -515,7 +515,7 @@ a.strong { font-weight: 600; }
   .lesson .actions { flex-wrap: nowrap; }
   .lesson .actions .btn:not(.icon) { flex: 1 1 0; min-width: 0; padding-inline: 8px; }
 
-  /* таблиці → картки */
+  /* tables → cards */
   table.stack, table.stack tbody { display: block; background: none; border: 0; box-shadow: none; overflow: visible; }
   table.stack thead { display: none; }
   table.stack tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 11px 13px;
@@ -531,7 +531,7 @@ a.strong { font-weight: 600; }
   table.month .part .chip { border-radius: 6px; white-space: normal; }
 
 
-  /* вікно уроку — панель знизу екрана */
+  /* lesson dialog — a bottom sheet */
   dialog { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 18px 18px 0 0; max-height: 92vh; }
   dialog form { padding: 16px 16px 0; }
   .dialog-actions { position: sticky; bottom: 0; background: var(--surface); margin: 0 -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
@@ -541,8 +541,8 @@ a.strong { font-weight: 600; }
   dialog #mark-when { margin-top: 0; }
   .attend-row select { max-width: 62%; }
   .seg.wide label { padding: 8px 4px; font-size: .85rem; line-height: 1.2; }
-  /* текстові кнопки («прибрати» тощо) — більша зона дотику */
+  /* text buttons («прибрати» etc.) — a bigger tap area */
   button.link { min-height: 36px; padding: 6px 4px; }
 }
 
-table.teachers tr[hidden] { display: none !important; }   /* пошук ховає рядки й на телефоні, де рядки — flex */
+table.teachers tr[hidden] { display: none !important; }   /* search hides rows on phones too, where rows are flex */
