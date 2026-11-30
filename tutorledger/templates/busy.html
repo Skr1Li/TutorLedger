@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon, logo %}
+{% block title %}Сервер зайнятий — Журнал уроків{% endblock %}
+{% block content %}
+<section class="login">
+  {{ logo(64) }}
+  <h1>Сервер зараз зайнятий</h1>
+  <p class="muted">Журнал працює на повільному диску, і інколи база кілька секунд зайнята записом.
+    Нічого не втрачено — просто спробуйте ще раз.</p>
+  {% if mode == 'login' %}
+    {% if signed_in %}
+    <a class="btn primary big" href="/">Відкрити журнал{{ icon('arrow-right') }}</a>
+    <p class="muted small">Ви вже увійшли в журнал на цьому пристрої.</p>
+    {% else %}
+    <a class="btn primary big" href="/auth/start">Увійти ще раз{{ icon('arrow-right') }}</a>
+    {% endif %}
+  {% elif mode == 'post' %}
+    <button class="btn primary big" type="button" onclick="history.back()">{{ icon('chevron-left') }}Повернутися й надіслати ще раз</button>
+    <p class="muted small">Зміни ще не збережено — поверніться на попередню сторінку і натисніть кнопку ще раз.</p>
+  {% else %}
+    <button class="btn primary big" type="button" onclick="location.reload()">{{ icon('refresh') }}Спробувати ще раз</button>
+    <p class="muted small" id="busy-auto">Спробуємо самі через <span id="busy-n">10</span> с.</p>
+    <script>
+      (function () {
+        var n = 10, el = document.getElementById("busy-n");
+        var t = setInterval(function () { n -= 1; el.textContent = n; if (n <= 0) { clearInterval(t); location.reload(); } }, 1000);
+      })();
+    </script>
+  {% endif %}
+  <p class="small"><a href="/">На головну</a></p>
+</section>
+{% endblock %}

@@ -428,3 +428,54 @@ def test_admin_scales_to_many_teachers(client, tmp_path):
     assert 'class="tsel"' in load and "з 15" in load          # компактний вибір замість 15 «пігулок»
     log = client.get("/admin/log").text
     assert "Усі вчителі" in log
+
+
+def test_busy_database_shows_friendly_page(client, monkeypatch):
+    import sqlite3
+    from tutorledger import sessions
+
+    def locked(*a, **k):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(sessions, "check", locked)
+    r = client.get("/month")
+    assert r.status_code == 503 and "Сервер зараз зайнятий" in r.text and "location.reload()" in r.text
+    assert r.headers["retry-after"] == "5" and "Internal Server Error" not in r.text
+    r = client.post("/api/mark", json={"event_id": "e1", "status": "done"})
+    assert r.status_code == 503 and "зайнятий" in r.json()["error"]
+    r = client.post("/settings", data={"action": "sheet_unlink"})
+    assert r.status_code == 503 and "history.back()" in r.text          # форму треба надіслати ще раз
+
+
+def test_other_database_errors_are_not_hidden(client, monkeypatch):
+    import sqlite3
+    from tutorledger import sessions
+
+    def broken(*a, **k):
+        raise sqlite3.OperationalError("no such table: x")
+    monkeypatch.setattr(sessions, "check", broken)
+    with pytest.raises(sqlite3.OperationalError):
+        client.get("/month")
+
+
+def test_busy_database_during_google_login(client, monkeypatch):
+    import sqlite3
+    from contextlib import contextmanager
+    import tutorledger.app as appmod
+    from tutorledger import google
+
+    monkeypatch.setattr(google, "exchange_code", lambda *a, **k: {"access_token": "x", "scope": " ".join(google.SCOPES)})
+    monkeypatch.setattr(google, "userinfo", lambda token: {"email": "t@example.com", "email_verified": True, "name": "Л"})
+
+    @contextmanager
+    def locked_tx(conn):
+        raise sqlite3.OperationalError("database is locked")
+        yield
+    monkeypatch.setattr(appmod, "tx", locked_tx)
+    anon = TestClient(client.app)
+    anon.cookies.set("tl_session", TimestampSigner(SECRET).sign(b64encode(json.dumps({"oauth_state": "s1"}).encode())).decode())
+    r = anon.get("/auth/callback?code=c&state=s1")
+    assert r.status_code == 503 and 'href="/auth/start"' in r.text          # не увійшли — кнопка «Увійти ще раз»
+    signed = TestClient(client.app)                                         # уже увійшли на цьому пристрої раніше
+    signed.cookies.set("tl_session", TimestampSigner(SECRET).sign(b64encode(json.dumps({"uid": 2, "oauth_state": "s2"}).encode())).decode())
+    r = signed.get("/auth/callback?code=c&state=s2")
+    assert r.status_code == 503 and "Відкрити журнал" in r.text and 'href="/auth/start"' not in r.text

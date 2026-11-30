@@ -121,6 +121,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return JSONResponse({"error": "Потрібно увійти"}, status_code=401)
         return RedirectResponse("/login", status_code=303)
 
+    @app.exception_handler(sqlite3.OperationalError)
+    async def _db_busy(request: Request, exc: sqlite3.OperationalError):
+        """База зайнята довгим записом (повільний диск): зрозуміла сторінка замість «Internal Server Error»."""
+        if "locked" not in str(exc) and "busy" not in str(exc):
+            raise exc
+        log.warning("database busy on %s %s", request.method, request.url.path)
+        if request.url.path.startswith("/api/"):
+            return JSONResponse({"error": "Сервер зараз зайнятий — спробуйте ще раз за хвилину"}, status_code=503,
+                                headers={"Retry-After": "5"})
+        mode = ("login" if request.url.path.startswith("/auth/") else "post" if request.method == "POST" else "get")
+        resp = render(request, "busy.html", None, mode=mode, signed_in=bool(request.session.get("uid")))
+        resp.status_code = 503
+        resp.headers["Retry-After"] = "5"
+        return resp
+
     @app.exception_handler(Forbidden)
     async def _forbidden(request: Request, exc: Forbidden):
         msg = str(exc) or "Недостатньо прав"

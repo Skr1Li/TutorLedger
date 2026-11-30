@@ -207,8 +207,12 @@ def migrate(conn: sqlite3.Connection) -> None:
                     raise
 
 
+BUSY_TIMEOUT = 30   # секунд чекати, поки інший запис звільнить базу
+
+
 def connect(path: Path) -> sqlite3.Connection:
-    conn = sqlite3.connect(path, timeout=15, isolation_level=None)
+    # Флешка на сервері інколи пише по кілька секунд: краще почекати довше, ніж показати помилку.
+    conn = sqlite3.connect(path, timeout=BUSY_TIMEOUT, isolation_level=None)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA synchronous=NORMAL")

@@ -52,6 +52,8 @@ from login, not from the last visit. `/sessions` page lists the viewer's own dev
   Image installs `requirements.lock` (pip, hashes) — after changing deps regenerate it:
   `uv export --frozen --no-dev --no-emit-project --format requirements-txt -o requirements.lock`.
   Server disk is a slow USB 2.0 stick (writes ~1–3 s each, IO pressure ~50% idle) — keep the image small.
+  SQLite busy timeout is 30 s (`db.BUSY_TIMEOUT`); a still-locked DB shows `busy.html` (503, retry in 10 s; on
+  /auth/* → "Увійти ще раз" or "Відкрити журнал"), /api/* gets JSON 503. Other OperationalErrors are re-raised.
 - `deploy/`: systemd units, timer, `install.sh` (→ /opt/tutorledger), cloudflared sample. `DEPLOY.md`.
 
 ## Real sheet layout (decided with the user: keep the center's existing form, not the original spec)
