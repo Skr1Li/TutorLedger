@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from . import crypto
-from .ledger import Lesson, add_months, load_lessons, month_bounds, month_report
+from .ledger import MONTHS, WEEKDAYS, Lesson, add_months, last_day, load_lessons, month_bounds, month_report
 from .titles import normalize
 
 HEAT_HOURS = list(range(8, 22))   # 8:00–21:59
@@ -280,3 +280,63 @@ def school_stats(conn: sqlite3.Connection, year: int, month: int, now) -> School
     st.trend = [{"year": y, "month": m, **{k: round(v, 2) for k, v in trend[(y, m)].items()}}
                 for (y, m) in trend_months]
     return st
+
+
+# --- Карта навантаження (день тижня × година початку) --------------------------------------
+
+HEAT_DAYS = ["Понеділок", "Вівторок", "Середа", "Четвер", "П'ятниця", "Субота", "Неділя"]
+HEAT_DAYS_IN = ["у понеділок", "у вівторок", "у середу", "у четвер", "у п'ятницю", "у суботу", "у неділю"]
+
+
+def _dec(x: float) -> str:
+    """1.0 → «1», 0.8 → «0,8»."""
+    return f"{x:.1f}".rstrip("0").rstrip(".").replace(".", ",") if x else "0"
+
+
+def heat_view(heat: list[list[int]], year: int, month: int) -> dict:
+    """Карта для людей: не «уроків за місяць» (місяць має 4 або 5 понеділків), а скільки уроків у середньому
+    починається щотижня в цей день і годину. Плюс підказки, підсумок за день, легенда й висновок одним реченням.
+    Розкладка подвійна: на широкому екрані дні — рядки, на телефоні — стовпці (row/col і prow/pcol)."""
+    ndays = last_day(year, month)
+    times = [sum(1 for d in range(1, ndays + 1) if date(year, month, d).weekday() == wd) for wd in range(7)]
+    avg = [[v / times[d] for v in row] for d, row in enumerate(heat)]
+    top = max((v for row in avg for v in row), default=0.0)
+    month_name = MONTHS[month - 1].lower()
+    nh = len(HEAT_HOURS)
+    cells = []
+    for d in range(7):
+        for i, h in enumerate(HEAT_HOURS):
+            n, v = heat[d][i], avg[d][i]
+            a = round(0.15 + 0.85 * v / top, 3) if n and top else 0
+            when = f"{HEAT_DAYS[d]}, {h}:00–{h + 1}:00"
+            tip = (f"{'≈' if v != int(v) else ''}{_dec(v)} ур. на тиждень\n{when}\n{n} ур. за {month_name}" if n
+                   else f"{when}\nбез уроків")
+            cls = " ".join(c for c in (
+                "k1" if a >= 0.65 else "", "k2" if a >= 0.75 else "",
+                "l" if i < 3 else "r" if i > nh - 4 else "",            # підказка біля краю не вилазить за екран
+                "pl" if d < 2 else "pr" if d > 4 else "") if c)
+            cells.append({"label": _dec(v) if n else "", "a": a, "tip": tip, "cls": cls, "n": n,
+                          "row": d + 2, "col": i + 2, "prow": i + 2, "pcol": d + 2})
+    day_avg = [sum(r) for r in avg]                                  # уроків за такий день у середньому
+    hour_week = [sum(avg[d][i] for d in range(7)) for i in range(nh)]  # уроків на тиждень, що стартують о цій годині
+    if top:
+        bd = max(range(7), key=lambda d: day_avg[d])
+        bh = max(range(nh), key=lambda i: hour_week[i])
+        h = HEAT_HOURS[bh]
+        span = f"{h}:00\u2060–\u2060{h + 1}:00"   # «16:00–17:00» не розривається між рядками
+        insight = (f"Найбільше уроків {HEAT_DAYS_IN[bd]} — у середньому {_dec(day_avg[bd])} за день. "
+                   f"Найпопулярніший час — {span}: ≈{_dec(hour_week[bh])} ур. на тиждень.")
+    else:
+        insight = "Цього місяця уроків ще немає."
+    return {
+        "cells": cells,
+        "hours": [{"h": h, "row": 1, "col": i + 2, "prow": i + 2, "pcol": 1} for i, h in enumerate(HEAT_HOURS)],
+        "days": [{"long": HEAT_DAYS[d], "short": WEEKDAYS[d], "row": d + 2, "col": 1, "prow": 1, "pcol": d + 2}
+                 for d in range(7)],
+        "totals": [{"label": _dec(day_avg[d]), "row": d + 2, "col": nh + 2, "prow": nh + 2, "pcol": d + 2}
+                   for d in range(7)],
+        "total_col": nh + 2,
+        "top": _dec(top),
+        "legend": [0, 0.36, 0.58, 0.79, 1],
+        "insight": insight,
+    }

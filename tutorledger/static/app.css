@@ -40,6 +40,9 @@
     color-scheme: dark;
 }
 
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hx-cell.k1 { color: var(--primary-text); } }
+:root[data-theme="dark"] .hx-cell.k1 { color: var(--primary-text); }
+
 /* ---------- База ---------- */
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -323,10 +326,42 @@ details.more[open] .if-open { display: inline; }
 .subnav a { padding: 9px 12px; text-decoration: none; color: var(--muted); font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .subnav a:hover { color: var(--text); }
 .subnav a.on { color: var(--primary); border-bottom-color: var(--primary); }
-table.heat { border-collapse: separate; border-spacing: 2px; font-size: .75rem; }
-table.heat th { font-weight: 600; color: var(--muted); padding: 2px 4px; text-align: center; }
-table.heat td { width: 30px; height: 26px; text-align: center; border-radius: 5px;
-  background: color-mix(in srgb, var(--primary) calc(var(--a) * 85%), var(--surface)); color: var(--text); }
+/* Карта «Коли зайнятий центр»: сітка, що на телефоні повертається (дні — стовпці, години — рядки) */
+.heat-lead { font-weight: 600; margin: 4px 0 6px; }
+.heat2 { display: grid; gap: 3px; margin: 12px 0 8px; font-variant-numeric: tabular-nums;
+  grid-template-columns: 92px repeat(14, minmax(0, 1fr)) 58px; grid-auto-rows: 34px; }
+.heat2 > * { grid-row: var(--row); grid-column: var(--col); display: grid; place-items: center; min-width: 0; }
+.hx-hour { font-size: .7rem; font-weight: 600; color: var(--muted); align-self: end; padding-bottom: 2px; }
+.hx-day { justify-items: start; font-size: .85rem; font-weight: 600; color: var(--muted); padding-right: 6px; }
+.hx-day .short { display: none; }
+.hx-tot-h { color: var(--text); }
+.hx-tot { font-size: .85rem; font-weight: 700; border-left: 1px solid var(--line); }
+.hx-cell { position: relative; border-radius: 7px; font-size: .8rem; font-weight: 700; color: var(--text);
+  background: color-mix(in oklab, var(--primary) calc(var(--a) * 100%), var(--surface-2)); transition: box-shadow .12s; }
+.hx-cell.k2 { color: var(--primary-text); }
+.hx-cell[tabindex] { cursor: pointer; }   /* iPhone показує підказку по дотику лише «клікабельним» елементам */
+.hx-cell[tabindex]:hover, .hx-cell:focus-visible { box-shadow: inset 0 0 0 2px var(--text); outline: none; z-index: 2; }
+/* підказка: значення першим рядком; біля країв прив'язана до краю */
+.hx-cell[tabindex]:hover::after, .hx-cell[tabindex]:focus::after { content: attr(data-tip); position: absolute; z-index: 6;
+  bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 240px; white-space: pre-line;
+  text-align: left; background: var(--text); color: var(--bg); font-size: .78rem; font-weight: 500; line-height: 1.4;
+  padding: 7px 10px; border-radius: 9px; box-shadow: var(--shadow-2); pointer-events: none; }
+.hx-cell.l::after { left: 0 !important; transform: none !important; }
+.hx-cell.r::after { left: auto !important; right: 0; transform: none !important; }
+.heat-legend { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: .8rem; color: var(--muted); }
+.heat-legend i { width: 22px; height: 14px; border-radius: 4px; background: color-mix(in oklab, var(--primary) calc(var(--a) * 100%), var(--surface-2)); }
+.heat-legend span:first-child { margin-right: 2px; } .heat-legend i + span { margin-left: 2px; }
+@media (max-width: 600px) {
+  .heat2 { grid-template-columns: 48px repeat(7, minmax(0, 1fr)); grid-auto-rows: 30px; }
+  .heat2 > * { grid-row: var(--prow); grid-column: var(--pcol); }
+  .hx-hour { align-self: center; justify-items: start; padding: 0; }
+  .hx-day { justify-items: center; padding: 0; align-self: end; }
+  .hx-day .long { display: none; } .hx-day .short { display: inline; }
+  .hx-tot { border-left: 0; border-top: 1px solid var(--line); }
+  .hx-cell.l::after, .hx-cell.r::after { left: 50% !important; right: auto; transform: translateX(-50%) !important; }
+  .hx-cell.pl::after { left: 0 !important; right: auto; transform: none !important; }
+  .hx-cell.pr::after { left: auto !important; right: 0 !important; transform: none !important; }
+}
 .trend { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; box-shadow: var(--shadow-1); }
 .trend-row { display: grid; grid-template-columns: 56px 1fr; gap: 2px 8px; align-items: center; margin: 6px 0; }
 .trend-label { font-size: .8rem; color: var(--muted); }
@@ -417,9 +452,6 @@ a.strong { font-weight: 600; }
   table.stack td[data-label] > div { display: inline; margin-left: 4px; }
   table.month .part .chip { border-radius: 6px; white-space: normal; }
 
-  table.heat { border-spacing: 1px; }
-  table.heat th { font-size: .62rem; padding: 1px; }
-  table.heat td { width: 19px; height: 22px; font-size: .62rem; border-radius: 3px; }
 
   /* вікно уроку — панель знизу екрана */
   dialog { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 18px 18px 0 0; max-height: 92vh; }

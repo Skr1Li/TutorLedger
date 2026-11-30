@@ -861,6 +861,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "SELECT * FROM sync_log WHERE id IN (SELECT MAX(id) FROM sync_log WHERE kind='sheet' GROUP BY user_id)")
             }
             return render(request, "admin.html", c, st=st, y=y, m=m, msg=msg, last_sync=last_sync,
+                          hv=stats.heat_view(st.heat, y, m),
                           prev=add_months(y, m, -1), nxt=add_months(y, m, 1), HEAT_HOURS=stats.HEAT_HOURS,
                           STATUS_LABELS=stats.STATUS_LABELS)
         finally:

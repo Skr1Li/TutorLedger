@@ -163,7 +163,7 @@ def test_admin_rates_payouts_details(client, tmp_path):
     raw = b"".join(f.read_bytes() for f in tmp_path.glob("tutorledger.sqlite3*"))  # разом із WAL
     assert b"4441111122223333" not in raw          # у базі — лише зашифровано
     stats_page = client.get("/admin?y=2026&m=11").text
-    assert "Навантаження школи" in stats_page and "500" in stats_page   # 300 / (1 − 0,4) = 500 від батьків
+    assert "Коли зайнятий центр" in stats_page and "500" in stats_page   # 300 / (1 − 0,4) = 500 від батьків
     # вчитель не бачить адмінських сторінок і реквізитів
     login_as(client, 2)
     assert client.get("/admin/teacher/2").status_code == 403
@@ -351,3 +351,19 @@ def test_theme_choice_is_remembered_per_device(client):
     assert 'data-theme="dark"' in client.get("/login").text                      # і на сторінці входу
     client.cookies.set("tl_theme", "pink")
     assert "data-theme" not in client.get("/settings").text.split("<head>")[0]   # невідоме значення ігноруємо
+
+
+def test_heat_view_counts_lessons_per_week():
+    from tutorledger.stats import HEAT_HOURS, heat_view
+    heat = [[0] * len(HEAT_HOURS) for _ in range(7)]
+    heat[0][HEAT_HOURS.index(15)] = 5        # листопад 2026: п'ять понеділків — по уроку щопонеділка о 15:00
+    heat[4][HEAT_HOURS.index(17)] = 3        # чотири п'ятниці, три уроки → ≈0,8 на тиждень
+    hv = heat_view(heat, 2026, 11)
+    mon15 = next(x for x in hv["cells"] if x["row"] == 2 and x["col"] == HEAT_HOURS.index(15) + 2)
+    fri17 = next(x for x in hv["cells"] if x["row"] == 6 and x["col"] == HEAT_HOURS.index(17) + 2)
+    assert mon15["label"] == "1" and mon15["a"] == 1 and "5 ур. за листопад" in mon15["tip"]
+    assert fri17["label"] == "0,8" and fri17["tip"].startswith("≈0,8 ур. на тиждень")
+    assert hv["insight"].startswith("Найбільше уроків у понеділок — у середньому 1 за день")
+    assert hv["totals"][4]["label"] == "0,8" and hv["top"] == "1"
+    # на телефоні сітка повертається: дні — стовпці
+    assert (mon15["prow"], mon15["pcol"]) == (HEAT_HOURS.index(15) + 2, 2)
