@@ -367,3 +367,23 @@ def test_heat_view_counts_lessons_per_week():
     assert hv["totals"][4]["label"] == "0,8" and hv["top"] == "1"
     # на телефоні сітка повертається: дні — стовпці
     assert (mon15["prow"], mon15["pcol"]) == (HEAT_HOURS.index(15) + 2, 2)
+
+
+def test_admin_load_page_and_teacher_grid(client, tmp_path):
+    from tutorledger.ledger import load_lessons, month_bounds
+    from tutorledger.stats import teacher_grid
+    assert client.get("/admin/load").status_code == 403                    # вчителю — ні
+    client.post("/api/mark", json={"event_id": "e1", "status": "done"})
+    client.post("/api/mark", json={"event_id": "e2", "status": "cancelled", "cancelled_by": "parents", "late": True})
+    conn = connect(tmp_path / "tutorledger.sqlite3")
+    tutor = conn.execute("SELECT * FROM users WHERE id=2").fetchone()
+    start, end = month_bounds(2026, 11)
+    g = teacher_grid(load_lessons(conn, tutor, start, end), 2026, 11, date(2026, 11, 4))
+    cells = {r["name"]: [c for c in r["cells"] if c] for r in g["rows"]}
+    assert cells["Анна 8 клас"][0]["cls"] == "ind done" and cells["Анна 8 клас"][0]["label"] == "1"
+    assert "grp" in cells["Дарина"][0]["cls"] and "late" in cells["Дарина"][0]["cls"]   # пізнє скасування сім'єю — оплачується
+    assert "planned" in cells["Ірина"][0]["cls"] and cells["Ірина"][0]["label"] == "1,5"
+    assert g["day_total"][2] == "1" and g["days"][3]["today"]
+    login_as(client, 1)
+    page = client.get("/admin/load?uid=2&y=2026&m=11").text
+    assert 'class="lgrid"' in page and "Коли зайнятий вчитель" in page and "Людмила" in page

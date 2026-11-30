@@ -14,6 +14,7 @@
   --shadow-2: 0 6px 24px rgb(16 24 40 / .10);
   --radius: 14px; --radius-sm: 10px; --tabs-h: 62px;
   --card: var(--surface); --info-bg: var(--primary-soft);
+  --s1: #2a78d6; --s2: #eb6834;   /* індивідуальні / групові уроки на графіках */
   color-scheme: light;
 }
 /* Темна тема: за налаштуванням системи, якщо людина не вибрала іншу в «Ще» → «Вигляд» (data-theme) */
@@ -24,7 +25,7 @@
     --text: #e8ebf0; --muted: #98a2b0;
     --primary: #7ba8de; --primary-hover: #93b9e6; --primary-soft: #1b2939; --primary-text: #0b1420;
     --ok: #6cc591; --ok-bg: #15291c; --bad: #f08a76; --bad-bg: #33201b; --warn: #e2b54a; --warn-bg: #2e2610;
-    --planned: #8db2ee;
+    --planned: #8db2ee; --s1: #3987e5; --s2: #d95926;
     --shadow-1: 0 1px 0 rgb(0 0 0 / .25); --shadow-2: 0 8px 30px rgb(0 0 0 / .45);
     color-scheme: dark;
   }
@@ -35,7 +36,7 @@
     --text: #e8ebf0; --muted: #98a2b0;
     --primary: #7ba8de; --primary-hover: #93b9e6; --primary-soft: #1b2939; --primary-text: #0b1420;
     --ok: #6cc591; --ok-bg: #15291c; --bad: #f08a76; --bad-bg: #33201b; --warn: #e2b54a; --warn-bg: #2e2610;
-    --planned: #8db2ee;
+    --planned: #8db2ee; --s1: #3987e5; --s2: #d95926;
     --shadow-1: 0 1px 0 rgb(0 0 0 / .25); --shadow-2: 0 8px 30px rgb(0 0 0 / .45);
     color-scheme: dark;
 }
@@ -50,6 +51,7 @@ body { margin: 0; background: var(--bg); color: var(--text);
   font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   padding-bottom: calc(var(--tabs-h) + 14px + env(safe-area-inset-bottom)); }
 main { max-width: 780px; margin: 0 auto; padding: 14px 16px 28px; }
+main.wide { max-width: 1280px; }   /* сторінки-таблиці на весь місяць */
 a { color: var(--primary); text-underline-offset: 2px; }
 h1 { font-size: 1.45rem; letter-spacing: -.01em; margin: .4em 0 .5em; }
 h2 { font-size: 1.12rem; letter-spacing: -.005em; margin: 1.3em 0 .5em; }
@@ -328,7 +330,7 @@ details.more[open] .if-open { display: inline; }
 .subnav a.on { color: var(--primary); border-bottom-color: var(--primary); }
 /* Карта «Коли зайнятий центр»: сітка, що на телефоні повертається (дні — стовпці, години — рядки) */
 .heat-lead { font-weight: 600; margin: 4px 0 6px; }
-.heat2 { display: grid; gap: 3px; margin: 12px 0 8px; font-variant-numeric: tabular-nums;
+.heat2 { display: grid; gap: 3px; margin: 12px 0 8px; max-width: 900px; font-variant-numeric: tabular-nums;
   grid-template-columns: 92px repeat(14, minmax(0, 1fr)) 58px; grid-auto-rows: 34px; }
 .heat2 > * { grid-row: var(--row); grid-column: var(--col); display: grid; place-items: center; min-width: 0; }
 .hx-hour { font-size: .7rem; font-weight: 600; color: var(--muted); align-self: end; padding-bottom: 2px; }
@@ -372,6 +374,47 @@ details.more[open] .if-open { display: inline; }
 .trend-val { grid-column: 2; color: var(--muted); }
 .legend { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: middle; }
 .rates-form .field { flex: 1 1 140px; }
+
+/* Навантаження вчителя: вибір вчителя й сітка «як у таблиці» */
+.tpick { display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 8px; margin: 4px 0 6px; scrollbar-width: thin; }
+.tpick a { display: inline-flex; align-items: center; gap: 7px; flex: none; padding: 4px 12px 4px 4px; border-radius: 99px;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); text-decoration: none; font-weight: 600; font-size: .9rem; }
+.tpick a:hover { border-color: var(--primary); }
+.tpick a.on { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
+.lg-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .82rem; color: var(--muted); margin: 6px 0 4px; }
+.lg-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.lg-legend .c { font-style: normal; }
+.lg-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--shadow-1); margin: 8px 0; }
+table.lgrid { border-collapse: separate; border-spacing: 0; font-size: .8rem; font-variant-numeric: tabular-nums; min-width: 100%; }
+.lgrid th, .lgrid td { padding: 0; height: 34px; text-align: center; border-bottom: 1px solid var(--line); }
+.lgrid tbody tr:last-child > * { border-bottom: 0; }
+.lgrid thead th { background: var(--surface-2); color: var(--muted); font-size: .72rem; font-weight: 700; line-height: 1.1; padding: 5px 0; }
+.lgrid thead small { display: block; font-weight: 500; font-size: .64rem; }
+.lgrid .dc { min-width: 30px; }
+.lgrid .we { background: color-mix(in srgb, var(--surface-2) 70%, transparent); }
+.lgrid thead .we { background: color-mix(in oklab, var(--surface-2), var(--text) 5%); }
+.lgrid thead .now { color: var(--primary); box-shadow: inset 0 -3px 0 var(--primary); }
+.lgrid .nm { position: sticky; left: 0; z-index: 1; background: var(--surface); text-align: left; padding: 0 10px; min-width: 180px;
+  max-width: 230px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-right: 1px solid var(--line); font-weight: 600; }
+.lgrid thead .nm { background: var(--surface-2); z-index: 2; }
+.lgrid .nm a { color: var(--text); text-decoration: none; } .lgrid .nm a:hover { color: var(--primary); text-decoration: underline; }
+.lgrid .tot { padding: 0 10px; text-align: right; white-space: nowrap; font-weight: 700; border-left: 1px solid var(--line); }
+.lgrid .tot small { display: block; font-size: .7rem; font-weight: 600; line-height: 1; }
+.lgrid tfoot > * { background: var(--surface-2); color: var(--muted); font-weight: 700; border-top: 1px solid var(--line-strong); border-bottom: 0; }
+.lgrid tfoot .tot { color: var(--text); }
+/* клітинка з годинами: колір = тип уроку (+ крапка в групових), пунктир = ще не позначено, штрих = пізнє скасування */
+.lgrid .c, .lg-legend .c { --k: var(--s1); position: relative; display: inline-grid; place-items: center; width: 27px; height: 25px;
+  border-radius: 6px; font-weight: 700; color: var(--text); cursor: pointer; border: 1.5px solid transparent;
+  background: color-mix(in oklab, var(--k) 30%, var(--surface)); }
+.c.grp { --k: var(--s2); }
+.c.grp::after { content: ""; position: absolute; top: 2px; right: 2px; width: 5px; height: 5px; border-radius: 50%; background: var(--k); }
+.c.planned { background: color-mix(in oklab, var(--k) 8%, var(--surface)); border: 1.5px dashed var(--k); font-style: italic; font-weight: 600; }
+.c.late { background-image: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in oklab, var(--k) 45%, transparent) 3px 5px); }
+.lgrid .c:hover, .lgrid .c:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+.lg-tip { position: fixed; z-index: 30; max-width: 280px; white-space: pre-line; background: var(--text); color: var(--bg);
+  font-size: .8rem; line-height: 1.4; padding: 8px 11px; border-radius: 10px; box-shadow: var(--shadow-2); pointer-events: none; }
+@media (max-width: 600px) { .lgrid .nm { min-width: 128px; max-width: 150px; padding: 0 8px; } }
 
 /* ---------- Налаштування, пристрої ---------- */
 .cal-row { padding: 9px 0; border-bottom: 1px solid var(--line); }

@@ -104,3 +104,19 @@
   <p class="muted small">Журнал читає лише вибрані календарі (тільки перегляд). Інші ніхто не бачить — ні адміністратор, ні колеги.</p>
 </div>
 {%- endmacro %}
+
+{% macro heat_map(hv, aria) -%}
+<div class="heat2" role="table" aria-label="{{ aria }}">
+  <div class="hx-corner" style="--row: 1; --col: 1; --prow: 1; --pcol: 1"></div>
+  {% for x in hv.hours %}<div class="hx-hour" role="columnheader" style="--row: {{ x.row }}; --col: {{ x.col }}; --prow: {{ x.prow }}; --pcol: {{ x.pcol }}">{{ x.h }}:00</div>{% endfor %}
+  <div class="hx-hour hx-tot-h" role="columnheader" style="--row: 1; --col: {{ hv.total_col }}; --prow: {{ hv.total_col }}; --pcol: 1">за день</div>
+  {% for x in hv.days %}<div class="hx-day" role="rowheader" style="--row: {{ x.row }}; --col: {{ x.col }}; --prow: {{ x.prow }}; --pcol: {{ x.pcol }}"><span class="long">{{ x.long }}</span><span class="short">{{ x.short }}</span></div>{% endfor %}
+  {% for x in hv.cells %}<div class="hx-cell {{ x.cls }}" role="cell" style="--row: {{ x.row }}; --col: {{ x.col }}; --prow: {{ x.prow }}; --pcol: {{ x.pcol }}; --a: {{ x.a }}"
+      data-tip="{{ x.tip }}" aria-label="{{ x.tip }}"{% if x.n %} tabindex="0"{% endif %}>{{ x.label }}</div>{% endfor %}
+  {% for x in hv.totals %}<div class="hx-tot" role="cell" style="--row: {{ x.row }}; --col: {{ x.col }}; --prow: {{ x.prow }}; --pcol: {{ x.pcol }}">{{ x.label }}</div>{% endfor %}
+</div>
+<div class="heat-legend" aria-hidden="true">
+  <span>менше</span>{% for a in hv.legend %}<i style="--a: {{ a }}"></i>{% endfor %}<span>більше</span>
+  <span class="muted">· найнасиченіша клітинка ≈ {{ hv.top }} ур. на тиждень</span>
+</div>
+{%- endmacro %}

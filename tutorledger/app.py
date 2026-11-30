@@ -867,6 +867,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             conn.close()
 
+    @app.get("/admin/load", response_class=HTMLResponse)
+    def admin_load(request: Request, uid: int = 0, y: int = 0, m: int = 0):
+        """Навантаження одного вчителя: місяць «як у таблиці» і карта зайнятості."""
+        conn = db()
+        try:
+            c = require_admin(request, conn)
+            y, m = _ym(y, m)
+            teachers = conn.execute(
+                "SELECT * FROM users WHERE role='tutor' OR calendar_id IS NOT NULL ORDER BY name COLLATE NOCASE, email"
+            ).fetchall()
+            t = next((x for x in teachers if x["id"] == uid), teachers[0] if teachers else None)
+            grid = hv = None
+            if t is not None:
+                start, end = month_bounds(y, m)
+                lessons = load_lessons(conn, t, start, end)
+                grid = stats.teacher_grid(lessons, y, m, jobs.kyiv_now().date())
+                hv = stats.heat_view(stats.heat_counts(lessons), y, m)
+            return render(request, "admin_load.html", c, teachers=teachers, t=t, grid=grid, hv=hv, y=y, m=m,
+                          prev=add_months(y, m, -1), nxt=add_months(y, m, 1))
+        finally:
+            conn.close()
+
     @app.get("/admin/teacher/{uid}", response_class=HTMLResponse)
     def admin_teacher(request: Request, uid: int, y: int = 0, m: int = 0, msg: str = ""):
         conn = db()

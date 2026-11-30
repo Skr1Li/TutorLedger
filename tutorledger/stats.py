@@ -8,7 +8,8 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from . import crypto
-from .ledger import MONTHS, WEEKDAYS, Lesson, add_months, last_day, load_lessons, month_bounds, month_report
+from .ledger import (MONTHS, MONTHS_GEN, WEEKDAYS, Lesson, add_months, fmt_hours, last_day, load_lessons, month_bounds,
+                     month_report)
 from .titles import normalize
 
 HEAT_HOURS = list(range(8, 22))   # 8:00–21:59
@@ -339,4 +340,74 @@ def heat_view(heat: list[list[int]], year: int, month: int) -> dict:
         "top": _dec(top),
         "legend": [0, 0.36, 0.58, 0.79, 1],
         "insight": insight,
+    }
+
+
+def heat_counts(lessons: list[Lesson]) -> list[list[int]]:
+    """Скільки уроків стартує в кожен день тижня й годину (як у school_stats: без скасованих)."""
+    heat = [[0] * len(HEAT_HOURS) for _ in range(7)]
+    for l in lessons:
+        if l.status != "cancelled" and l.start.hour in HEAT_HOURS:
+            heat[l.start.weekday()][HEAT_HOURS.index(l.start.hour)] += 1
+    return heat
+
+
+# --- Місяць вчителя «як у таблиці» ----------------------------------------------------------
+
+def teacher_grid(lessons: list[Lesson], year: int, month: int, today: date) -> dict:
+    """Рядки — учні, стовпці — дні місяця, у клітинці — години, як у вкладці «Листопад» таблиці.
+    Рахується те саме, що журнал пише в таблицю: скасовані не входять (крім пізнього скасування сім'єю),
+    відсутні діти не оплачуються, непозначені уроки — «заплановано»."""
+    ndays = last_day(year, month)
+    rep = month_report(lessons, year, month)
+    cells: dict[tuple[int, int], dict] = {}
+    for l in sorted(lessons, key=lambda x: x.start):
+        if (l.day.year, l.day.month) != (year, month) or (l.status == "cancelled" and not l.late_paid):
+            continue
+        payers = {m.child_id for m in l.paid_members()}
+        for m in l.members:
+            if m.child_id not in payers:
+                continue
+            c = cells.setdefault((m.child_id, l.day.day), {"h": 0.0, "kinds": set(), "planned": True, "late": False, "items": []})
+            c["h"] += m.hours
+            c["kinds"].add("grp" if l.is_group else "ind")
+            if not l.planned:
+                c["planned"] = False
+            late = l.late_paid or (l.status == "done" and m.absent_late)
+            c["late"] = c["late"] or late
+            state = ("пізнє скасування, оплачується" if late else "заплановано" if l.planned else "проведено")
+            c["items"].append(f"{l.start:%H:%M} · {'група' if l.is_group else 'інд.'} · {fmt_hours(m.hours)} год · {state}")
+    days = []
+    for d in range(1, ndays + 1):
+        dd = date(year, month, d)
+        days.append({"d": d, "wd": WEEKDAYS[dd.weekday()], "weekend": dd.weekday() >= 5, "today": dd == today})
+    rows, day_total = [], [0.0] * ndays
+    for ch in rep.children:
+        name = ch.full_name or ch.name
+        row = []
+        for d in range(1, ndays + 1):
+            c = cells.get((ch.child_id, d))
+            if not c:
+                row.append(None)
+                continue
+            day_total[d - 1] += c["h"]
+            kind = "grp" if c["kinds"] == {"grp"} else "ind"
+            dd = date(year, month, d)
+            row.append({
+                "label": fmt_hours(c["h"]),
+                "cls": " ".join(x for x in (kind, "planned" if c["planned"] else "done", "late" if c["late"] else "") if x),
+                "tip": f"{name} · {d} {MONTHS_GEN[month - 1]}, {WEEKDAYS[dd.weekday()].lower()}\n" + "\n".join(c["items"]),
+            })
+        rows.append({"child_id": ch.child_id, "name": name, "grade": ch.grade, "no_pib": not ch.full_name, "cells": row,
+                     "hours": round(ch.hours_ind + ch.hours_grp, 2), "planned_hours": round(ch.planned_hours, 2),
+                     "amount": ch.amount, "planned_amount": ch.planned_amount})
+    lessons_month = [l for l in lessons if (l.day.year, l.day.month) == (year, month)]
+    return {
+        "days": days, "rows": rows,
+        "day_total": [fmt_hours(round(x, 2)) if x else "" for x in day_total],
+        "earned": rep.earned, "planned": rep.planned,
+        "hours": round(sum(r["hours"] for r in rows), 2), "planned_hours": round(sum(r["planned_hours"] for r in rows), 2),
+        "lessons": sum(1 for l in lessons_month if l.status != "cancelled"),
+        "done": sum(1 for l in lessons_month if l.status == "done"),
+        "cancelled": sum(1 for l in lessons_month if l.status == "cancelled"),
     }

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<nav class="subnav"><a href="/admin?y={{ y }}&m={{ m }}">‹ Статистика</a><a href="/admin/access">Доступ</a></nav>
+<nav class="subnav"><a href="/admin?y={{ y }}&m={{ m }}">Статистика</a><a href="/admin/load?uid={{ u.id }}&y={{ y }}&m={{ m }}">Навантаження</a><a href="/admin/access">Доступ</a></nav>
 {% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
 <h1>{{ u.name or u.email }}</h1>
 <p class="muted small">{{ u.email }}{% if u.role == 'admin' %} · адміністратор{% endif %}</p>

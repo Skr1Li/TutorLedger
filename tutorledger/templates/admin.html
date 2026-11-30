@@ -1,7 +1,8 @@
 {% extends "base.html" %}
+{% from "_macros.html" import heat_map %}
 {% from "_icons.html" import icon %}
 {% block content %}
-<nav class="subnav"><a class="on" href="/admin">Статистика</a><a href="/admin/access">Доступ</a></nav>
+<nav class="subnav"><a class="on" href="/admin">Статистика</a><a href="/admin/load">Навантаження</a><a href="/admin/access">Доступ</a></nav>
 {% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
 <div class="toolbar">
   <a class="btn ghost icon" href="/admin?y={{ prev[0] }}&m={{ prev[1] }}" aria-label="Попередній">{{ icon('chevron-left') }}</a>
@@ -59,19 +60,7 @@
 <p class="muted small">Число в клітинці — скільки уроків у середньому <b>щотижня</b> починається в цей день і годину
   (усі вчителі разом, без скасованих). Чим насиченіший колір, тим більше уроків; порожньо — уроків немає.
   Наведіть мишку або торкніться клітинки, щоб побачити подробиці.</p>
-<div class="heat2" role="table" aria-label="Уроків на тиждень за днем і годиною початку, {{ MONTHS[m - 1]|lower }} {{ y }}">
-  <div class="hx-corner" style="--row: 1; --col: 1; --prow: 1; --pcol: 1"></div>
-  {% for x in hv.hours %}<div class="hx-hour" role="columnheader" style="--row: {{ x.row }}; --col: {{ x.col }}; --prow: {{ x.prow }}; --pcol: {{ x.pcol }}">{{ x.h }}:00</div>{% endfor %}
-  <div class="hx-hour hx-tot-h" role="columnheader" style="--row: 1; --col: {{ hv.total_col }}; --prow: {{ hv.total_col }}; --pcol: 1">за день</div>
-  {% for x in hv.days %}<div class="hx-day" role="rowheader" style="--row: {{ x.row }}; --col: {{ x.col }}; --prow: {{ x.prow }}; --pcol: {{ x.pcol }}"><span class="long">{{ x.long }}</span><span class="short">{{ x.short }}</span></div>{% endfor %}
-  {% for x in hv.cells %}<div class="hx-cell {{ x.cls }}" role="cell" style="--row: {{ x.row }}; --col: {{ x.col }}; --prow: {{ x.prow }}; --pcol: {{ x.pcol }}; --a: {{ x.a }}"
-      data-tip="{{ x.tip }}" aria-label="{{ x.tip }}"{% if x.n %} tabindex="0"{% endif %}>{{ x.label }}</div>{% endfor %}
-  {% for x in hv.totals %}<div class="hx-tot" role="cell" style="--row: {{ x.row }}; --col: {{ x.col }}; --prow: {{ x.prow }}; --pcol: {{ x.pcol }}">{{ x.label }}</div>{% endfor %}
-</div>
-<div class="heat-legend" aria-hidden="true">
-  <span>менше</span>{% for a in hv.legend %}<i style="--a: {{ a }}"></i>{% endfor %}<span>більше</span>
-  <span class="muted">· найнасиченіша клітинка ≈ {{ hv.top }} ур. на тиждень</span>
-</div>
+{{ heat_map(hv, 'Уроків на тиждень за днем і годиною початку, ' ~ MONTHS[m - 1]|lower ~ ' ' ~ y) }}
 
 <h2>Динаміка за 6 місяців</h2>
 {% set top = st.trend|map(attribute='revenue')|max or 1 %}
