@@ -430,3 +430,18 @@ def test_rooms_report_finds_double_booking(client, tmp_path):
     x = rep["conflicts"][0]
     assert (x["start"].strftime("%H:%M"), x["end"].strftime("%H:%M")) == ("15:30", "16:00")
     assert "Людмила: Анна 8 клас" in (x["a"], x["b"]) and "Адмін: Софія 10 клас" in (x["a"], x["b"])
+
+
+def test_admin_scales_to_many_teachers(client, tmp_path):
+    conn = connect(tmp_path / "tutorledger.sqlite3")
+    for i in range(3, 16):                                   # 15 вчителів разом
+        conn.execute("INSERT INTO users(email, name, calendar_id) VALUES (?, ?, ?)", (f"t{i}@example.com", f"Вчитель {i:02d}", f"c{i}"))
+    login_as(client, 1)
+    page = client.get("/admin?y=2026&m=11&sort=unmarked").text
+    assert 'id="t-search"' in page and '<option value="unmarked" selected>' in page
+    assert page.count('class="t-more"') == 4                 # 14 вчителів (адмін без уроків не рахується), 10 видно одразу
+    assert "Показати всіх (14)" in page
+    load = client.get("/admin/load?uid=2&y=2026&m=11").text
+    assert 'class="tsel"' in load and "з 15" in load          # компактний вибір замість 15 «пігулок»
+    log = client.get("/admin/log").text
+    assert "Усі вчителі" in log

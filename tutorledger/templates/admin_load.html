@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "_macros.html" import heat_map %}
+{% from "_macros.html" import heat_map, teacher_select %}
 {% block main_attrs %} class="wide"{% endblock %}
 {% block content %}
 <nav class="subnav"><a href="/admin?y={{ y }}&m={{ m }}">Статистика</a><a class="on" href="/admin/load">Навантаження</a><a href="/admin/access">Доступ</a><a href="/admin/log">Журнал змін</a></nav>
@@ -13,12 +13,7 @@
 {% if not t %}
   <p class="muted">Ще немає вчителів.</p>
 {% else %}
-<nav class="tpick" aria-label="Вчитель">
-  {% for x in teachers %}
-  <a href="/admin/load?uid={{ x.id }}&y={{ y }}&m={{ m }}" class="{{ 'on' if x.id == t.id }}"{% if x.id == t.id %} aria-current="page"{% endif %}>
-    <span class="avatar sm" style="--av: {{ x.id|avatar_color }}">{{ (x.name or x.email)|initials }}</span>{{ x.name or x.email }}</a>
-  {% endfor %}
-</nav>
+{{ teacher_select(teachers, t, '/admin/load', '&y=' ~ y ~ '&m=' ~ m) }}
 
 <div class="stats wide">
   <div class="stat"><span>Учнів</span><b>{{ grid.rows|length }}</b><small>з уроками цього місяця</small></div>

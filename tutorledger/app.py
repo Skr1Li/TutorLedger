@@ -850,12 +850,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return (y, m) if 1 <= m <= 12 and y > 2000 else (today.year, today.month)
 
     @app.get("/admin", response_class=HTMLResponse)
-    def admin(request: Request, y: int = 0, m: int = 0, msg: str = ""):
+    def admin(request: Request, y: int = 0, m: int = 0, msg: str = "", sort: str = "name"):
         conn = db()
         try:
             c = require_admin(request, conn)
             y, m = _ym(y, m)
             st = stats.school_stats(conn, y, m, jobs.kyiv_now())
+            sort = sort if sort in stats.TEACHER_SORTS else "name"
+            st.teachers.sort(key=stats.TEACHER_SORTS[sort][1])
             last_sync = {
                 r["user_id"]: _report(r) for r in conn.execute(
                     "SELECT * FROM sync_log WHERE id IN (SELECT MAX(id) FROM sync_log WHERE kind='sheet' GROUP BY user_id)")
@@ -863,6 +865,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return render(request, "admin.html", c, st=st, y=y, m=m, msg=msg, last_sync=last_sync,
                           hv=stats.heat_view(st.heat, y, m), at=stats.attention(conn, jobs.kyiv_now()),
                           rooms=stats.rooms_report(conn, y, m),
+                          sort=sort, SORTS={k: v[0] for k, v in stats.TEACHER_SORTS.items()},
                           prev=add_months(y, m, -1), nxt=add_months(y, m, 1), HEAT_HOURS=stats.HEAT_HOURS,
                           STATUS_LABELS=stats.STATUS_LABELS)
         finally:
@@ -944,7 +947,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "owner": r["owner_name"] or r["owner_email"], "title": r["title"] or "урок", "start": start,
                     "status": r["status"], "cancelled_by": r["cancelled_by"], "late": r["late"], "what": r["what"],
                 })
-            return render(request, "admin_log.html", c, items=items, teachers=teachers, uid=uid)
+            current = next((x for x in teachers if x["id"] == uid), None)
+            return render(request, "admin_log.html", c, items=items, teachers=teachers, uid=uid, current=current)
         finally:
             conn.close()
 

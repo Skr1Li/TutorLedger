@@ -325,7 +325,9 @@ details.more .if-open, details.more[open] .if-closed { display: none; }
 details.more[open] .if-open { display: inline; }
 
 /* Статистика школи */
-.subnav { display: flex; gap: 4px; margin: 4px 0 12px; border-bottom: 1px solid var(--line); }
+.subnav { display: flex; gap: 4px; margin: 4px 0 12px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.subnav::-webkit-scrollbar { display: none; }
+.subnav a { flex: none; white-space: nowrap; }
 .subnav a { padding: 9px 12px; text-decoration: none; color: var(--muted); font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .subnav a:hover { color: var(--text); }
 .subnav a.on { color: var(--primary); border-bottom-color: var(--primary); }
@@ -438,6 +440,18 @@ table.lgrid { border-collapse: separate; border-spacing: 0; font-size: .8rem; fo
   border-radius: var(--radius-sm); margin: 6px 0; }
 .log-time { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); min-width: 44px; }
 
+/* Великий центр: вибір вчителя, пошук і згортання довгих списків */
+.tsel { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 12px; }
+.tsel .jpick { min-width: 0; max-width: min(100%, 360px); }
+.ttools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0 8px; }
+.ttools input[type=search] { flex: 1 1 220px; }
+.ttools-sort { display: inline-flex; align-items: center; gap: 8px; font-size: .9rem; color: var(--muted); font-weight: 600; }
+table.teachers.folded tr.t-more { display: none; }
+.attn-sum { color: var(--muted); margin: 0 0 4px; }
+.attn-more > summary { margin: 8px 0 2px; }
+.attn-more[open] > summary { margin-bottom: 6px; }
+h2 .muted { font-weight: 600; }
+
 /* ---------- Налаштування, пристрої ---------- */
 .cal-row { padding: 9px 0; border-bottom: 1px solid var(--line); }
 .cal-row:last-of-type { border-bottom: 0; }
@@ -531,3 +545,5 @@ a.strong { font-weight: 600; }
   /* текстові кнопки («прибрати» тощо) — більша зона дотику */
   button.link { min-height: 36px; padding: 6px 4px; }
 }
+
+table.teachers tr[hidden] { display: none !important; }   /* пошук ховає рядки й на телефоні, де рядки — flex */

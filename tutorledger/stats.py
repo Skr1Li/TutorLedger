@@ -509,3 +509,13 @@ def rooms_report(conn: sqlite3.Connection, year: int, month: int) -> dict:
     rooms.sort(key=lambda x: (-x["hours"], x["name"].casefold()))
     conflicts.sort(key=lambda x: x["start"])
     return {"rooms": rooms, "conflicts": conflicts[:30], "conflicts_total": len(conflicts)}
+
+
+# Сортування таблиці вчителів на сторінці статистики: ключ → (підпис, функція)
+TEACHER_SORTS = {
+    "name": ("за ім'ям", lambda t: ((t.user["name"] or t.user["email"]).casefold(),)),
+    "unmarked": ("спершу з непозначеними", lambda t: (-t.unmarked, (t.user["name"] or "").casefold())),
+    "unpaid": ("спершу з невиплаченою ЗП", lambda t: (-(t.payroll.remaining if t.payroll else 0), (t.user["name"] or "").casefold())),
+    "hours": ("за годинами на тиждень", lambda t: (-t.hours_per_week, (t.user["name"] or "").casefold())),
+    "pay": ("за ЗП", lambda t: (-t.earned, (t.user["name"] or "").casefold())),
+}

@@ -1,15 +1,11 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
+{% from "_macros.html" import teacher_select %}
 {% block content %}
 <nav class="subnav"><a href="/admin">Статистика</a><a href="/admin/load">Навантаження</a><a href="/admin/access">Доступ</a><a class="on" href="/admin/log">Журнал змін</a></nav>
 <h1>Журнал змін</h1>
 <p class="muted small">Хто, коли і що змінив у позначках уроків. Зміни адміністратора в журналі вчителя позначено окремо.</p>
-<nav class="tpick" aria-label="Вчитель">
-  <a href="/admin/log" class="{{ 'on' if not uid }}">Усі</a>
-  {% for x in teachers %}
-  <a href="/admin/log?uid={{ x.id }}" class="{{ 'on' if x.id == uid }}"><span class="avatar sm" style="--av: {{ x.id|avatar_color }}">{{ (x.name or x.email)|initials }}</span>{{ x.name or x.email }}</a>
-  {% endfor %}
-</nav>
+{{ teacher_select(teachers, current, '/admin/log', '', 'Усі вчителі') }}
 {% set ns = namespace(day=None) %}
 {% for x in items %}
   {% if x.when.date() != ns.day %}{% set ns.day = x.when.date() %}

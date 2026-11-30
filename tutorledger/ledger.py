@@ -304,6 +304,9 @@ def load_lessons(
 
     share = float(user["share_pct"] if "share_pct" in user.keys() else 50) / 100
     lessons: list[Lesson] = []
+    # Усе, що залежить лише від тексту назви, рахуємо раз на назву: щотижневий урок повторюється десятки разів.
+    per_title: dict[str, tuple] = {}
+    name_key: dict[int, str] = {}
     for e in conn.execute(
         """SELECT e.*, m.status, m.cancelled_by, m.late, m.trial, m.topic, m.note,
                   m.homework, m.next_plan, m.format AS mark_format, m.changed_by
@@ -311,23 +314,30 @@ def load_lessons(
            WHERE e.user_id=? AND e.removed=0 AND e.start_utc>=? AND e.start_utc<? ORDER BY e.start_utc""",
         (user["id"], a, b),
     ):
-        t = titles.get(normalize(e["title"]))
-        if t is None:
+        info = per_title.get(e["title"])
+        if info is None:
+            t = titles.get(normalize(e["title"]))
+            canon = by_id.get(canonical_title_id(conn, t["id"]), t) if t is not None else None
+            # Години з дужок беремо з назви саме цієї події, якщо вони там є.
+            own = {normalize(m.name): m.hours for m in parse_title(e["title"]) if m.hours} if t is not None else {}
+            info = per_title[e["title"]] = (canon, own, is_trial(e["title"]))
+        canon, own_hours, title_trial = info
+        if canon is None:
             continue
-        canon = by_id.get(canonical_title_id(conn, t["id"]), t)
         if canon["hidden"] and not include_hidden:
             continue
         start_dt = _parse_utc(e["start_utc"]).astimezone(KYIV)
         end_dt = _parse_utc(e["end_utc"]).astimezone(KYIV)
         duration = round((end_dt - start_dt).total_seconds() / 3600, 2)
         mrows = members_of(canon["id"])
-        # Години з дужок беремо з назви саме цієї події, якщо вони там є.
-        own_hours = {normalize(m.name): m.hours for m in parse_title(e["title"]) if m.hours}
+        for m in mrows:
+            if m["id"] not in name_key:
+                name_key[m["id"]] = normalize(m["name"])
         ev_abs = absences.get(e["event_id"], {})
         members = [
             LessonMember(
                 child_id=m["id"], name=m["name"], full_name=m["full_name"], grade=m["grade"],
-                hours=float(own_hours.get(normalize(m["name"])) or m["hours"] or duration),
+                hours=float(own_hours.get(name_key[m["id"]]) or m["hours"] or duration),
                 absent=m["id"] in ev_abs, absent_late=ev_abs.get(m["id"], False), status=m["status"],
             )
             for m in mrows
@@ -345,7 +355,7 @@ def load_lessons(
                 event_id=e["event_id"], title=e["title"], title_id=canon["id"],
                 display_title=canon["title"], color=canon["color"] or PALETTE[0],
                 start=start_dt, end=end_dt, status=e["status"], cancelled_by=e["cancelled_by"],
-                late=bool(e["late"]), trial=bool(e["trial"]) or is_trial(e["title"]),
+                late=bool(e["late"]), trial=bool(e["trial"]) or title_trial,
                 topic=e["topic"] or "", note=e["note"] or "", rate=float(rate), members=members,
                 homework=e["homework"] or "", next_plan=e["next_plan"] or "",
                 format=fmt or None, format_override=e["mark_format"], meet_url=meet, board_url=board,

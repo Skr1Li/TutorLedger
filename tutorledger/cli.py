@@ -23,6 +23,7 @@ def main(argv: list[str] | None = None) -> int:
     d = sub.add_parser("demo", help="локальна перевірка без Google: тестові дані, http://localhost:8000")
     d.add_argument("--port", type=int, default=8000)
     d.add_argument("--reset", action="store_true", help="почати з чистих тестових даних")
+    d.add_argument("--teachers", type=int, default=2, help="скільки вигаданих вчителів (разом з двома основними)")
     n = sub.add_parser("sync-now", help="оновити таблицю одного репетитора зараз")
     n.add_argument("email")
     args = p.parse_args(argv)
@@ -31,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     # запити до Google не пишемо: там адреси календарів і зайвий шум
     logging.getLogger("httpx").setLevel(logging.WARNING)
     if args.cmd == "demo":
-        return run_demo(args.port, args.reset)
+        return run_demo(args.port, args.reset, args.teachers)
     settings = load_settings()
     init_db(settings.db_path)
 
@@ -109,7 +110,7 @@ def run_scheduler(settings, every: int) -> int:
     return 0
 
 
-def run_demo(port: int, reset: bool) -> int:
+def run_demo(port: int, reset: bool, teachers: int = 2) -> int:
     import secrets
     from pathlib import Path
 
@@ -134,7 +135,7 @@ def run_demo(port: int, reset: bool) -> int:
     init_db(settings.db_path)
     conn = connect(settings.db_path)
     try:
-        demo.seed(conn, kyiv_now().date(), settings.secret_key)
+        demo.seed(conn, kyiv_now().date(), settings.secret_key, teachers)
     finally:
         conn.close()
     print(f"\n  Демо: відкрийте http://localhost:{port}  (Ctrl+C — зупинити)\n")

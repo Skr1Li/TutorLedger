@@ -17,6 +17,10 @@ admins manage access, rates, see everyone's pay and can open any teacher's journ
 - /admin/load: one teacher's month like the sheet tab (`teacher_grid`, same counting rules as sheets.build_desired)
   + their heatmap. Wide container (`main.wide`). Colors --s1/--s2 (validated blue/orange).
 - /admin/log: `mark_log` written by `save_mark` only when something actually changed (fields listed in `what`).
+- Built for ~30+ teachers: `teacher_select` macro (pill + native select + ‹ › + "5 з 30") instead of chips; teachers
+  table has search (client-side) + `?sort=` (stats.TEACHER_SORTS), shows 10 rows then "Показати всіх"; attention
+  lists and room conflicts show 5 then a <details>. `tutorledger demo --reset --teachers 30` seeds fictional teachers
+  (demo._extra_plan is deterministic; events regenerated on every start). load_lessons memoizes per-title parsing.
 
 ## Sessions (devices)
 `sessions.py` + table `sessions`: cookie holds `uid` + random `sid` token, DB stores only sha256(token).

@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import random
 import sqlite3
 from datetime import date, datetime, time, timedelta, timezone
 
@@ -115,10 +116,13 @@ def _calendars() -> list[dict]:
     ]
 
 
-def seed(conn: sqlite3.Connection, today: date, secret: str) -> None:
+def seed(conn: sqlite3.Connection, today: date, secret: str, teachers: int = 2) -> None:
     FAKE.calendars_list = _calendars()
     FAKE.event_list = build_events(today)
     if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
+        # події додаткових вчителів (--teachers) генеруються так само щоразу — інакше синхронізація їх «видалить»
+        for r in conn.execute("SELECT calendar_id FROM users WHERE calendar_id LIKE 'demo-t%'"):
+            FAKE.event_list += _extra_events(int(r["calendar_id"][6:]), today)
         _ensure_sheet(conn, today)
         return
     for email, role in [(TUTOR_EMAIL, "tutor"), (TUTOR2_EMAIL, "tutor"), (ADMIN_EMAIL, "admin")]:
@@ -164,7 +168,90 @@ def seed(conn: sqlite3.Connection, today: date, secret: str) -> None:
     conn.execute("UPDATE users SET payout_details=? WHERE id=?", (write_details(secret, {
         "recipient": "Вчитель Демо", "iban": "UA000000000000000000000000000", "card": "0000 0000 0000 1234",
         "bank": "Тестовий банк", "tax_id": "", "note": "вигадані дані для демо"}), t1))
+    for i in range(3, teachers + 1):
+        _add_extra_teacher(conn, i, today)
     _ensure_sheet(conn, today)
+
+
+# --- Багато вчителів (tutorledger demo --teachers 30): перевірити, як інтерфейс тримає великий центр ---------
+
+EXTRA_FIRST = ["Олена", "Ірина", "Наталія", "Оксана", "Тетяна", "Світлана", "Юлія", "Мар'яна", "Катерина", "Анастасія",
+               "Андрій", "Олександр", "Максим", "Дмитро", "Сергій", "Віктор", "Роман", "Ігор", "Павло", "Богдана"]
+EXTRA_LAST = ["Коваленко", "Бондаренко", "Ткачук", "Мельничук", "Савченко", "Кравчук", "Олійник", "Шевчук", "Поліщук",
+              "Литвин", "Гнатюк", "Петрук", "Мороз", "Руденко", "Лисенко", "Марченко", "Зінченко", "Гуменюк", "Кушнір"]
+KIDS = ["Арсен", "Аліна", "Богдан", "Вероніка", "Гліб", "Дарія", "Євген", "Злата", "Ілля", "Каріна", "Кирило", "Лука",
+        "Мирослава", "Назар", "Олеся", "Остап", "Поліна", "Ростислав", "Соломія", "Тимофій", "Уляна", "Устим", "Христина",
+        "Яна", "Ярослав", "Марко", "Емілія", "Денис", "Софія", "Артем"]
+KID_LAST = ["Гончаренко", "Демчук", "Ковальчук", "Лук'яненко", "Нестеренко", "Остапенко", "Пилипенко", "Романюк",
+            "Сидоренко", "Тарасенко", "Федоренко", "Харченко", "Юрченко", "Яковенко", "Білик", "Вовк", "Гайдук"]
+KID_MID_F = ["Андріївна", "Олегівна", "Сергіївна", "Ігорівна"]
+KID_MID_M = ["Андрійович", "Олегович", "Сергійович", "Ігорович"]
+GIRLS = {"Аліна", "Вероніка", "Дарія", "Злата", "Каріна", "Мирослава", "Олеся", "Поліна", "Соломія", "Уляна", "Христина",
+         "Яна", "Емілія", "Софія"}
+
+
+def _extra_plan(i: int) -> dict:
+    """Вигаданий вчитель №i: ім'я, ставки й тижневий розклад. Детерміновано — однаково при кожному запуску."""
+    rnd = random.Random(1000 + i)
+    kids = rnd.sample(KIDS, rnd.randint(8, 16))
+    titles, j = [], 0
+    while j < len(kids):
+        if j + 1 < len(kids) and rnd.random() < 0.2:
+            titles.append(f"{kids[j]} та {kids[j + 1]}")
+            j += 2
+        else:
+            titles.append(kids[j])
+            j += 1
+    busy, slots = set(), []
+    for t in titles:
+        for _ in range(rnd.choice((1, 1, 2))):
+            for _try in range(20):
+                wd = rnd.choices(range(7), weights=(5, 5, 5, 5, 5, 3, 1))[0]
+                h = rnd.choice((9, 10, 11, 12) if wd >= 5 else (14, 15, 16, 17, 18, 19))
+                if (wd, h) not in busy:
+                    busy.add((wd, h))
+                    slots.append((wd, h, rnd.choice((60, 60, 90)), t,
+                                  f"Кабінет {rnd.randint(1, 8)}" if rnd.random() < 0.7 else ""))
+                    break
+    return {"name": f"{rnd.choice(EXTRA_FIRST)} {rnd.choice(EXTRA_LAST)}", "rate_ind": rnd.choice((220, 250, 280, 300)),
+            "rate_grp": rnd.choice((140, 150, 160)), "slots": slots, "kids": kids, "rnd": rnd}
+
+
+def _extra_events(i: int, today: date) -> list[dict]:
+    start, end = sync_window(today)
+    events, d = [], start
+    slots = _extra_plan(i)["slots"]
+    while d < end:
+        for k, (wd, h, minutes, title, room) in enumerate(slots):
+            if d.weekday() == wd:
+                ev = {"id": f"t{i}-{d.isoformat()}-{k}", "summary": title, "_cal": f"demo-t{i}",
+                      "start": {"dateTime": _iso(_utc(d, h, 0))},
+                      "end": {"dateTime": _iso(_utc(d, h, 0) + timedelta(minutes=minutes))}}
+                if room:
+                    ev["location"] = room
+                else:
+                    ev["hangoutLink"] = MEET
+                events.append(ev)
+        d += timedelta(days=1)
+    return events
+
+
+def _add_extra_teacher(conn: sqlite3.Connection, i: int, today: date) -> None:
+    plan = _extra_plan(i)
+    email = f"teacher{i}.demo@gmail.com"
+    conn.execute("INSERT INTO allowlist(email, role) VALUES (?, 'tutor')", (email,))
+    conn.execute("INSERT INTO users(email, name, role, refresh_token, calendar_id, calendar_name, rate_ind, rate_grp) "
+                 "VALUES (?, ?, 'tutor', 'demo', ?, 'Уроки', ?, ?)",
+                 (email, plan["name"], f"demo-t{i}", plan["rate_ind"], plan["rate_grp"]))
+    user = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+    FAKE.event_list += _extra_events(i, today)
+    sync_calendar(conn, user, FAKE, today)
+    rnd = plan["rnd"]
+    for kid in plan["kids"]:
+        if rnd.random() < 0.9:          # кожен десятий — ще без ПІБ, як у житті
+            conn.execute("UPDATE children SET full_name=?, grade=? WHERE user_id=? AND name=?",
+                         (f"{rnd.choice(KID_LAST)} {kid} {rnd.choice(KID_MID_F if kid in GIRLS else KID_MID_M)}", str(rnd.randint(5, 11)), user["id"], kid))
+    _mark_past(conn, user["id"], today)
 
 
 def _fill_children(conn: sqlite3.Connection, user_id: int) -> None:

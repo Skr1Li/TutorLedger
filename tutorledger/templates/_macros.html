@@ -120,3 +120,27 @@
   <span class="muted">· найнасиченіша клітинка ≈ {{ hv.top }} ур. на тиждень</span>
 </div>
 {%- endmacro %}
+
+{#- Вибір вчителя для адмін-сторінок: перемикач-«пігулка» (рідний список) і стрілки до попереднього/наступного.
+    Працює і з 3, і з 50 вчителями. all_label — пункт «усі» (uid=0), якщо сторінка його підтримує. -#}
+{% macro teacher_select(teachers, current, base, qs='', all_label='') -%}
+{% set ids = teachers|map(attribute='id')|list %}
+{% set idx = ids.index(current.id) if current and current.id in ids else -1 %}
+<form class="tsel" method="get" action="{{ base }}">
+  {% for part in qs.strip('&').split('&') if part %}{% set kv = part.split('=') %}<input type="hidden" name="{{ kv[0] }}" value="{{ kv[1] }}">{% endfor %}
+  {% if idx >= 0 and teachers|length > 1 %}<a class="btn ghost icon" href="{{ base }}?uid={{ teachers[idx - 1].id }}{{ qs }}" aria-label="Попередній вчитель" title="Попередній вчитель">{{ icon('chevron-left') }}</a>{% endif %}
+  <label class="jpick" title="Вибрати вчителя">
+    {% if idx >= 0 %}<span class="avatar sm" style="--av: {{ current.id|avatar_color }}">{{ (current.name or current.email)|initials }}</span>
+    <span class="jpick-name">{{ current.name or current.email }}</span>
+    {% else %}<span class="jpick-name">{{ all_label }}</span>{% endif %}
+    {{ icon('updown', 'jpick-arrows') }}
+    <select name="uid" onchange="this.form.submit()" aria-label="Вчитель">
+      {% if all_label %}<option value="0" {{ 'selected' if idx < 0 }}>{{ all_label }}</option>{% endif %}
+      {% for x in teachers %}<option value="{{ x.id }}" {{ 'selected' if x.id == (current.id if current else 0) }}>{{ x.name or x.email }}</option>{% endfor %}
+    </select>
+  </label>
+  {% if idx >= 0 and teachers|length > 1 %}<a class="btn ghost icon" href="{{ base }}?uid={{ teachers[(idx + 1) % teachers|length].id }}{{ qs }}" aria-label="Наступний вчитель" title="Наступний вчитель">{{ icon('chevron-right') }}</a>
+  <span class="muted small">{{ idx + 1 }} з {{ teachers|length }}</span>{% endif %}
+  <noscript><button class="btn ghost small">Показати</button></noscript>
+</form>
+{%- endmacro %}
