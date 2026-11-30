@@ -1,11 +1,12 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block content %}
 <nav class="subnav"><a class="on" href="/admin">Статистика</a><a href="/admin/access">Доступ</a></nav>
 {% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
 <div class="toolbar">
-  <a class="btn ghost icon" href="/admin?y={{ prev[0] }}&m={{ prev[1] }}" aria-label="Попередній">‹</a>
+  <a class="btn ghost icon" href="/admin?y={{ prev[0] }}&m={{ prev[1] }}" aria-label="Попередній">{{ icon('chevron-left') }}</a>
   <h1 class="grow center">{{ MONTHS[m - 1] }} {{ y }}</h1>
-  <a class="btn ghost icon" href="/admin?y={{ nxt[0] }}&m={{ nxt[1] }}" aria-label="Наступний">›</a>
+  <a class="btn ghost icon" href="/admin?y={{ nxt[0] }}&m={{ nxt[1] }}" aria-label="Наступний">{{ icon('chevron-right') }}</a>
 </div>
 
 <div class="stats wide">

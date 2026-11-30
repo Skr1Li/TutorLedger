@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% from "_macros.html" import lesson_card, report_box %}
 {% block content %}
 {% if warning %}<div class="banner warn">{{ warning }}</div>{% endif %}
@@ -23,12 +24,12 @@
     <a href="/?view=month&d={{ anchor }}" class="{{ 'on' if view == 'month' }}">Місяць</a>
   </div>
   <div class="nav">
-    <a class="btn ghost icon" href="/?view={{ view }}&d={{ prev_d }}" aria-label="Назад">‹</a>
+    <a class="btn ghost icon" href="/?view={{ view }}&d={{ prev_d }}" aria-label="Назад">{{ icon('chevron-left') }}</a>
     <a class="btn ghost small" href="/?view={{ view }}">Сьогодні</a>
-    <a class="btn ghost icon" href="/?view={{ view }}&d={{ next_d }}" aria-label="Вперед">›</a>
+    <a class="btn ghost icon" href="/?view={{ view }}&d={{ next_d }}" aria-label="Вперед">{{ icon('chevron-right') }}</a>
   </div>
 </div>
-<h2 class="period">{{ label }} <a class="small link" href="/?view={{ view }}&d={{ anchor }}&refresh=1" title="Оновити з календаря">⟳</a></h2>
+<h2 class="period">{{ label }} <a class="icon-link" href="/?view={{ view }}&d={{ anchor }}&refresh=1" title="Оновити з календаря" aria-label="Оновити з календаря">{{ icon('refresh') }}</a></h2>
 
 <div class="days{{ ' compact' if view == 'month' }}">
 {% if view == 'month' %}<p class="muted small hint">Торкніться уроку, щоб побачити деталі й позначити його.</p>{% endif %}

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block content %}
-<p><a href="/students" class="link">‹ Учні</a></p>
+<p><a href="/students" class="back">{{ icon('chevron-left') }}Учні</a></p>
 <h1>Зіставлення з таблицею</h1>
 {% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
 {% if error %}<div class="banner warn">{{ error }}</div>{% endif %}
@@ -11,7 +12,7 @@
   саме туди. Якщо одна дитина записана в календарі по-різному («Аня 8 клас», «Анна 8 клас»), виберіть обом той самий рядок.
   Нового учня, якого ще немає в таблиці, впишіть вручну — рядок додасться перед «Пробне».</p>
 <div class="row">
-  <a class="btn ghost small" href="/students/match?refresh=1">⟳ Оновити список з таблиці ({{ roster|length }})</a>
+  <a class="btn ghost small" href="/students/match?refresh=1">{{ icon('refresh') }}Оновити список з таблиці ({{ roster|length }})</a>
 </div>
 {% if todo or auto %}
 <p class="small"><b>{{ todo }}</b> без рядка таблиці{% if auto %} · <b>{{ auto }}</b> підібрано автоматично — перевірте{% endif %}</p>
@@ -45,7 +46,7 @@
       <b class="grow">{{ ch.name }}</b>
       {% if r.state == 'todo' %}<span class="chip warn">немає рядка</span>
       {% elif r.state == 'auto' %}<span class="chip auto">авто — перевірте</span>
-      {% else %}<span class="chip ok">✓</span>{% endif %}
+      {% else %}<span class="chip ok" title="Зіставлено">{{ icon('check') }}</span>{% endif %}
     </div>
     <div class="muted small">у календарі: {% for t in r.titles[:3] %}«{{ t }}»{% if not loop.last %}, {% endif %}{% endfor %}{% if r.titles|length > 3 %} …{% endif %}</div>
     <div class="row match-fields">

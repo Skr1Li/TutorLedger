@@ -106,7 +106,7 @@ def test_admin_can_edit_teacher_journal(client):
     assert client.get("/admin").status_code == 200
     r = client.post("/admin/view", data={"user_id": "2"}, follow_redirects=False)
     assert r.status_code == 303
-    assert "ви редагуєте як адміністратор" in client.get("/?d=2026-11-03").text
+    assert "Ви редагуєте як адміністратор" in client.get("/?d=2026-11-03").text
     r = client.post("/api/mark", json={"event_id": "e1", "status": "done"})
     assert r.status_code == 200                       # адмін може позначати уроки у журналі вчителя
     r = client.post("/api/child/2", json={"full_name": "Петренко Дарина Олегівна"})

@@ -5,6 +5,7 @@ import csv
 import io
 import json
 import logging
+import re
 import secrets
 import sqlite3
 from dataclasses import dataclass, field
@@ -83,6 +84,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     templates.env.filters["money"] = fmt_money
     templates.env.filters["mask"] = stats.mask
     templates.env.filters["plural"] = _plural
+    templates.env.filters["initials"] = _initials
+    templates.env.filters["avatar_color"] = lambda uid: PALETTE[(uid or 0) % len(PALETTE)]
     templates.env.globals.update(MONTHS=MONTHS, MONTHS_GEN=MONTHS_GEN, WEEKDAYS=WEEKDAYS,
                                  CANCELLED_BY=CANCELLED_BY, PALETTE=PALETTE, DEMO=settings.demo,
                                  FORMATS=FORMATS)
@@ -1044,6 +1047,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 
 # --- дрібниці ---------------------------------------------------------------------
+
+def _initials(name: str) -> str:
+    """«Олена Коваль» → «ОК», «Вчитель (демо)» → «В»: літери для аватарки."""
+    words = [w for w in re.split(r"[\s@._-]+", name or "") if w and w[0].isalpha()]
+    return ("".join(w[0] for w in words[:2]) or "?").upper()
+
 
 def _plural(n: int, one: str, few: str, many: str) -> str:
     """Українська множина: 1 дитина, 2 дитини, 5 дітей."""

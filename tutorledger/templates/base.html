@@ -1,11 +1,13 @@
 <!doctype html>
+{% from "_icons.html" import icon, sprite, logo %}
 <html lang="uk">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#2f5d8a">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171b21" media="(prefers-color-scheme: dark)">
 <title>{% block title %}Журнал уроків{% endblock %}</title>
-<link rel="stylesheet" href="/static/app.css?v=18">
+<link rel="stylesheet" href="/static/app.css?v=19">
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="/static/manifest.json">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
@@ -15,41 +17,62 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 </head>
 <body>
+{{ sprite() }}
 {% if c %}
+{% set p = request.url.path %}
 <header class="top">
-  <a class="brand" href="/">Журнал уроків</a>
-  <form method="post" action="/logout"><button class="link small" title="{{ c.viewer.email }}">Вийти</button></form>
+  <div class="top-in">
+    <a class="brand" href="/">{{ logo(30) }}<span>Журнал уроків</span></a>
+    <nav class="tabs" aria-label="Розділи">
+      <a href="/" class="{{ 'on' if p == '/' }}"><span class="tab-ic">{{ icon('calendar') }}</span><span class="tab-t">Розклад</span></a>
+      <a href="/students" class="{{ 'on' if p.startswith('/students') }}"><span class="tab-ic">{{ icon('users') }}</span><span class="tab-t">Учні</span></a>
+      <a href="/month" class="{{ 'on' if p.startswith('/month') }}"><span class="tab-ic">{{ icon('wallet') }}</span><span class="tab-t">Місяць</span></a>
+      <a href="/sheet" class="{{ 'on' if p.startswith('/sheet') }}"><span class="tab-ic">{{ icon('sheet') }}</span><span class="tab-t">Таблиця</span></a>
+      <a href="/settings" class="{{ 'on' if p.startswith('/settings') or p.startswith('/sessions') or p.startswith('/admin') }}"><span class="tab-ic">{{ icon('more') }}</span><span class="tab-t">Ще</span></a>
+    </nav>
+    <div class="account">
+      <span class="avatar" style="--av: {{ c.viewer.id|avatar_color }}" title="{{ c.viewer.name or c.viewer.email }} · {{ c.viewer.email }}">{{ (c.viewer.name or c.viewer.email)|initials }}</span>
+      <form method="post" action="/logout"><button class="btn ghost small logout" title="Вийти з журналу">{{ icon('logout') }}<span>Вийти</span></button></form>
+    </div>
+  </div>
+  {% if c.is_admin and c.teachers and not p.startswith('/admin') %}
+  <div class="ctx{{ ' other' if c.readonly }}">
+    <form method="post" action="/admin/view" class="ctx-in">
+      <span class="ctx-label">Журнал</span>
+      <label class="jpick" title="Чий журнал відкрити">
+        <span class="avatar sm" style="--av: {{ c.owner.id|avatar_color }}">{{ (c.owner.name or c.owner.email)|initials }}</span>
+        <span class="jpick-name">{{ (c.owner.name or c.owner.email) if c.readonly else 'Мій журнал' }}</span>
+        {{ icon('updown', 'jpick-arrows') }}
+        <select id="journal-of" name="user_id" onchange="this.form.submit()" aria-label="Чий журнал відкрити">
+          {% for t in c.teachers %}<option value="{{ t.id }}" {{ 'selected' if t.id == c.owner.id }}>{{ t.name or t.email }}</option>{% endfor %}
+          <option value="{{ c.viewer.id }}" {{ 'selected' if c.owner.id == c.viewer.id }}>Мій журнал</option>
+        </select>
+      </label>
+      {% if c.readonly %}<span class="ctx-badge">{{ icon('shield') }}<span>Ви редагуєте як адміністратор</span></span>{% endif %}
+      <input type="hidden" name="next" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query }}">
+      <noscript><button class="btn ghost small">Показати</button></noscript>
+    </form>
+  </div>
+  {% elif c.readonly and not p.startswith('/admin') %}
+  <div class="ctx other"><div class="ctx-in"><span class="ctx-badge">{{ icon('shield') }}<span>Журнал <b>{{ c.owner.name or c.owner.email }}</b> — лише перегляд</span></span></div></div>
+  {% endif %}
 </header>
-{% if DEMO %}<div class="banner warn small" style="margin:0;border-radius:0">Демо-режим: тестові дані, Google не підключено.</div>{% endif %}
-{% if c.is_admin and c.teachers and not request.url.path.startswith('/admin') %}
-<form method="post" action="/admin/view" class="switcher">
-  <label for="journal-of">Журнал:</label>
-  <select id="journal-of" name="user_id" onchange="this.form.submit()">
-    {% for t in c.teachers %}<option value="{{ t.id }}" {{ 'selected' if t.id == c.owner.id }}>{{ t.name or t.email }}</option>{% endfor %}
-    <option value="{{ c.viewer.id }}" {{ 'selected' if c.owner.id == c.viewer.id }}>Мій журнал</option>
-  </select>
-  <input type="hidden" name="next" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query }}">
-  <noscript><button class="btn ghost small">Показати</button></noscript>
-  {% if c.readonly %}<span class="chip">журнал вчителя · ви редагуєте як адміністратор</span>{% endif %}
-</form>
-{% elif c.readonly and not request.url.path.startswith('/admin') %}
-<div class="banner info">Ви переглядаєте журнал <b>{{ c.owner.name or c.owner.email }}</b> — лише читання.</div>
-{% endif %}
+{% if DEMO %}<div class="demo-strip">Демо-режим: тестові дані, Google не підключено.</div>{% endif %}
 {% endif %}
 <main>
 {% block content %}{% endblock %}
 </main>
-{% if c %}
-<nav class="tabs">
-  {% set p = request.url.path %}
-  <a href="/" class="{{ 'on' if p == '/' }}"><span>📅</span>Розклад</a>
-  <a href="/students" class="{{ 'on' if p.startswith('/students') }}"><span>👧</span>Учні</a>
-  <a href="/month" class="{{ 'on' if p.startswith('/month') }}"><span>💰</span>Місяць</a>
-  <a href="/sheet" class="{{ 'on' if p.startswith('/sheet') }}"><span>📊</span>Таблиця</a>
-  <a href="/settings" class="{{ 'on' if p.startswith('/settings') or p.startswith('/sessions') }}"><span>⚙️</span>Ще</a>
-</nav>
-{% endif %}
 <div id="toast" class="toast" hidden></div>
+{% if c %}
+<script>
+  /* висота шапки — для липких елементів під нею */
+  (function () {
+    var h = document.querySelector(".top");
+    function set() { document.documentElement.style.setProperty("--hdr", h.offsetHeight + "px"); }
+    set(); addEventListener("resize", set);
+  })();
+</script>
+{% endif %}
 <script src="/static/app.js?v=14"></script>
 {% block scripts %}{% endblock %}
 </body>

@@ -1,8 +1,10 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon, logo %}
 {% block content %}
 <section class="login">
+  {{ logo(72) }}
   <h1>Журнал уроків</h1>
-  <p class="muted">Розклад із Google Календаря, позначки уроків, ЗП і таблиця «Облік уроків».</p>
+  <p class="muted">Розклад із Google Календаря, позначки уроків, ЗП і таблиця «Облік уроків» — в одному місці.</p>
   {% if error == "denied" %}
     <div class="banner warn">Цієї адреси немає в списку доступу. Попросіть адміністратора центру додати вашу пошту.</div>
   {% elif error %}
@@ -18,7 +20,7 @@
   <div class="banner warn">Вхід через Google ще не налаштовано: на сервері в <code>.env</code> немає
     GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET.</div>
   {% else %}
-  <a class="btn primary big" href="/auth/start">Увійти через Google</a>
+  <a class="btn primary big" href="/auth/start">Увійти через Google{{ icon('arrow-right') }}</a>
   <p class="muted small">Google може показати попередження «Застосунок не перевірено» — це внутрішній інструмент центру.
     Натисніть «Додатково» → «Перейти». Потрібен доступ до календаря (лише читання) і до таблиць.</p>
   {% endif %}

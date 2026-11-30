@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block content %}
-<p><a href="/students" class="link">‹ Учні</a></p>
+<p><a href="/students" class="back">{{ icon('chevron-left') }}Учні</a></p>
 <h1>{{ child.name }}
   {% if child.status == 'trial' %}<span class="chip warn">пробний</span>{% elif child.status == 'declined' %}<span class="chip">не продовжив(ла)</span>{% endif %}</h1>
 <p class="muted">{{ child.full_name or 'ПІБ не вказано' }}{% if child.grade %} · {{ child.grade }} клас{% endif %}</p>

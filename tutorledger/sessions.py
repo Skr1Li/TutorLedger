@@ -86,7 +86,8 @@ class Device:
 
     @property
     def icon(self) -> str:
-        return "💻" if self.kind == "computer" else "📱"
+        """Назва іконки з templates/_icons.html."""
+        return {"computer": "laptop", "tablet": "tablet"}.get(self.kind, "phone")
 
 
 def describe(user_agent: str) -> tuple[str, str, str]:

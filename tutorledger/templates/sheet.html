@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% from "_macros.html" import report_box %}
 {% block content %}
 <h1>Таблиця «Облік уроків»</h1>
@@ -6,8 +7,8 @@
   <div class="banner info">Таблицю ще не прив'язано. Додайте посилання або створіть нову в <a href="/settings#sheet">налаштуваннях</a>.</div>
 {% else %}
   <p>{% if DEMO %}<a class="btn ghost small" href="/demo/sheet">Подивитися тестову таблицю</a>
-    {% else %}<a class="btn ghost small" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/{{ c.owner.sheet_id }}/edit">Відкрити таблицю ↗</a>{% endif %}</p>
-  <p><a class="btn ghost small" href="/students/match">Зіставити дітей з рядками таблиці</a></p>
+    {% else %}<a class="btn ghost small" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/{{ c.owner.sheet_id }}/edit">{{ icon('external') }}Відкрити таблицю</a>{% endif %}</p>
+  <p><a class="btn ghost small" href="/students/match">{{ icon('users') }}Зіставити дітей з рядками таблиці</a></p>
   <p class="muted small">Автоматично оновлюється 15 числа і в останній день місяця після 22:00 (поточний і наступний місяць).
     Рядки, вкладки, формули, «ЗВІТИ», «Графік» і числа, вписані вручну, застосунок не видаляє й не змінює.
     Заплановані уроки пишуться блакитним курсивом.</p>
@@ -20,7 +21,7 @@
     {% endfor %}
     </div>
     <label class="check small"><input type="checkbox" name="force" value="1"> Перезаписати й ручні значення в клітинках днів і плану</label>
-    <button class="btn primary">Оновити таблицю</button>
+    <button class="btn primary">{{ icon('refresh') }}Оновити таблицю</button>
   </form>
   {% endif %}
 {% endif %}

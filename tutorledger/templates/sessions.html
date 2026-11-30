@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block content %}
 <h1>Пристрої</h1>
 {% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
@@ -10,7 +11,7 @@
 <section class="card sess-list">
   {% if cur %}
   <div class="sess">
-    <span class="sess-icon" aria-hidden="true">{{ cur.icon }}</span>
+    <span class="sess-icon">{{ icon(cur.icon) }}</span>
     <div class="grow"><b>{{ cur.device }}</b>
       <div class="muted small">{{ cur.browser }} · вхід {{ cur.created.strftime('%d.%m.%Y') }}</div></div>
     <span class="sess-online">у мережі</span>
@@ -19,7 +20,7 @@
   {% if others %}
   <form method="post" action="/sessions/end" onsubmit="return confirm('Вийти з журналу на всіх інших пристроях?')">
     <input type="hidden" name="id" value="others">
-    <button class="sess-danger">Завершити всі інші сеанси</button>
+    <button class="sess-danger">{{ icon('logout') }}Завершити всі інші сеанси</button>
   </form>
   {% endif %}
 </section>
@@ -30,7 +31,7 @@
 <section class="card sess-list">
   {% for d in others %}
   <div class="sess">
-    <span class="sess-icon" aria-hidden="true">{{ d.icon }}</span>
+    <span class="sess-icon">{{ icon(d.icon) }}</span>
     <div class="grow"><b>{{ d.device }}</b>
       <div class="muted small">{{ d.browser }} · вхід {{ d.created.strftime('%d.%m.%Y') }}</div></div>
     <div class="sess-side">

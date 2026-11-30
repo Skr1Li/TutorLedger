@@ -1,3 +1,4 @@
+{% from "_icons.html" import icon %}
 {% macro lesson_card(l, c, now, prep=False) -%}
 <article class="lesson {{ l.status or 'todo' }}{% if l.end < now and not l.status %} overdue{% endif %}" style="--c: {{ l.color }}" data-id="{{ l.event_id }}">
   <div class="time">{{ l.start.strftime('%H:%M') }}<small>{{ l.end.strftime('%H:%M') }}</small></div>
@@ -7,7 +8,7 @@
     {% if l.is_group %}<div class="members">
       {% for m in l.members %}<span class="{{ 'absent' if l.status == 'done' and m.absent and not m.absent_late }}{{ ' late' if l.status == 'done' and m.absent_late }}">{{ m.name }}</span>{% if not loop.last %}, {% endif %}{% endfor %}
     </div>{% endif %}
-    {% if l.location %}<div class="small muted loc">📍 {{ l.location }}</div>{% endif %}
+    {% if l.location %}<div class="small muted loc">{{ icon('pin') }}<span>{{ l.location }}</span></div>{% endif %}
     {% if l.topic %}<div class="topic">{{ l.topic }}</div>{% endif %}
     {% if l.homework %}<div class="hw">{{ l.homework }}</div>{% endif %}
     {% if l.prev and (prep or not l.status) and (l.prev.topic or l.prev.homework or l.prev.next_plan) %}
@@ -19,7 +20,7 @@
     </details>
     {% endif %}
     <div class="state">
-      {% if l.status == 'done' %}<span class="chip ok">Проведено</span>
+      {% if l.status == 'done' %}<span class="chip ok">{{ icon('check') }}Проведено</span>
       {% elif l.late_paid %}<span class="chip warn">Пізнє скасування · {{ CANCELLED_BY.get(l.cancelled_by, '') }} · оплачується</span>
       {% elif l.status == 'cancelled' %}<span class="chip bad">Скасовано · {{ CANCELLED_BY.get(l.cancelled_by, '') }}{% if l.late %}, пізно{% endif %}</span>
       {% elif l.end < now %}<span class="chip warn">Не позначено</span>
@@ -29,16 +30,16 @@
     </div>
     {% if l.meet_url or l.board_url %}
     <div class="links">
-      {% if l.meet_url %}<a class="btn ghost small" href="{{ l.meet_url }}" target="_blank" rel="noopener">🎥 Заняття</a>{% endif %}
-      {% if l.board_url %}<a class="btn ghost small" href="{{ l.board_url }}" target="_blank" rel="noopener">🧩 Дошка</a>{% endif %}
+      {% if l.meet_url %}<a class="btn ghost small" href="{{ l.meet_url }}" target="_blank" rel="noopener">{{ icon('video') }}Заняття</a>{% endif %}
+      {% if l.board_url %}<a class="btn ghost small" href="{{ l.board_url }}" target="_blank" rel="noopener">{{ icon('board') }}Дошка</a>{% endif %}
     </div>
     {% endif %}
   </div>
   {% if c.can_edit %}
   <div class="actions">
-    {% if l.status != 'done' %}<button class="btn ok" data-act="done">Проведено</button>{% endif %}
-    {% if l.status != 'cancelled' %}<button class="btn ghost" data-act="cancel">Скасовано</button>{% endif %}
-    <button class="btn ghost icon" data-act="edit" aria-label="Тема, ДЗ і нотатка">✎</button>
+    {% if l.status != 'done' %}<button class="btn ok" data-act="done">{{ icon('check') }}Проведено</button>{% endif %}
+    {% if l.status != 'cancelled' %}<button class="btn ghost" data-act="cancel">{{ icon('x') }}Скасовано</button>{% endif %}
+    <button class="btn ghost icon" data-act="edit" aria-label="Тема, ДЗ і нотатка" title="Тема, ДЗ і нотатка">{{ icon('pencil') }}</button>
   </div>
   {% endif %}
 </article>

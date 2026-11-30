@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block content %}
 <div class="toolbar">
-  <a class="btn ghost icon" href="/month?y={{ prev[0] }}&m={{ prev[1] }}" aria-label="Попередній">‹</a>
+  <a class="btn ghost icon" href="/month?y={{ prev[0] }}&m={{ prev[1] }}" aria-label="Попередній">{{ icon('chevron-left') }}</a>
   <h1 class="grow center">{{ MONTHS[m - 1] }} {{ y }}</h1>
-  <a class="btn ghost icon" href="/month?y={{ nxt[0] }}&m={{ nxt[1] }}" aria-label="Наступний">›</a>
+  <a class="btn ghost icon" href="/month?y={{ nxt[0] }}&m={{ nxt[1] }}" aria-label="Наступний">{{ icon('chevron-right') }}</a>
 </div>
 <div class="stats">
   <div class="stat"><span>Проведено</span><b>{{ rep.earned|money }} грн</b></div>
@@ -22,12 +23,12 @@
 {% set copyable = rep.children|selectattr('done_dates')|list or rep.children|selectattr('late_dates')|list %}
 <div class="row copy-row">
   {% if copyable %}
-  <button class="btn ghost small" id="copy-month" type="button">📋 Скопіювати всіх</button>
-  <span class="muted small">📋 біля учня — скопіювати рядок лише про нього.</span>
+  <button class="btn ghost small" id="copy-month" type="button">{{ icon('copy') }}Скопіювати всіх</button>
+  <span class="muted small">{{ icon('copy') }} біля учня — скопіювати рядок лише про нього.</span>
   {% else %}
-  <button class="btn ghost small" type="button" disabled>📋 Скопіювати всіх</button>
+  <button class="btn ghost small" type="button" disabled>{{ icon('copy') }}Скопіювати всіх</button>
   <span class="muted small">Копіюються лише проведені уроки, а їх цього місяця ще не позначено.
-    📋 з'явиться біля учня, щойно його урок позначать проведеним.</span>
+    Кнопка {{ icon('copy') }} з'явиться біля учня, щойно його урок позначать проведеним.</span>
   {% endif %}
 </div>
 <div class="table-wrap">
@@ -37,7 +38,7 @@
   {% for ch in rep.children %}
     <tr>
       <td class="copy-col c-copy">{% if ch.done_dates or ch.late_dates %}<button class="copy-child" type="button" data-copy-child="{{ ch.child_id }}"
-          title="Скопіювати рядок" aria-label="Скопіювати рядок про {{ ch.full_name or ch.name }}">📋</button>{% endif %}</td>
+          title="Скопіювати рядок" aria-label="Скопіювати рядок про {{ ch.full_name or ch.name }}">{{ icon('copy') }}</button>{% endif %}</td>
       <td class="c-name"><a href="/students/child/{{ ch.child_id }}">{{ ch.full_name or ch.name }}</a>
         {% if not ch.full_name %}<div class="warn-text small">немає ПІБ</div>{% endif %}</td>
       <td class="small c-full">
