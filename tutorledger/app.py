@@ -26,7 +26,7 @@ from .db import connect, init_db, tx
 from .ledger import (
     CANCELLED_BY, FORMATS, MONTHS, MONTHS_GEN, PALETTE, WEEKDAYS, add_months, attach_previous, canonical_title_id,
     find_or_create_child, fmt_hours, fmt_money, is_orphan, load_lessons, merge_children,
-    merge_titles, month_bounds, month_report, export_rows, save_mark, week_start,
+    merge_titles, month_bounds, month_report, export_rows, save_mark, week_start, _parse_utc,
 )
 
 log = logging.getLogger("tutorledger")
@@ -861,7 +861,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "SELECT * FROM sync_log WHERE id IN (SELECT MAX(id) FROM sync_log WHERE kind='sheet' GROUP BY user_id)")
             }
             return render(request, "admin.html", c, st=st, y=y, m=m, msg=msg, last_sync=last_sync,
-                          hv=stats.heat_view(st.heat, y, m),
+                          hv=stats.heat_view(st.heat, y, m), at=stats.attention(conn, jobs.kyiv_now()),
+                          rooms=stats.rooms_report(conn, y, m),
                           prev=add_months(y, m, -1), nxt=add_months(y, m, 1), HEAT_HOURS=stats.HEAT_HOURS,
                           STATUS_LABELS=stats.STATUS_LABELS)
         finally:
@@ -886,6 +887,64 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 hv = stats.heat_view(stats.heat_counts(lessons), y, m)
             return render(request, "admin_load.html", c, teachers=teachers, t=t, grid=grid, hv=hv, y=y, m=m,
                           prev=add_months(y, m, -1), nxt=add_months(y, m, 1))
+        finally:
+            conn.close()
+
+    @app.get("/admin/payroll.csv")
+    def admin_payroll_csv(request: Request, y: int = 0, m: int = 0):
+        """Відомість ЗП за місяць для бухгалтера (Excel відкриває як таблицю). Реквізитів тут немає — лише суми."""
+        conn = db()
+        try:
+            require_admin(request, conn)
+            y, m = _ym(y, m)
+            st = stats.school_stats(conn, y, m, jobs.kyiv_now())
+        finally:
+            conn.close()
+        num = lambda v: f"{round(v, 2):g}".replace(".", ",")
+        buf = io.StringIO()
+        w = csv.writer(buf, delimiter=";")
+        w.writerow([f"Відомість ЗП — {MONTHS[m - 1].lower()} {y}"])
+        w.writerow(["Вчитель", "Пошта", "Уроків", "Проведено", "Годин", "Нараховано, грн", "Ще не позначено, грн",
+                    "Виплачено, грн", "Залишок, грн", "Статус"])
+        tot = [0.0] * 5
+        for ts in st.teachers:
+            p = ts.payroll
+            w.writerow([ts.user["name"] or ts.user["email"], ts.user["email"], ts.lessons, ts.done, num(ts.hours),
+                        num(p.accrued), num(p.planned), num(p.paid), num(p.remaining), stats.STATUS_LABELS[p.status]])
+            for i, v in enumerate((ts.hours, p.accrued, p.planned, p.paid, p.remaining)):
+                tot[i] += v
+        w.writerow(["Разом", "", st.lessons, st.done, *[num(v) for v in tot], ""])
+        name = f"vidomist-zp-{y}-{m:02d}.csv"
+        return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+    @app.get("/admin/log", response_class=HTMLResponse)
+    def admin_log(request: Request, uid: int = 0):
+        """Журнал змін позначок: хто, коли і що змінив (останні 300)."""
+        conn = db()
+        try:
+            c = require_admin(request, conn)
+            people = {r["email"]: r for r in conn.execute("SELECT * FROM users")}
+            teachers = conn.execute(
+                "SELECT * FROM users WHERE calendar_id IS NOT NULL ORDER BY name COLLATE NOCASE, email").fetchall()
+            rows = conn.execute(
+                """SELECT l.*, e.title, e.start_utc, u.name AS owner_name, u.email AS owner_email
+                   FROM mark_log l JOIN users u ON u.id = l.user_id
+                   LEFT JOIN events e ON e.user_id = l.user_id AND e.event_id = l.event_id
+                   WHERE (? = 0 OR l.user_id = ?) ORDER BY l.id DESC LIMIT 300""", (uid, uid)).fetchall()
+            items = []
+            for r in rows:
+                who = people.get(r["changed_by"] or "")
+                start = (_parse_utc(r["start_utc"]).astimezone(KYIV)
+                         if r["start_utc"] else None)
+                items.append({
+                    "when": datetime.fromisoformat(r["changed_at"]).replace(tzinfo=timezone.utc).astimezone(KYIV),
+                    "who": (who["name"] or who["email"]) if who else (r["changed_by"] or "—"),
+                    "by_admin": bool(r["changed_by"]) and r["changed_by"] != r["owner_email"],
+                    "owner": r["owner_name"] or r["owner_email"], "title": r["title"] or "урок", "start": start,
+                    "status": r["status"], "cancelled_by": r["cancelled_by"], "late": r["late"], "what": r["what"],
+                })
+            return render(request, "admin_log.html", c, items=items, teachers=teachers, uid=uid)
         finally:
             conn.close()
 

@@ -184,22 +184,23 @@ def _mark_past(conn: sqlite3.Connection, user_id: int, today: date) -> None:
         (user_id, now_utc),
     ).fetchall()
     children = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM children WHERE user_id=?", (user_id,))}
+    who = conn.execute("SELECT email FROM users WHERE id=?", (user_id,)).fetchone()["email"]   # автор позначок у журналі змін
     for i, e in enumerate(past):
         if e["start_utc"] >= cutoff:
             continue
         topic, hw, nxt = TOPICS[i % len(TOPICS)], HOMEWORK[i % len(HOMEWORK)], NEXT[i % len(NEXT)]
         if i % 11 == 5:
-            save_mark(conn, user_id, e["event_id"], status="cancelled",
+            save_mark(conn, user_id, e["event_id"], changed_by=who, status="cancelled",
                       cancelled_by=["student", "parents", "tutor"][i % 3], late=i % 2 == 1)
         elif "Влада" in e["title"] and i % 3 == 0:
             late = i % 2 == 0
-            save_mark(conn, user_id, e["event_id"], status="done", topic=topic, homework=hw, next_plan=nxt,
+            save_mark(conn, user_id, e["event_id"], changed_by=who, status="done", topic=topic, homework=hw, next_plan=nxt,
                       absent_child_ids=[children["Влада"]], late_child_ids=[children["Влада"]] if late else [])
         elif "Тарас" in e["title"] and i % 4 == 0:
-            save_mark(conn, user_id, e["event_id"], status="done", topic=topic, homework=hw,
+            save_mark(conn, user_id, e["event_id"], changed_by=who, status="done", topic=topic, homework=hw,
                       absent_child_ids=[children["Тарас"]])
         else:
-            save_mark(conn, user_id, e["event_id"], status="done", topic=topic, homework=hw, next_plan=nxt,
+            save_mark(conn, user_id, e["event_id"], changed_by=who, status="done", topic=topic, homework=hw, next_plan=nxt,
                       note="Добре працював(ла) на уроці" if i % 4 == 0 else "")
 
 

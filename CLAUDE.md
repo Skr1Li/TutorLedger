@@ -9,6 +9,15 @@ existing Google Sheet "Облік уроків". Multi-user: Google OAuth login 
 admins manage access, rates, see everyone's pay and can open any teacher's journal with FULL edit rights
 (marks, students, matching, sheet) except choosing the teacher's calendars; `Ctx.can_edit`, marks record `changed_by`.
 
+## Admin panel (stats.py + templates/admin*.html)
+- /admin: KPIs, "Потребує уваги" (`attention`: unmarked past lessons per teacher, students gone ≥14 days with no
+  lessons ahead, ≥2 cancellations/absences in 30 days), teachers table + payroll CSV (/admin/payroll.csv, sums only,
+  no bank details), "Коли зайнятий центр" heatmap (`heat_view`: lessons per WEEK, grid transposes on phones),
+  rooms (`rooms_report`: location from calendar, double-booking detection, shared events deduped by event_id).
+- /admin/load: one teacher's month like the sheet tab (`teacher_grid`, same counting rules as sheets.build_desired)
+  + their heatmap. Wide container (`main.wide`). Colors --s1/--s2 (validated blue/orange).
+- /admin/log: `mark_log` written by `save_mark` only when something actually changed (fields listed in `what`).
+
 ## Sessions (devices)
 `sessions.py` + table `sessions`: cookie holds `uid` + random `sid` token, DB stores only sha256(token).
 `ctx()` rejects a cookie whose session row is gone (ended from /sessions or logout) → login. Old cookies

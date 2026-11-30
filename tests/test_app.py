@@ -387,3 +387,46 @@ def test_admin_load_page_and_teacher_grid(client, tmp_path):
     login_as(client, 1)
     page = client.get("/admin/load?uid=2&y=2026&m=11").text
     assert 'class="lgrid"' in page and "Коли зайнятий вчитель" in page and "Людмила" in page
+
+
+def test_admin_attention_rooms_payroll_and_log(client, tmp_path):
+    from datetime import datetime
+    from tutorledger.config import KYIV
+    from tutorledger.stats import attention
+    # вчитель позначає: Анна проведено, потім змінює тему; група — скасовано батьками двічі не буде, лише раз
+    client.post("/api/mark", json={"event_id": "e1", "status": "done"})
+    client.post("/api/mark", json={"event_id": "e1", "status": "done", "topic": "Дроби"})
+    client.post("/api/mark", json={"event_id": "e1", "status": "done", "topic": "Дроби"})      # без змін — не пишемо
+    conn = connect(tmp_path / "tutorledger.sqlite3")
+    log = conn.execute("SELECT what, changed_by FROM mark_log ORDER BY id").fetchall()
+    assert [r["what"] for r in log] == ["статус", "тема"] and log[0]["changed_by"] == "t@example.com"
+    # «потребує уваги» станом на 30 листопада: Анна проведена 3-го і більше не має уроків → зникла; Ірина не позначена
+    at = attention(conn, datetime(2026, 11, 30, 12, 0, tzinfo=KYIV))
+    assert [x["name"] for x in at["gone"]] == ["Анна 8 клас"] and at["gone"][0]["days"] == 27
+    assert at["unmarked"][0]["count"] == 2 and at["unmarked"][0]["oldest"] == date(2026, 11, 4)
+    login_as(client, 1)
+    page = client.get("/admin?y=2026&m=11").text
+    assert "Потребує уваги" in page and "Кабінети" in page
+    csv_text = client.get("/admin/payroll.csv?y=2026&m=11").text
+    assert csv_text.startswith("﻿Відомість ЗП — листопад 2026") and "Людмила;t@example.com" in csv_text
+    log_page = client.get("/admin/log").text
+    assert "Журнал змін" in log_page and "змінено: тема" in log_page and "Анна 8 клас" in log_page
+    login_as(client, 2)
+    assert client.get("/admin/log").status_code == 403 and client.get("/admin/payroll.csv").status_code == 403
+
+
+def test_rooms_report_finds_double_booking(client, tmp_path):
+    from tutorledger.stats import rooms_report
+    conn = connect(tmp_path / "tutorledger.sqlite3")
+    conn.execute("UPDATE events SET location='Кабінет 2' WHERE event_id='e1'")                 # Людмила, 3.11, 15:00–16:00
+    g = FakeSheets()
+    a = ev("x1", "Софія 10 клас", 3, 15, 60); a["start"]["dateTime"] = "2026-11-03T13:30:00Z"; a["end"]["dateTime"] = "2026-11-03T14:30:00Z"
+    b = ev("x2", "Олег", 3, 17)
+    a["location"], b["location"] = " кабінет  2 ", "Кабінет 2"                              # 15:30–16:30 накладка; 17:00 — вільно
+    g.event_list = [a, b]
+    sync_calendar(conn, conn.execute("SELECT * FROM users WHERE id=1").fetchone(), g, date(2026, 11, 28))
+    rep = rooms_report(conn, 2026, 11)
+    assert len(rep["rooms"]) == 1 and rep["rooms"][0]["lessons"] == 3 and rep["conflicts_total"] == 1
+    x = rep["conflicts"][0]
+    assert (x["start"].strftime("%H:%M"), x["end"].strftime("%H:%M")) == ("15:30", "16:00")
+    assert "Людмила: Анна 8 клас" in (x["a"], x["b"]) and "Адмін: Софія 10 клас" in (x["a"], x["b"])

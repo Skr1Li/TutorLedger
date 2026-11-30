@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block content %}
+<nav class="subnav"><a href="/admin">Статистика</a><a href="/admin/load">Навантаження</a><a href="/admin/access">Доступ</a><a class="on" href="/admin/log">Журнал змін</a></nav>
+<h1>Журнал змін</h1>
+<p class="muted small">Хто, коли і що змінив у позначках уроків. Зміни адміністратора в журналі вчителя позначено окремо.</p>
+<nav class="tpick" aria-label="Вчитель">
+  <a href="/admin/log" class="{{ 'on' if not uid }}">Усі</a>
+  {% for x in teachers %}
+  <a href="/admin/log?uid={{ x.id }}" class="{{ 'on' if x.id == uid }}"><span class="avatar sm" style="--av: {{ x.id|avatar_color }}">{{ (x.name or x.email)|initials }}</span>{{ x.name or x.email }}</a>
+  {% endfor %}
+</nav>
+{% set ns = namespace(day=None) %}
+{% for x in items %}
+  {% if x.when.date() != ns.day %}{% set ns.day = x.when.date() %}
+  <h3 class="log-day">{{ WEEKDAYS[ns.day.weekday()] }}, {{ ns.day.day }} {{ MONTHS_GEN[ns.day.month - 1] }}</h3>{% endif %}
+  <div class="log-row">
+    <span class="log-time">{{ x.when.strftime('%H:%M') }}</span>
+    <div class="grow">
+      <div><b>{{ x.who }}</b>{% if x.by_admin %} <span class="chip">адмін</span>{% endif %}
+        → {% if x.status == 'done' %}<span class="chip ok">{{ icon('check') }}Проведено</span>
+        {% elif x.status == 'cancelled' %}<span class="chip bad">Скасовано{% if x.cancelled_by %} · {{ CANCELLED_BY.get(x.cancelled_by, '') }}{% endif %}{% if x.late %}, пізно{% endif %}</span>
+        {% else %}<span class="chip">Не позначено</span>{% endif %}
+        <span class="muted small">змінено: {{ x.what }}</span></div>
+      <div class="muted small">{{ x.title }}{% if x.start %} · {{ WEEKDAYS[x.start.weekday()]|lower }} {{ x.start.strftime('%d.%m, %H:%M') }}{% endif %} · журнал {{ x.owner }}</div>
+    </div>
+  </div>
+{% else %}
+  <p class="muted">Змін ще не було.</p>
+{% endfor %}
+{% endblock %}

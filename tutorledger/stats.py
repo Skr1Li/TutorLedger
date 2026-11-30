@@ -5,7 +5,7 @@ import json
 import sqlite3
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from . import crypto
 from .ledger import (MONTHS, MONTHS_GEN, WEEKDAYS, Lesson, add_months, fmt_hours, last_day, load_lessons, month_bounds,
@@ -411,3 +411,101 @@ def teacher_grid(lessons: list[Lesson], year: int, month: int, today: date) -> d
         "done": sum(1 for l in lessons_month if l.status == "done"),
         "cancelled": sum(1 for l in lessons_month if l.status == "cancelled"),
     }
+
+
+# --- «Потребує уваги»: непозначені уроки, учні, що зникли, часті скасування -----------------
+
+GONE_AFTER_DAYS = 14      # після останнього проведеного уроку минуло стільки днів, а нових уроків немає
+GONE_LOOKBACK_DAYS = 60   # …і дитина ходила не раніше, ніж стільки днів тому (давніх не згадуємо)
+CANCEL_WINDOW_DAYS = 30   # скасування й пропуски рахуємо за останні 30 днів
+CANCEL_MIN = 2
+
+
+def _teachers(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    return conn.execute("SELECT * FROM users WHERE calendar_id IS NOT NULL ORDER BY name COLLATE NOCASE, email").fetchall()
+
+
+def attention(conn: sqlite3.Connection, now: datetime) -> dict:
+    """Що варто перевірити адміністратору сьогодні (незалежно від місяця, який він переглядає)."""
+    today = now.date()
+    start = today - timedelta(days=GONE_LOOKBACK_DAYS + 31)
+    end = today + timedelta(days=45)            # заплановані уроки наперед — щоб не вважати «зниклим» того, хто ще прийде
+    unmarked, gone, cancels = [], [], []
+    for u in _teachers(conn):
+        lessons = load_lessons(conn, u, start, end)
+        past = [l for l in lessons if l.status is None and l.end < now]
+        if past:
+            unmarked.append({"teacher": u, "count": len(past), "oldest": min(l.day for l in past)})
+        last_seen: dict[int, date] = {}
+        who: dict[int, str] = {}
+        for l in lessons:
+            if l.status != "done":
+                continue
+            for m in l.paid_members():
+                if m.status == "declined":
+                    continue
+                if l.day > last_seen.get(m.child_id, date.min):
+                    last_seen[m.child_id] = l.day
+                    who[m.child_id] = m.full_name or m.name
+        for cid, seen in last_seen.items():
+            days = (today - seen).days
+            if not GONE_AFTER_DAYS <= days <= GONE_LOOKBACK_DAYS:
+                continue
+            later = any(l.day > seen and l.status != "cancelled" and any(m.child_id == cid for m in l.members) for l in lessons)
+            if not later:
+                gone.append({"teacher": u, "child_id": cid, "name": who[cid], "last": seen, "days": days})
+        missed: dict[int, dict] = {}
+        for l in lessons:
+            if not (today - timedelta(days=CANCEL_WINDOW_DAYS) <= l.day <= today):
+                continue
+            hit = []
+            if l.status == "cancelled" and l.cancelled_by in ("student", "parents"):
+                hit = [(m, l.late) for m in l.members]
+            elif l.status == "done" and l.is_group:
+                hit = [(m, m.absent_late) for m in l.members if m.absent]
+            for m, late in hit:
+                x = missed.setdefault(m.child_id, {"teacher": u, "child_id": m.child_id, "name": m.full_name or m.name,
+                                                   "count": 0, "late": 0})
+                x["count"] += 1
+                x["late"] += int(late)
+        cancels += [x for x in missed.values() if x["count"] >= CANCEL_MIN]
+    gone.sort(key=lambda x: x["last"])
+    cancels.sort(key=lambda x: (-x["count"], -x["late"], x["name"]))
+    unmarked.sort(key=lambda x: x["oldest"])
+    return {"unmarked": unmarked, "unmarked_total": sum(x["count"] for x in unmarked),
+            "gone": gone, "cancels": cancels[:10]}
+
+
+# --- Кабінети ------------------------------------------------------------------------------
+
+def rooms_report(conn: sqlite3.Connection, year: int, month: int) -> dict:
+    """Зайнятість кабінетів за місяць (місце з події календаря) і накладки: два уроки в одному кабінеті водночас."""
+    start, end = month_bounds(year, month)
+    seen_events: set[str] = set()
+    by_room: dict[str, dict] = {}
+    for u in _teachers(conn):
+        for l in load_lessons(conn, u, start, end):
+            loc = " ".join((l.location or "").split())
+            if l.status == "cancelled" or not loc or "://" in loc or l.format == "online" or l.event_id in seen_events:
+                continue
+            seen_events.add(l.event_id)                # спільний календар у двох вчителів — одна й та сама подія
+            r = by_room.setdefault(loc.casefold(), {"name": loc, "items": []})
+            r["items"].append((l, u))
+    rooms, conflicts = [], []
+    for r in by_room.values():
+        items = sorted(r["items"], key=lambda x: x[0].start)
+        active: list = []
+        n_conf = 0
+        for l, u in items:
+            active = [(a, au) for a, au in active if a.end > l.start]
+            for a, au in active:
+                n_conf += 1
+                conflicts.append({"room": r["name"], "day": l.day, "start": max(a.start, l.start), "end": min(a.end, l.end),
+                                  "a": f"{au['name'] or au['email']}: {a.display_title}",
+                                  "b": f"{u['name'] or u['email']}: {l.display_title}"})
+            active.append((l, u))
+        rooms.append({"name": r["name"], "lessons": len(items), "hours": round(sum(l.duration_hours for l, _ in items), 2),
+                      "conflicts": n_conf})
+    rooms.sort(key=lambda x: (-x["hours"], x["name"].casefold()))
+    conflicts.sort(key=lambda x: x["start"])
+    return {"rooms": rooms, "conflicts": conflicts[:30], "conflicts_total": len(conflicts)}

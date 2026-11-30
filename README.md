@@ -44,6 +44,9 @@ The UI is in Ukrainian. The app is deployed for the center as a pilot, on an old
   who cancelled, trial conversion and average group size.
 - Payroll per month: accrued, paid and remaining, with payout records. Payout details are
   stored encrypted and visible to admins only.
+- "Needs attention" board: unmarked lessons per tutor, students who stopped coming, frequent cancellations.
+- Per-tutor month view laid out like the sheet tab, busy-hours heatmaps (school and per tutor), room
+  occupancy with double-booking detection, payroll CSV export and a change log of lesson marks.
 - Admins can open any tutor's journal with full edit rights (everything except choosing the
   tutor's calendars); their marks are labelled as made by an admin.
 
@@ -96,7 +99,7 @@ flowchart LR
   - Every query is scoped to the owning tutor.
   - Refresh tokens and payout details are encrypted at rest (Fernet).
   - The server has no open ports: Tailscale Funnel terminates HTTPS.
-- **Tests.** 55 pytest tests run against in-memory fakes of the Calendar and Sheets APIs: the sheet
+- **Tests.** 61 pytest tests run against in-memory fakes of the Calendar and Sheets APIs: the sheet
   layouts, title parsing, name matching, pay rules, access control, sessions and security headers.
 
 ## Tech stack

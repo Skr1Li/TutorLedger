@@ -142,6 +142,20 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS sessions_by_user ON sessions(user_id);
 
+-- Журнал змін позначок: хто, коли і що змінив (для адміністратора й прозорості для вчителів).
+CREATE TABLE IF NOT EXISTS mark_log (
+    id            INTEGER PRIMARY KEY,
+    user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,   -- чий журнал
+    event_id      TEXT NOT NULL,
+    status        TEXT,
+    cancelled_by  TEXT,
+    late          INTEGER NOT NULL DEFAULT 0,
+    what          TEXT NOT NULL DEFAULT '',      -- «статус, тема, ДЗ…»
+    changed_by    TEXT,
+    changed_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS mark_log_by_time ON mark_log(changed_at);
+
 CREATE TABLE IF NOT EXISTS sync_log (
     id          INTEGER PRIMARY KEY,
     user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

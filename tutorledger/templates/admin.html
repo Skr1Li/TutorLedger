@@ -2,7 +2,7 @@
 {% from "_macros.html" import heat_map %}
 {% from "_icons.html" import icon %}
 {% block content %}
-<nav class="subnav"><a class="on" href="/admin">Статистика</a><a href="/admin/load">Навантаження</a><a href="/admin/access">Доступ</a></nav>
+<nav class="subnav"><a class="on" href="/admin">Статистика</a><a href="/admin/load">Навантаження</a><a href="/admin/access">Доступ</a><a href="/admin/log">Журнал змін</a></nav>
 {% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
 <div class="toolbar">
   <a class="btn ghost icon" href="/admin?y={{ prev[0] }}&m={{ prev[1] }}" aria-label="Попередній">{{ icon('chevron-left') }}</a>
@@ -25,7 +25,48 @@
 </div>
 <p class="muted small">Суми в гривнях. «Підтверджені» — проведені уроки та пізні скасування сім'єю; «заплановані» — ще не позначені.</p>
 
-<h2>Вчителі</h2>
+
+<h2>Потребує уваги</h2>
+<div class="attn">
+  <section class="card attn-card">
+    <h3>{{ icon('clock') }}<span class="grow">Непозначені уроки</span>{% if at.unmarked_total %}<span class="chip warn">{{ at.unmarked_total }}</span>{% endif %}</h3>
+    {% for x in at.unmarked %}
+    <div class="attn-row">
+      <span class="avatar sm" style="--av: {{ x.teacher.id|avatar_color }}">{{ (x.teacher.name or x.teacher.email)|initials }}</span>
+      <div class="grow"><b>{{ x.teacher.name or x.teacher.email }}</b>
+        <div class="muted small">{{ x.count }} {{ x.count|plural('урок', 'уроки', 'уроків') }}, найдавніший — {{ x.oldest.day }} {{ MONTHS_GEN[x.oldest.month - 1] }}</div></div>
+      <form method="post" action="/admin/view"><input type="hidden" name="user_id" value="{{ x.teacher.id }}">
+        <input type="hidden" name="next" value="/?d={{ x.oldest.isoformat() }}"><button class="btn ghost small">Відкрити</button></form>
+    </div>
+    {% else %}<p class="attn-ok">{{ icon('check') }} Усі минулі уроки позначено.</p>{% endfor %}
+    <p class="muted small attn-note">Непозначені уроки не потрапляють у ЗП як проведені і пишуться в таблицю курсивом.</p>
+  </section>
+  <section class="card attn-card">
+    <h3>{{ icon('user-minus') }}<span class="grow">Можливо, зникли</span>{% if at.gone %}<span class="chip warn">{{ at.gone|length }}</span>{% endif %}</h3>
+    {% for x in at.gone[:8] %}
+    <div class="attn-row">
+      <div class="grow"><b>{{ x.name }}</b>
+        <div class="muted small">{{ x.teacher.name or x.teacher.email }} · останній урок {{ x.last.day }} {{ MONTHS_GEN[x.last.month - 1] }} ({{ x.days }} {{ x.days|plural('день', 'дні', 'днів') }} тому)</div></div>
+      <form method="post" action="/admin/view"><input type="hidden" name="user_id" value="{{ x.teacher.id }}">
+        <input type="hidden" name="next" value="/students/child/{{ x.child_id }}"><button class="btn ghost small">Учень</button></form>
+    </div>
+    {% else %}<p class="attn-ok">{{ icon('check') }} Усі, хто ходив, мають наступні уроки.</p>{% endfor %}
+    {% if at.gone|length > 8 %}<p class="muted small">І ще {{ at.gone|length - 8 }}.</p>{% endif %}
+    <p class="muted small attn-note">Ходили за останні 2 місяці, але вже понад 2 тижні без уроків — ні проведених, ні запланованих.</p>
+  </section>
+  <section class="card attn-card">
+    <h3>{{ icon('calendar-x') }}<span class="grow">Часто скасовують</span>{% if at.cancels %}<span class="chip warn">{{ at.cancels|length }}</span>{% endif %}</h3>
+    {% for x in at.cancels %}
+    <div class="attn-row">
+      <div class="grow"><b>{{ x.name }}</b>
+        <div class="muted small">{{ x.teacher.name or x.teacher.email }} · {{ x.count }} {{ x.count|plural('раз', 'рази', 'разів') }}{% if x.late %}, з них пізно — {{ x.late }}{% endif %}</div></div>
+    </div>
+    {% else %}<p class="attn-ok">{{ icon('check') }} Ніхто не скасовував двічі за 30 днів.</p>{% endfor %}
+    <p class="muted small attn-note">Скасування учнем чи батьками й пропуски в групі за останні 30 днів, від двох разів.</p>
+  </section>
+</div>
+
+<div class="h2-row"><h2>Вчителі</h2><a class="btn ghost small" href="/admin/payroll.csv?y={{ y }}&m={{ m }}">{{ icon('download') }}Відомість ЗП (CSV)</a></div>
 <div class="table-wrap">
 <table class="month stack">
   <thead><tr><th>Вчитель</th><th class="r">Год/тиж</th><th class="r">Дітей</th><th class="r">Уроки</th>
@@ -61,6 +102,29 @@
   (усі вчителі разом, без скасованих). Чим насиченіший колір, тим більше уроків; порожньо — уроків немає.
   Наведіть мишку або торкніться клітинки, щоб побачити подробиці.</p>
 {{ heat_map(hv, 'Уроків на тиждень за днем і годиною початку, ' ~ MONTHS[m - 1]|lower ~ ' ' ~ y) }}
+
+<h2>Кабінети</h2>
+{% if rooms.rooms %}
+<p class="muted small">Місце уроку береться з події календаря. Онлайн-уроки й посилання не враховуються.</p>
+<div class="table-wrap">
+<table class="month">
+  <thead><tr><th>Кабінет</th><th class="r">Уроків</th><th class="r">Годин</th><th class="r">Накладки</th></tr></thead>
+  <tbody>{% for r in rooms.rooms %}<tr><td>{{ icon('door') }} {{ r.name }}</td><td class="r">{{ r.lessons }}</td><td class="r">{{ r.hours|hours }}</td>
+    <td class="r">{% if r.conflicts %}<span class="chip bad">{{ r.conflicts }}</span>{% else %}<span class="muted">—</span>{% endif %}</td></tr>{% endfor %}</tbody>
+</table>
+</div>
+{% if rooms.conflicts %}
+<div class="card conflicts">
+  <h3>Накладки: два уроки в одному кабінеті водночас ({{ rooms.conflicts_total }})</h3>
+  {% for x in rooms.conflicts %}
+  <div class="attn-row"><div class="grow"><b>{{ WEEKDAYS[x.day.weekday()] }}, {{ x.day.day }} {{ MONTHS_GEN[x.day.month - 1] }}, {{ x.start.strftime('%H:%M') }}–{{ x.end.strftime('%H:%M') }} · {{ x.room }}</b>
+    <div class="muted small">{{ x.a }} і {{ x.b }}</div></div></div>
+  {% endfor %}
+</div>
+{% else %}<p class="attn-ok">{{ icon('check') }} Накладок у кабінетах цього місяця немає.</p>{% endif %}
+{% else %}
+<p class="muted small">У подіях календаря цього місяця немає місця уроку («Кабінет 2» тощо) — нема що показати.</p>
+{% endif %}
 
 <h2>Динаміка за 6 місяців</h2>
 {% set top = st.trend|map(attribute='revenue')|max or 1 %}

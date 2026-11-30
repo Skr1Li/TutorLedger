@@ -387,6 +387,9 @@ def save_mark(
         cancelled_by, late = None, False
     elif cancelled_by not in CANCELLED_BY:
         raise ValueError("Вкажіть, хто скасував урок")
+    before = conn.execute("SELECT * FROM marks WHERE user_id=? AND event_id=?", (user_id, event_id)).fetchone()
+    absent_before = {(r["child_id"], r["late"]) for r in conn.execute(
+        "SELECT child_id, late FROM absences WHERE user_id=? AND event_id=?", (user_id, event_id))}
     conn.execute(
         """INSERT INTO marks(user_id, event_id, status, cancelled_by, late, trial, topic, note,
                              homework, next_plan, format, changed_by, updated_at)
@@ -407,6 +410,25 @@ def save_mark(
                 "INSERT OR IGNORE INTO absences(user_id, event_id, child_id, late) VALUES (?,?,?,?)",
                 (user_id, event_id, cid, int(cid in late_set)),
             )
+    # журнал змін: що саме відрізняється від попередньої позначки
+    what = []
+    prev = dict(before) if before else {}
+    new_vals = {"status": status, "cancelled_by": cancelled_by, "late": int(late), "trial": int(trial),
+                "topic": topic.strip(), "homework": homework.strip(), "next_plan": next_plan.strip(),
+                "note": note.strip(), "format": format}
+    labels = [("status", "статус"), ("cancelled_by", "хто скасував"), ("late", "пізнє скасування"), ("trial", "пробний"),
+              ("topic", "тема"), ("homework", "ДЗ"), ("next_plan", "план"), ("note", "нотатка"), ("format", "формат")]
+    for key, label in labels:
+        old_v = prev.get(key, None if key in ("status", "cancelled_by", "format") else (0 if key in ("late", "trial") else ""))
+        if (old_v or None) != (new_vals[key] or None):
+            what.append(label)
+    if absent_child_ids is not None:
+        absent_now = {(cid, int(cid in set(late_child_ids or []))) for cid in absent_child_ids}
+        if absent_now != absent_before:
+            what.append("присутність")
+    if what:
+        conn.execute("INSERT INTO mark_log(user_id, event_id, status, cancelled_by, late, what, changed_by) VALUES (?,?,?,?,?,?,?)",
+                     (user_id, event_id, status, cancelled_by, int(late), ", ".join(what), changed_by))
 
 
 # --- Звіт за місяць ----------------------------------------------------------------
