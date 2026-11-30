@@ -423,7 +423,7 @@ table.lgrid { border-collapse: separate; border-spacing: 0; font-size: .8rem; fo
 /* «Потребує уваги» */
 .attn { display: grid; grid-template-columns: 1fr; gap: 10px; }
 .attn-card { margin: 0; display: flex; flex-direction: column; }
-.attn-card h3, .conflicts h3 { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.attn-card h3 { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 .attn-card h3 .ic { width: 19px; height: 19px; color: var(--primary); }
 .attn-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
 .attn-row:first-of-type { border-top: 0; }
@@ -432,7 +432,6 @@ table.lgrid { border-collapse: separate; border-spacing: 0; font-size: .8rem; fo
 .attn-note { margin: 8px 0 0; padding-top: 8px; border-top: 1px dashed var(--line); }
 .h2-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 1.3em; }
 .h2-row h2 { margin: 0; }
-.conflicts { border-left: 4px solid var(--bad); }
 
 /* Журнал змін */
 .log-day { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 18px 0 4px; }

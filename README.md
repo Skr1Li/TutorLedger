@@ -45,8 +45,8 @@ The UI is in Ukrainian. The app is deployed for the center as a pilot, on an old
 - Payroll per month: accrued, paid and remaining, with payout records. Payout details are
   stored encrypted and visible to admins only.
 - "Needs attention" board: unmarked lessons per tutor, students who stopped coming, frequent cancellations.
-- Per-tutor month view laid out like the sheet tab, busy-hours heatmaps (school and per tutor), room
-  occupancy with double-booking detection, payroll CSV export and a change log of lesson marks.
+- Per-tutor month view laid out like the sheet tab, busy-hours heatmaps (school and per tutor), payroll
+  CSV export and a change log of lesson marks.
 - Admins can open any tutor's journal with full edit rights (everything except choosing the
   tutor's calendars); their marks are labelled as made by an admin.
 

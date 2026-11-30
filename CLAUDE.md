@@ -12,14 +12,14 @@ admins manage access, rates, see everyone's pay and can open any teacher's journ
 ## Admin panel (stats.py + templates/admin*.html)
 - /admin: KPIs, "Потребує уваги" (`attention`: unmarked past lessons per teacher, students gone ≥14 days with no
   lessons ahead, ≥2 cancellations/absences in 30 days), teachers table + payroll CSV (/admin/payroll.csv, sums only,
-  no bank details), "Коли зайнятий центр" heatmap (`heat_view`: lessons per WEEK, grid transposes on phones),
-  rooms (`rooms_report`: location from calendar, double-booking detection, shared events deduped by event_id).
+  no bank details), "Коли зайнятий центр" heatmap (`heat_view`: lessons per WEEK, grid transposes on phones).
+  A rooms/double-booking report existed and was removed at the user's request (2026-11-30) — see git history.
 - /admin/load: one teacher's month like the sheet tab (`teacher_grid`, same counting rules as sheets.build_desired)
   + their heatmap. Wide container (`main.wide`). Colors --s1/--s2 (validated blue/orange).
 - /admin/log: `mark_log` written by `save_mark` only when something actually changed (fields listed in `what`).
 - Built for ~30+ teachers: `teacher_select` macro (pill + native select + ‹ › + "5 з 30") instead of chips; teachers
   table has search (client-side) + `?sort=` (stats.TEACHER_SORTS), shows 10 rows then "Показати всіх"; attention
-  lists and room conflicts show 5 then a <details>. `tutorledger demo --reset --teachers 30` seeds fictional teachers
+  lists show 5 then a <details>. `tutorledger demo --reset --teachers 30` seeds fictional teachers
   (demo._extra_plan is deterministic; events regenerated on every start). load_lessons memoizes per-title parsing.
 
 ## Sessions (devices)

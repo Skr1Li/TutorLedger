@@ -476,41 +476,6 @@ def attention(conn: sqlite3.Connection, now: datetime) -> dict:
             "gone": gone, "cancels": cancels[:10]}
 
 
-# --- Кабінети ------------------------------------------------------------------------------
-
-def rooms_report(conn: sqlite3.Connection, year: int, month: int) -> dict:
-    """Зайнятість кабінетів за місяць (місце з події календаря) і накладки: два уроки в одному кабінеті водночас."""
-    start, end = month_bounds(year, month)
-    seen_events: set[str] = set()
-    by_room: dict[str, dict] = {}
-    for u in _teachers(conn):
-        for l in load_lessons(conn, u, start, end):
-            loc = " ".join((l.location or "").split())
-            if l.status == "cancelled" or not loc or "://" in loc or l.format == "online" or l.event_id in seen_events:
-                continue
-            seen_events.add(l.event_id)                # спільний календар у двох вчителів — одна й та сама подія
-            r = by_room.setdefault(loc.casefold(), {"name": loc, "items": []})
-            r["items"].append((l, u))
-    rooms, conflicts = [], []
-    for r in by_room.values():
-        items = sorted(r["items"], key=lambda x: x[0].start)
-        active: list = []
-        n_conf = 0
-        for l, u in items:
-            active = [(a, au) for a, au in active if a.end > l.start]
-            for a, au in active:
-                n_conf += 1
-                conflicts.append({"room": r["name"], "day": l.day, "start": max(a.start, l.start), "end": min(a.end, l.end),
-                                  "a": f"{au['name'] or au['email']}: {a.display_title}",
-                                  "b": f"{u['name'] or u['email']}: {l.display_title}"})
-            active.append((l, u))
-        rooms.append({"name": r["name"], "lessons": len(items), "hours": round(sum(l.duration_hours for l, _ in items), 2),
-                      "conflicts": n_conf})
-    rooms.sort(key=lambda x: (-x["hours"], x["name"].casefold()))
-    conflicts.sort(key=lambda x: x["start"])
-    return {"rooms": rooms, "conflicts": conflicts[:30], "conflicts_total": len(conflicts)}
-
-
 # Сортування таблиці вчителів на сторінці статистики: ключ → (підпис, функція)
 TEACHER_SORTS = {
     "name": ("за ім'ям", lambda t: ((t.user["name"] or t.user["email"]).casefold(),)),

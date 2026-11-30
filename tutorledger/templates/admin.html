@@ -119,31 +119,6 @@
   Наведіть мишку або торкніться клітинки, щоб побачити подробиці.</p>
 {{ heat_map(hv, 'Уроків на тиждень за днем і годиною початку, ' ~ MONTHS[m - 1]|lower ~ ' ' ~ y) }}
 
-<h2>Кабінети</h2>
-{% if rooms.rooms %}
-<p class="muted small">Місце уроку береться з події календаря. Онлайн-уроки й посилання не враховуються.</p>
-<div class="table-wrap">
-<table class="month">
-  <thead><tr><th>Кабінет</th><th class="r">Уроків</th><th class="r">Годин</th><th class="r">Накладки</th></tr></thead>
-  <tbody>{% for r in rooms.rooms %}<tr><td>{{ icon('door') }} {{ r.name }}</td><td class="r">{{ r.lessons }}</td><td class="r">{{ r.hours|hours }}</td>
-    <td class="r">{% if r.conflicts %}<span class="chip bad">{{ r.conflicts }}</span>{% else %}<span class="muted">—</span>{% endif %}</td></tr>{% endfor %}</tbody>
-</table>
-</div>
-{% if rooms.conflicts %}
-<div class="card conflicts">
-  <h3>Накладки: два уроки в одному кабінеті водночас ({{ rooms.conflicts_total }})</h3>
-  {% for x in rooms.conflicts %}{% if loop.index == 6 %}<details class="more attn-more"><summary class="btn ghost small"><span class="if-closed">Показати всі ({{ rooms.conflicts|length }})</span><span class="if-open">Згорнути</span></summary>{% endif %}
-  <div class="attn-row"><div class="grow"><b>{{ WEEKDAYS[x.day.weekday()] }}, {{ x.day.day }} {{ MONTHS_GEN[x.day.month - 1] }}, {{ x.start.strftime('%H:%M') }}–{{ x.end.strftime('%H:%M') }} · {{ x.room }}</b>
-    <div class="muted small">{{ x.a }} і {{ x.b }}</div></div></div>
-  {% if loop.last and loop.length > 5 %}</details>{% endif %}
-  {% endfor %}
-  {% if rooms.conflicts_total > rooms.conflicts|length %}<p class="muted small">Показано перші {{ rooms.conflicts|length }} з {{ rooms.conflicts_total }}.</p>{% endif %}
-</div>
-{% else %}<p class="attn-ok">{{ icon('check') }} Накладок у кабінетах цього місяця немає.</p>{% endif %}
-{% else %}
-<p class="muted small">У подіях календаря цього місяця немає місця уроку («Кабінет 2» тощо) — нема що показати.</p>
-{% endif %}
-
 <h2>Динаміка за 6 місяців</h2>
 {% set top = st.trend|map(attribute='revenue')|max or 1 %}
 <div class="trend">

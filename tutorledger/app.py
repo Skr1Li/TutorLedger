@@ -864,7 +864,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             }
             return render(request, "admin.html", c, st=st, y=y, m=m, msg=msg, last_sync=last_sync,
                           hv=stats.heat_view(st.heat, y, m), at=stats.attention(conn, jobs.kyiv_now()),
-                          rooms=stats.rooms_report(conn, y, m),
                           sort=sort, SORTS={k: v[0] for k, v in stats.TEACHER_SORTS.items()},
                           prev=add_months(y, m, -1), nxt=add_months(y, m, 1), HEAT_HOURS=stats.HEAT_HOURS,
                           STATUS_LABELS=stats.STATUS_LABELS)
