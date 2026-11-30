@@ -54,6 +54,17 @@
   {% if c.is_admin %}<a class="btn ghost small" href="/admin/teacher/{{ c.owner.id }}">Змінити ставки</a>{% endif %}
 </section>
 
+{% set cur_theme = request.cookies.get('tl_theme') if request.cookies.get('tl_theme') in ('light', 'dark') else 'auto' %}
+<section class="card">
+  <h2>Вигляд</h2>
+  <fieldset class="seg wide theme-pick" aria-label="Тема оформлення">
+    <label><input type="radio" name="theme" value="auto" {{ 'checked' if cur_theme == 'auto' }}>{{ icon('monitor') }}Авто</label>
+    <label><input type="radio" name="theme" value="light" {{ 'checked' if cur_theme == 'light' }}>{{ icon('sun') }}Світла</label>
+    <label><input type="radio" name="theme" value="dark" {{ 'checked' if cur_theme == 'dark' }}>{{ icon('moon') }}Темна</label>
+  </fieldset>
+  <p class="muted small">Запам'ятовується на цьому пристрої. «Авто» — як на телефоні чи комп'ютері (наприклад, світла вдень і темна вночі).</p>
+</section>
+
 <section class="card">
   <h2>Пристрої</h2>
   <p>Ви увійшли на {{ device_count }} {{ device_count|plural('пристрої', 'пристроях', 'пристроях') }}.</p>
@@ -64,4 +75,28 @@
 {% if c.is_admin %}
 <section class="card"><h2>Адміністрування</h2><a class="btn ghost" href="/admin">Доступ, ставки, зведення ЗП</a></section>
 {% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  /* Вибір теми: одразу перефарбовує сторінку й запам'ятовує вибір у куці на рік */
+  document.querySelectorAll('.theme-pick input').forEach(function (r) {
+    r.addEventListener('change', function () {
+      var t = r.value, root = document.documentElement, secure = location.protocol === 'https:' ? '; secure' : '';
+      if (t === 'auto') {
+        root.removeAttribute('data-theme');
+        document.cookie = 'tl_theme=; path=/; max-age=0; samesite=lax' + secure;
+      } else {
+        root.dataset.theme = t;
+        document.cookie = 'tl_theme=' + t + '; path=/; max-age=31536000; samesite=lax' + secure;
+      }
+      var metas = document.querySelectorAll('meta[name="theme-color"]');
+      metas.forEach(function (m, i) {
+        var dark = t === 'dark' || (t === 'auto' && i === 1);
+        m.content = dark ? '#171b21' : '#ffffff';
+        if (t === 'auto') m.media = i === 0 ? '(prefers-color-scheme: light)' : '(prefers-color-scheme: dark)';
+        else m.removeAttribute('media');
+      });
+    });
+  });
+</script>
 {% endblock %}

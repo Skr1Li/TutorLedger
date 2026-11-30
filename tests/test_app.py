@@ -340,3 +340,14 @@ def test_sheet_history_shows_five_and_hides_older(client, tmp_path):
     head, older = page.split('<details class="more">')
     assert head.count('class="report ok"') == 5 and "Показати старіші (3)" in older
     assert "17.11.2026 23:14" in head and "UTC" not in page          # київський час, а не UTC
+
+
+def test_theme_choice_is_remembered_per_device(client):
+    page = client.get("/settings").text
+    assert '<html lang="uk">' in page and 'value="auto" checked' in page          # за замовчуванням — як у системі
+    client.cookies.set("tl_theme", "dark")
+    page = client.get("/settings").text
+    assert '<html lang="uk" data-theme="dark">' in page and 'value="dark" checked' in page
+    assert 'data-theme="dark"' in client.get("/login").text                      # і на сторінці входу
+    client.cookies.set("tl_theme", "pink")
+    assert "data-theme" not in client.get("/settings").text.split("<head>")[0]   # невідоме значення ігноруємо

@@ -1,13 +1,21 @@
 <!doctype html>
 {% from "_icons.html" import icon, sprite, logo %}
-<html lang="uk">
+{% set theme = request.cookies.get('tl_theme') if request.cookies.get('tl_theme') in ('light', 'dark') else '' %}
+<html lang="uk"{% if theme %} data-theme="{{ theme }}"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#171b21" media="(prefers-color-scheme: dark)">
+<script>
+  /* тема, вибрана на цьому пристрої («Ще» → «Вигляд»); до показу сторінки — без спалаху */
+  (function () {
+    var m = document.cookie.match(/(?:^|; )tl_theme=(light|dark)/), r = document.documentElement;
+    if (m) r.dataset.theme = m[1]; else r.removeAttribute("data-theme");
+  })();
+</script>
+<meta name="theme-color" content="{{ '#171b21' if theme == 'dark' else '#ffffff' }}"{% if not theme %} media="(prefers-color-scheme: light)"{% endif %}>
+<meta name="theme-color" content="{{ '#ffffff' if theme == 'light' else '#171b21' }}"{% if not theme %} media="(prefers-color-scheme: dark)"{% endif %}>
 <title>{% block title %}Журнал уроків{% endblock %}</title>
-<link rel="stylesheet" href="/static/app.css?v=19">
+<link rel="stylesheet" href="/static/app.css?v=20">
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="/static/manifest.json">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
