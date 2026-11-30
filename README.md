@@ -6,17 +6,19 @@ connects the two: it reads the calendar, lets a tutor mark each lesson with one 
 pay, and fills in the center's **existing** spreadsheet in its exact layout. Nobody types hours by
 hand any more.
 
-The UI is in Ukrainian. The app is deployed for the center as a pilot, on an old laptop.
+The UI is in Ukrainian. The app runs for the center as a pilot, on an old laptop in Docker.
 
 ![Weekly schedule](docs/screenshots/schedule.png)
 
-| Month report and per-child copy lines | Admin dashboard |
+| Month report with per-child copy lines | Admin dashboard (dark theme) |
 |---|---|
 | ![Month](docs/screenshots/month.png) | ![Admin](docs/screenshots/admin.png) |
 
-| The tutor's Google Sheet after an update | Mobile (PWA) |
+| A tutor's month, laid out like the sheet | The tutor's Google Sheet after an update |
 |---|---|
-| ![Sheet](docs/screenshots/sheet.png) | ![Mobile](docs/screenshots/mobile.png) |
+| ![Tutor load](docs/screenshots/load.png) | ![Sheet](docs/screenshots/sheet.png) |
+
+![Mobile: schedule, month (dark), appearance settings](docs/screenshots/mobile.png)
 
 <sub>Screenshots come from the built-in demo mode. All names are fictional.</sub>
 
@@ -34,13 +36,14 @@ The UI is in Ukrainian. The app is deployed for the center as a pilot, on an old
 - Trial lessons have a trial profile and a "became a regular student" step.
 - Online/offline format, and links to the meeting and the board (Meet, Zoom, Miro…) taken from the calendar.
 - Installable PWA. Pages work offline, and marks made offline are queued and sent later.
+- Light, dark or automatic theme, chosen per device.
 - Telegram-style "Devices" page: every signed-in device with browser and last activity; end any
   session or all other sessions at once.
 
 **For admins**
 - Allowlist of Google accounts and roles.
 - Per-tutor rates and school share. The parent price is derived from them.
-- School statistics: KPIs, a weekday × hour load heatmap, a 6-month trend, cancellations by
+- School statistics: KPIs, a "when is the center busy" heatmap in lessons per week, a 6-month trend, cancellations by
   who cancelled, trial conversion and average group size.
 - Payroll per month: accrued, paid and remaining, with payout records. Payout details are
   stored encrypted and visible to admins only.
@@ -53,7 +56,12 @@ The UI is in Ukrainian. The app is deployed for the center as a pilot, on an old
 **Google Sheets sync**
 - Writes into each tutor's existing "Облік уроків" sheet in the center's own layout, or creates
   a new sheet with that layout.
-- Runs automatically on the 15th and the last day of the month after 22:00 (Kyiv time), or on demand.
+- Runs automatically on the 15th and the last day of the month after 22:00 (Kyiv time), or on
+  demand. Every run is kept in an update history.
+
+**Scale.** Sized for a center of 30+ tutors: search and sort in the tutors table, a compact tutor
+picker, long lists folded to five items. With 30 tutors and a year of history (22 000 lessons) the
+admin statistics page renders in about 0.4 s on a laptop.
 
 ## How it works
 
@@ -63,8 +71,11 @@ flowchart LR
     subgraph Server["Old laptop · Docker"]
         TS[Tailscale Funnel<br/>HTTPS] --> App[FastAPI app<br/>Jinja + vanilla JS]
         App <--> DB[(SQLite WAL)]
-        Sch[Scheduler<br/>15th & last day, 22:00] --> DB
+        Sch[Scheduler<br/>sheets: 15th & last day 22:00<br/>DB backup: nightly] --> DB
+        Bk[rclone backup<br/>every 6 h]
     end
+    DB -. "SQLite backup API" .-> Bk
+    Bk -- "drive.file scope, 30 days" --> Drive[Google Drive]
     App -- "batchUpdate<br/>never overwrites human edits" --> Sheet[Tutor's Google Sheet]
     Sch --> Sheet
     Users((Tutors & admins)) --> TS
@@ -88,6 +99,9 @@ flowchart LR
 - **Built for a USB 2.0 flash drive.** SQLite runs in WAL mode with `synchronous=NORMAL` and writes
   only when something changed. There is no ORM and no Google SDK: plain REST calls go through
   `httpx`. The Docker image is a small single stage, the containers are read-only, and logs are capped.
+- **Design.** One stylesheet with light and dark tokens; the theme choice is a cookie, so the
+  server renders it without a flash. A hand-drawn SVG icon sprite replaces emoji. Chart colours were
+  checked for colour-blind separation, and the heatmap turns 90° to fit a phone.
 - **Security.**
   - Sign-in is Google OAuth (with a `state` check) against an allowlist.
   - The session cookie is signed and set to `HttpOnly`, `Secure` and `SameSite=Lax`. POST requests
@@ -100,13 +114,13 @@ flowchart LR
   - Refresh tokens and payout details are encrypted at rest (Fernet).
   - The server has no open ports: Tailscale Funnel terminates HTTPS.
 - **Tests.** 61 pytest tests run against in-memory fakes of the Calendar and Sheets APIs: the sheet
-  layouts, title parsing, name matching, pay rules, access control, sessions and security headers.
+  layouts, title parsing, name matching, pay rules, access control, sessions, admin reports and security headers.
 
 ## Tech stack
 
 Python 3.13 · FastAPI · Jinja2 · vanilla JS (PWA, service worker) · SQLite · httpx ·
 cryptography (Fernet) · Google OAuth 2.0, Calendar API and Sheets API · Docker Compose ·
-Tailscale Funnel · uv · pytest
+Tailscale Funnel · rclone · uv · pytest
 
 ## Run it locally
 
@@ -114,7 +128,8 @@ The demo mode needs no Google account. It loads seeded lessons and an in-memory 
 
 ```bash
 uv sync
-uv run tutorledger demo --port 8001     # open http://localhost:8001 ; --reset for fresh data
+uv run tutorledger demo --reset                  # open http://localhost:8000
+uv run tutorledger demo --reset --teachers 30    # a large center with 30 fictional tutors
 uv run pytest
 ```
 
@@ -132,12 +147,14 @@ tutorledger/
   sheets.py         layout detection and safe sheet sync
   template.py       creates a new sheet in the center's layout
   matching.py       calendar names ↔ full names in the sheet
-  stats.py          school statistics and payroll
+  stats.py          statistics, payroll, heatmaps, "needs attention", tutor month grid
+  sessions.py       server-side sessions (devices)
+  demo.py           demo data (any number of fictional tutors) + fake_google.py
   jobs.py, cli.py   scheduled updates, CLI (serve / scheduler / demo / sync-now)
   google.py         minimal OAuth / Calendar / Sheets REST client
-  templates/, static/
+  templates/, static/  Jinja pages (_icons.html = SVG sprite), CSS, JS, service worker
 tests/              pytest + in-memory Google fakes
-deploy/             Tailscale serve config, systemd units (non-Docker option)
+deploy/             Tailscale serve config, rclone backup script, systemd units
 ```
 
 ---
