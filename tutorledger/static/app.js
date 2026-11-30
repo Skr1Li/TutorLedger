@@ -316,6 +316,25 @@ function initSchedule() {
 }
 
 /* ---------------- Students ---------------- */
+/* Long option lists (merge with another title / child) are sent once per page in a <template>
+   and copied into a select only when its card is opened, so the page stays light with many students. */
+function fillLazySelect(sel) {
+  if (sel.dataset.filled) return;
+  const tpl = document.getElementById(sel.dataset.fill);
+  if (!tpl) return;
+  for (const o of tpl.content.children) {
+    if (o.value !== sel.dataset.self) sel.appendChild(o.cloneNode(true));
+  }
+  sel.dataset.filled = "1";
+}
+// "toggle" does not bubble, so listen in the capture phase
+document.addEventListener("toggle", (e) => {
+  if (e.target.open) e.target.querySelectorAll("select[data-fill]").forEach(fillLazySelect);
+}, true);
+document.addEventListener("focusin", (e) => {
+  if (e.target.matches && e.target.matches("select[data-fill]")) fillLazySelect(e.target);
+});
+
 function initStudents() {
   const titleOf = (el) => el.closest("[data-title]")?.dataset.title;
 

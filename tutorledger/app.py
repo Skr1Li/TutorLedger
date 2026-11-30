@@ -17,6 +17,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import calendars as cals_mod
@@ -75,6 +76,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         SessionMiddleware, secret_key=settings.secret_key, session_cookie="tl_session",
         max_age=60 * 60 * 24 * 60, same_site="lax", https_only=settings.base_url.startswith("https"),
     )
+    # Pages and assets go out compressed: the students page is ~240 KB of HTML, ~10× less gzipped,
+    # which matters on phones and on the slow server uplink behind Tailscale Funnel.
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     # On the production server templates are read once: otherwise during an update a new template

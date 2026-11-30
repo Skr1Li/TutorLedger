@@ -1,3 +1,4 @@
+import re
 import json
 from base64 import b64encode
 from datetime import date
@@ -479,3 +480,15 @@ def test_busy_database_during_google_login(client, monkeypatch):
     signed.cookies.set("tl_session", TimestampSigner(SECRET).sign(b64encode(json.dumps({"uid": 2, "oauth_state": "s2"}).encode())).decode())
     r = signed.get("/auth/callback?code=c&state=s2")
     assert r.status_code == 503 and "Відкрити журнал" in r.text and 'href="/auth/start"' not in r.text
+
+
+def test_students_page_sends_merge_lists_once_and_gzipped(client):
+    r = client.get("/students")
+    page = r.text
+    assert r.headers.get("content-encoding") == "gzip"
+    assert '<template id="merge-titles">' in page and '<template id="merge-children">' in page
+    # each card's select carries only the placeholder; options are copied in when the card is opened
+    for sel in re.findall(r'<select class="grow" data-c?merge [^>]*>(.*?)</select>', page, flags=re.S):
+        assert sel.count("<option") == 1
+    titles = re.search(r'<template id="merge-titles">(.*?)</template>', page, flags=re.S).group(1)
+    assert titles.count("<option") == 3          # Анна 8 клас, Дарина та Влада, Ірина

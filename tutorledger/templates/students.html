@@ -62,9 +62,8 @@
       {% if c.can_edit %}
       <p class="label">Об'єднати з іншою назвою</p>
       <div class="row">
-        <select class="grow" data-merge>
+        <select class="grow" data-merge data-fill="merge-titles" data-self="{{ t.id }}">
           <option value="">— вибрати —</option>
-          {% for o in titles if o.id != t.id %}<option value="{{ o.id }}">{{ o.title }}</option>{% endfor %}
         </select>
         <button class="btn ghost small" data-merge-btn>Об'єднати</button>
       </div>
@@ -80,6 +79,12 @@
 <h2>Діти: ПІБ і клас для таблиці</h2>
 <p><a class="btn primary" href="/students/match">Зіставити з рядками таблиці</a></p>
 <p class="muted small">У групі — кожна дитина окремо. ПІБ має збігатися з колонкою «ПІБ» у вашій Google Таблиці.</p>
+{% if c.can_edit %}
+{#- Option lists for "merge with…" are sent once and copied into a card's select when the card is opened
+    (app.js, fillLazySelect): with one copy per card the page grew quadratically with the number of students. -#}
+<template id="merge-titles">{% for o in titles %}<option value="{{ o.id }}">{{ o.title }}</option>{% endfor %}</template>
+<template id="merge-children">{% for o in children %}<option value="{{ o.id }}">{{ o.name }}{% if o.full_name %} · {{ o.full_name }}{% endif %}</option>{% endfor %}</template>
+{% endif %}
 <datalist id="children-list">{% for ch in children %}<option value="{{ ch.name }}">{% endfor %}</datalist>
 <div class="children">
 {% for ch in children if ch.active or show_hidden %}
@@ -95,9 +100,8 @@
   {% if c.can_edit %}
   <details class="small"><summary>Це та сама дитина, що…</summary>
     <div class="row">
-      <select class="grow" data-cmerge>
+      <select class="grow" data-cmerge data-fill="merge-children" data-self="{{ ch.id }}">
         <option value="">— вибрати —</option>
-        {% for o in children if o.id != ch.id %}<option value="{{ o.id }}">{{ o.name }}{% if o.full_name %} · {{ o.full_name }}{% endif %}</option>{% endfor %}
       </select>
       <button class="btn ghost small" data-cmerge-btn>Об'єднати</button>
     </div>
