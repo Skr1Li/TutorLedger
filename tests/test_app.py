@@ -327,3 +327,16 @@ def test_hide_non_lesson_title_with_comma(client, tmp_path):
     conn = connect(tmp_path / "tutorledger.sqlite3")
     assert conn.execute("SELECT hidden FROM titles WHERE id=?", (gid,)).fetchone()[0] == 0   # там є справжня учениця
     conn.close()
+
+
+def test_sheet_history_shows_five_and_hides_older(client, tmp_path):
+    conn = connect(tmp_path / "tutorledger.sqlite3")
+    for i in range(8):
+        conn.execute("INSERT INTO sync_log(user_id, kind, trigger, created_at, ok, summary) VALUES "
+                     "(2, 'sheet', 'manual', ?, 1, '{\"months\": [], \"problems\": []}')",
+                     (f"2026-11-{10 + i:02d} 21:14:40",))
+    page = client.get("/sheet").text
+    assert page.count('class="report ok"') == 8
+    head, older = page.split('<details class="more">')
+    assert head.count('class="report ok"') == 5 and "Показати старіші (3)" in older
+    assert "17.11.2026 23:14" in head and "UTC" not in page          # київський час, а не UTC

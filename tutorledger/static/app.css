@@ -255,3 +255,9 @@ a.strong { font-weight: 600; }
   padding: 12px 0; color: var(--bad); font: inherit; font-weight: 600; cursor: pointer; }
 .sess-note { margin: 4px 4px 0; }
 .link.bad { color: var(--bad); }
+
+/* Старіші записи (історія оновлень таблиці) — під кнопкою */
+details.more > summary { list-style: none; margin: 4px 0 6px; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more .if-open, details.more[open] .if-closed { display: none; }
+details.more[open] .if-open { display: inline; }

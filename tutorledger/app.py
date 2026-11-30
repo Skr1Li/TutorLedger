@@ -20,7 +20,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from . import calendars as cals_mod
 from . import crypto, google, jobs, matching, sessions, stats
-from .config import DEFAULT_RATE_GRP, DEFAULT_RATE_IND, Settings, load_settings
+from .config import DEFAULT_RATE_GRP, DEFAULT_RATE_IND, KYIV, Settings, load_settings
 from .db import connect, init_db, tx
 from .ledger import (
     CANCELLED_BY, FORMATS, MONTHS, MONTHS_GEN, PALETTE, WEEKDAYS, add_months, attach_previous, canonical_title_id,
@@ -31,6 +31,8 @@ from .ledger import (
 log = logging.getLogger("tutorledger")
 HERE = Path(__file__).parent
 CAL_STALE = timedelta(minutes=10)
+LOG_SHOWN = 5     # історія оновлень таблиці: стільки видно одразу
+LOG_LIMIT = 50    # …і стільки найбільше відкривається кнопкою
 
 
 class NeedLogin(Exception):
@@ -702,11 +704,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         conn = db()
         try:
             c = ctx(request, conn)
-            logs = conn.execute("SELECT * FROM sync_log WHERE user_id=? AND kind='sheet' ORDER BY id DESC LIMIT 10",
-                                (c.owner["id"],)).fetchall()
+            logs = conn.execute("SELECT * FROM sync_log WHERE user_id=? AND kind='sheet' ORDER BY id DESC LIMIT ?",
+                                (c.owner["id"], LOG_LIMIT)).fetchall()
+            total = conn.execute("SELECT COUNT(*) FROM sync_log WHERE user_id=? AND kind='sheet'",
+                                 (c.owner["id"],)).fetchone()[0]
             today = jobs.kyiv_now().date()
             months = [add_months(today.year, today.month, d) for d in (-1, 0, 1)]
-            return render(request, "sheet.html", c, logs=[_report(r) for r in logs], months=months, msg=msg)
+            return render(request, "sheet.html", c, logs=[_report(r) for r in logs], logs_total=total,
+                          logs_shown=LOG_SHOWN, months=months, msg=msg)
         finally:
             conn.close()
 
@@ -1081,6 +1086,9 @@ def _report(row: sqlite3.Row | None) -> dict | None:
     data = json.loads(row["summary"])
     data["ok"] = bool(row["ok"])
     data["created_at"] = row["created_at"]
+    # created_at пише SQLite datetime('now') — UTC; людям показуємо київський час
+    data["when"] = datetime.fromisoformat(row["created_at"]).replace(tzinfo=timezone.utc).astimezone(KYIV) \
+        .strftime("%d.%m.%Y %H:%M")
     data["trigger"] = row["trigger"]
     return data
 

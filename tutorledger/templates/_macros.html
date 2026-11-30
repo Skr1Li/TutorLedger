@@ -49,7 +49,7 @@
 <div class="report {{ 'ok' if r.ok else 'bad' }}">
   <div class="report-head">
     <b>{{ 'Таблицю оновлено' if r.ok else 'Оновлення з помилками' }}</b>
-    <span class="muted small">{{ r.created_at }} UTC · {{ 'автоматично' if r.trigger == 'auto' else 'вручну' }}</span>
+    <span class="muted small">{{ r.when }} · {{ 'автоматично' if r.trigger == 'auto' else 'вручну' }}</span>
   </div>
   {% for p in r.problems %}<div class="err">{{ p }}</div>{% endfor %}
   {% for it in r.months %}

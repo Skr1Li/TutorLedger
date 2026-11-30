@@ -25,5 +25,12 @@
   {% endif %}
 {% endif %}
 <h2>Історія оновлень</h2>
-{% for r in logs %}{{ report_box(r) }}{% else %}<p class="muted">Оновлень ще не було.</p>{% endfor %}
+{% for r in logs[:logs_shown] %}{{ report_box(r) }}{% else %}<p class="muted">Оновлень ще не було.</p>{% endfor %}
+{% if logs|length > logs_shown %}
+<details class="more">
+  <summary class="btn ghost small"><span class="if-closed">Показати старіші ({{ logs|length - logs_shown }})</span><span class="if-open">Сховати старіші</span></summary>
+  {% for r in logs[logs_shown:] %}{{ report_box(r) }}{% endfor %}
+  {% if logs_total > logs|length %}<p class="muted small">Показано останні {{ logs|length }} з {{ logs_total }}.</p>{% endif %}
+</details>
+{% endif %}
 {% endblock %}
