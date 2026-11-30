@@ -34,6 +34,8 @@ The UI is in Ukrainian. The app is deployed for the center as a pilot, on an old
 - Trial lessons have a trial profile and a "became a regular student" step.
 - Online/offline format, and links to the meeting and the board (Meet, Zoom, Miro…) taken from the calendar.
 - Installable PWA. Pages work offline, and marks made offline are queued and sent later.
+- Telegram-style "Devices" page: every signed-in device with browser and last activity; end any
+  session or all other sessions at once.
 
 **For admins**
 - Allowlist of Google accounts and roles.
@@ -42,7 +44,8 @@ The UI is in Ukrainian. The app is deployed for the center as a pilot, on an old
   who cancelled, trial conversion and average group size.
 - Payroll per month: accrued, paid and remaining, with payout records. Payout details are
   stored encrypted and visible to admins only.
-- Admins can open any tutor's journal read-only, and may cancel or restore a lesson there.
+- Admins can open any tutor's journal with full edit rights (everything except choosing the
+  tutor's calendars); their marks are labelled as made by an admin.
 
 **Google Sheets sync**
 - Writes into each tutor's existing "Облік уроків" sheet in the center's own layout, or creates
@@ -86,12 +89,15 @@ flowchart LR
   - Sign-in is Google OAuth (with a `state` check) against an allowlist.
   - The session cookie is signed and set to `HttpOnly`, `Secure` and `SameSite=Lax`. POST requests
     must come from the app's own origin.
+  - Sessions are also tracked server-side (only a SHA-256 of the token is stored), so signing out or
+    ending a session from another device revokes that cookie for good. A login lasts 60 days from the
+    last visit.
   - Responses carry CSP `frame-ancestors`, HSTS and `nosniff` headers.
   - Every query is scoped to the owning tutor.
   - Refresh tokens and payout details are encrypted at rest (Fernet).
   - The server has no open ports: Tailscale Funnel terminates HTTPS.
-- **Tests.** 42 pytest tests run against in-memory fakes of the Calendar and Sheets APIs: the sheet
-  layouts, title parsing, name matching, pay rules, access control and security headers.
+- **Tests.** 55 pytest tests run against in-memory fakes of the Calendar and Sheets APIs: the sheet
+  layouts, title parsing, name matching, pay rules, access control, sessions and security headers.
 
 ## Tech stack
 

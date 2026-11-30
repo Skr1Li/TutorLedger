@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#2f5d8a">
 <title>{% block title %}Журнал уроків{% endblock %}</title>
-<link rel="stylesheet" href="/static/app.css?v=16">
+<link rel="stylesheet" href="/static/app.css?v=17">
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="/static/manifest.json">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
@@ -46,7 +46,7 @@
   <a href="/students" class="{{ 'on' if p.startswith('/students') }}"><span>👧</span>Учні</a>
   <a href="/month" class="{{ 'on' if p.startswith('/month') }}"><span>💰</span>Місяць</a>
   <a href="/sheet" class="{{ 'on' if p.startswith('/sheet') }}"><span>📊</span>Таблиця</a>
-  <a href="/settings" class="{{ 'on' if p.startswith('/settings') }}"><span>⚙️</span>Ще</a>
+  <a href="/settings" class="{{ 'on' if p.startswith('/settings') or p.startswith('/sessions') }}"><span>⚙️</span>Ще</a>
 </nav>
 {% endif %}
 <div id="toast" class="toast" hidden></div>

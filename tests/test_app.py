@@ -21,6 +21,12 @@ def login_cookie(uid: int) -> str:
     return TimestampSigner(SECRET).sign(data).decode()
 
 
+def login_as(client, uid: int) -> None:
+    # Сервер сам оновлює куку (сеанс пристрою), тож стару прибираємо, щоб у банці не було двох однакових.
+    client.cookies.clear()
+    client.cookies.set("tl_session", login_cookie(uid))
+
+
 @pytest.fixture
 def client(tmp_path):
     settings = Settings(base_url="http://testserver", google_client_id="x", google_client_secret="y",
@@ -89,14 +95,14 @@ def test_students_edit(client):
     assert client.post("/api/title/1", json={"meet_url": "javascript:alert(1)"}).status_code == 400
     week = client.get("/?d=2026-11-03").text
     assert "https://miro.com/app/board/1" in week and "Онлайн" in week
-    client.cookies.set("tl_session", login_cookie(1))
+    login_as(client, 1)
     assert client.post("/api/admin/title-price", json={"title_id": 1, "user_id": 2, "price": "300"}).status_code == 200
-    client.cookies.set("tl_session", login_cookie(2))
+    login_as(client, 2)
     assert "300" in client.get("/?d=2026-11-03").text
 
 
 def test_admin_can_edit_teacher_journal(client):
-    client.cookies.set("tl_session", login_cookie(1))
+    login_as(client, 1)
     assert client.get("/admin").status_code == 200
     r = client.post("/admin/view", data={"user_id": "2"}, follow_redirects=False)
     assert r.status_code == 303
@@ -140,7 +146,7 @@ def test_trial_status(client):
 
 def test_admin_rates_payouts_details(client, tmp_path):
     client.post("/api/mark", json={"event_id": "e1", "status": "done"})
-    client.cookies.set("tl_session", login_cookie(1))
+    login_as(client, 1)
     r = client.post("/admin", data={"action": "rates", "user_id": "2", "rate_ind": "300", "rate_grp": "150",
                                     "share_pct": "40"}, follow_redirects=False)
     assert r.status_code == 303
@@ -159,7 +165,7 @@ def test_admin_rates_payouts_details(client, tmp_path):
     stats_page = client.get("/admin?y=2026&m=11").text
     assert "Навантаження школи" in stats_page and "500" in stats_page   # 300 / (1 − 0,4) = 500 від батьків
     # вчитель не бачить адмінських сторінок і реквізитів
-    client.cookies.set("tl_session", login_cookie(2))
+    login_as(client, 2)
     assert client.get("/admin/teacher/2").status_code == 403
     assert "виплачено" in client.get("/month?y=2026&m=11").text
 
@@ -175,7 +181,7 @@ def test_admin_switcher_on_schedule(client, tmp_path):
     conn = connect(tmp_path / "tutorledger.sqlite3")
     conn.execute("UPDATE users SET calendar_id=NULL WHERE id=1")   # адмін без власних уроків
     conn.close()
-    client.cookies.set("tl_session", login_cookie(1))
+    login_as(client, 1)
     page = client.get("/?d=2026-11-03").text
     assert 'id="journal-of"' in page and "Анна 8 клас" in page        # одразу журнал вчителя
     r = client.post("/admin/view", data={"user_id": "0", "next": "/students"}, follow_redirects=False)
@@ -206,7 +212,7 @@ def test_match_page(client, tmp_path):
 
 def test_admin_marks_keep_teacher_notes(client):
     client.post("/api/mark", json={"event_id": "e1", "status": None, "topic": "Дроби", "homework": "№1"})
-    client.cookies.set("tl_session", login_cookie(1))
+    login_as(client, 1)
     client.post("/admin/view", data={"user_id": "2"})
     page = client.get("/?d=2026-11-03").text
     assert 'data-act="done"' in page and 'data-act="cancel"' in page
@@ -218,7 +224,7 @@ def test_admin_marks_keep_teacher_notes(client):
     assert client.post("/api/mark", json={"event_id": "e1", "status": None, "topic": "Дроби",
                                           "homework": "№1"}).status_code == 200
     # тема й ДЗ вчителя збереглися
-    client.cookies.set("tl_session", login_cookie(2))
+    login_as(client, 2)
     week = client.get("/?d=2026-11-03").text
     assert "Дроби" in week and "№1" in week and "скасував адмін" not in week
 
@@ -239,7 +245,7 @@ def test_setup_and_calendar_privacy(client, monkeypatch):
     assert r.headers["location"] == "/"
     # адмін у налаштуваннях вчителя бачить лише назву вибраного календаря, без списку особистих
     client.cookies.clear()
-    client.cookies.set("tl_session", login_cookie(1))
+    login_as(client, 1)
     client.post("/admin/view", data={"user_id": "2"})
     s = client.get("/settings").text
     assert "Пані Людмила - вчитель математики" in s and "Особистий" not in s and 'type="checkbox" name="calendar_id"' not in s
@@ -266,7 +272,7 @@ def test_children_count_ignores_non_lessons(client, tmp_path):
     assert len(ids) == 2                         # Манікюр і Екзамен; Ірина схожа на рядок таблиці — не тут
     client.post("/students/match", data={"action": "hide_selected", "hide_ids": ids})
     assert "1 назва" in client.get("/students").text   # лишилась тільки Ірина
-    client.cookies.set("tl_session", login_cookie(1))
+    login_as(client, 1)
     admin = client.get("/admin?y=2026&m=11").text
     assert "Дітей цього місяця" in admin
 

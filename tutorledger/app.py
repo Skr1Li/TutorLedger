@@ -19,7 +19,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import calendars as cals_mod
-from . import crypto, google, jobs, matching, stats
+from . import crypto, google, jobs, matching, sessions, stats
 from .config import DEFAULT_RATE_GRP, DEFAULT_RATE_IND, Settings, load_settings
 from .db import connect, init_db, tx
 from .ledger import (
@@ -46,6 +46,7 @@ class Ctx:
     viewer: sqlite3.Row
     owner: sqlite3.Row
     teachers: list = field(default_factory=list)   # для перемикача журналів (лише адмінам)
+    session_id: int = 0                           # поточний сеанс (пристрій) того, хто увійшов
 
     @property
     def readonly(self) -> bool:
@@ -125,11 +126,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def ctx(request: Request, conn: sqlite3.Connection) -> Ctx:
         uid = request.session.get("uid")
         if not uid:
+            if request.cookies.get("tl_session"):
+                # кука є, але Starlette її не прийняв: підпис не той (змінено SECRET_KEY) або минуло 60 днів
+                log.info("session cookie rejected on %s", request.url.path)
             raise NeedLogin()
         viewer = conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
         if viewer is None or not _allowed(conn, viewer["email"]):
+            log.info("session dropped: user %s missing or not allowed", uid)
             request.session.clear()
             raise NeedLogin()
+        ua = request.headers.get("user-agent", "")
+        token = request.session.get("sid")
+        if token:
+            cur, touched = sessions.check(conn, uid, token, ua)
+            if cur is None:
+                log.info("session ended for user %s (signed out from another device)", uid)
+                request.session.clear()
+                raise NeedLogin()
+            session_id = cur["id"]
+            if touched:
+                # Starlette переписує куку лише коли сесія змінилась — так 60 днів рахуються від останнього візиту
+                request.session["seen"] = int(datetime.now(timezone.utc).timestamp())
+        else:
+            # кука з часів до сеансів: не викидаємо людину, а заводимо їй сеанс
+            try:
+                token = sessions.start(conn, uid, ua)
+            except sqlite3.OperationalError:
+                token = None   # база зайнята — спробуємо на наступному запиті
+            session_id = 0
+            if token:
+                request.session["sid"] = token
+                session_id = sessions.check(conn, uid, token, ua)[0]["id"]
         owner = viewer
         teachers: list = []
         if viewer["role"] == "admin":
@@ -142,7 +169,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             elif not viewer["calendar_id"] and teachers:
                 # адмін без власних уроків одразу бачить журнал першого вчителя
                 owner = next((t for t in teachers if t["calendar_id"]), teachers[0])
-        return Ctx(viewer, owner, teachers)
+        return Ctx(viewer, owner, teachers, session_id)
 
     def editable(c: Ctx) -> None:
         if not c.can_edit:
@@ -221,10 +248,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     conn.execute("UPDATE users SET refresh_token=? WHERE email=?",
                                  (crypto.encrypt(settings.secret_key, tokens["refresh_token"]), email))
             user = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+            token = sessions.start(conn, user["id"], request.headers.get("user-agent", ""))
         finally:
             conn.close()
+        log.info("login: user %s", user["id"])
         request.session.clear()
         request.session["uid"] = user["id"]
+        request.session["sid"] = token
         if missing:
             return RedirectResponse("/settings?warn=scopes", status_code=303)
         if user["calendar_id"] or user["role"] == "admin":
@@ -233,8 +263,44 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/logout")
     def logout(request: Request):
+        token = request.session.get("sid")
+        if token:
+            conn = db()
+            try:
+                sessions.end_token(conn, token)
+            finally:
+                conn.close()
         request.session.clear()
         return RedirectResponse("/login", status_code=303)
+
+    # --- пристрої (сеанси входу) ---------------------------------------------------------
+    @app.get("/sessions", response_class=HTMLResponse)
+    def sessions_page(request: Request, msg: str = ""):
+        conn = db()
+        try:
+            c = ctx(request, conn)
+            items = sessions.devices(conn, c.viewer["id"], c.session_id)
+        finally:
+            conn.close()
+        return render(request, "sessions.html", c, items=items, when=sessions.when, msg=msg)
+
+    @app.post("/sessions/end")
+    async def sessions_end(request: Request):
+        form = await request.form()
+        conn = db()
+        try:
+            c = ctx(request, conn)
+            raw = str(form.get("id", ""))
+            if raw == "others":
+                n = sessions.end_others(conn, c.viewer["id"], c.session_id)
+                msg = f"Завершено сеансів: {n}" if n else "Інших сеансів немає"
+            elif raw.isdigit() and int(raw) != c.session_id:
+                msg = "Сеанс завершено" if sessions.end(conn, c.viewer["id"], int(raw)) else "Сеанс уже завершено"
+            else:
+                msg = "Щоб вийти на цьому пристрої, натисніть «Вийти» вгорі"
+        finally:
+            conn.close()
+        return RedirectResponse("/sessions?msg=" + _q(msg), status_code=303)
 
     # --- розклад ------------------------------------------------------------------
     @app.get("/", response_class=HTMLResponse)
@@ -717,8 +783,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             c = ctx(request, conn)
             school, other, suggested, cal_error = ([], [], set(), "") if c.readonly else _list_calendars(c.owner)
             chosen = cals_mod.user_calendars(c.owner)
+            device_count = conn.execute("SELECT COUNT(*) FROM sessions WHERE user_id=?", (c.viewer["id"],)).fetchone()[0]
             return render(request, "settings.html", c, school=school, other=other, suggested=suggested,
-                          chosen=chosen, selected={x["id"] for x in chosen}, cal_error=cal_error, warn=warn, msg=msg)
+                          chosen=chosen, selected={x["id"] for x in chosen}, cal_error=cal_error, warn=warn, msg=msg,
+                          device_count=max(device_count, 1))
         finally:
             conn.close()
 
@@ -942,10 +1010,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             conn = db()
             try:
                 user = conn.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()
+                token = sessions.start(conn, user["id"], request.headers.get("user-agent", ""))
             finally:
                 conn.close()
             request.session.clear()
             request.session["uid"] = user["id"]
+            request.session["sid"] = token
             return RedirectResponse("/", status_code=303)
 
         @app.get("/demo/sheet", response_class=HTMLResponse)

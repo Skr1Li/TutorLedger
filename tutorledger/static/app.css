@@ -240,3 +240,18 @@ a.strong { font-weight: 600; }
 .other-cals { margin-top: 8px; }
 .card.suspicious { border-left: 5px solid var(--muted); }
 .month-kids { border-left: 5px solid var(--ok); }
+
+/* Пристрої (сеанси входу) — як «Активні сеанси» в Telegram */
+.sess-h { font-size: .78rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 18px 4px 6px; }
+.sess-list { padding: 2px 14px; }
+.sess { display: flex; align-items: center; gap: 12px; padding: 11px 0; }
+.sess + .sess { border-top: 1px solid var(--line); }
+.sess-icon { flex: none; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center;
+  font-size: 1.25rem; background: var(--info-bg); }
+.sess-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
+.sess-side form, .sess-list form { margin: 0; }
+.sess-online { color: var(--primary); font-size: .85rem; font-weight: 600; }
+.sess-danger { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line);
+  padding: 12px 0; color: var(--bad); font: inherit; font-weight: 600; cursor: pointer; }
+.sess-note { margin: 4px 4px 0; }
+.link.bad { color: var(--bad); }

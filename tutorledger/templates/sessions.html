@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Пристрої</h1>
+{% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
+{% if c.readonly %}<p class="muted small">Тут ваші власні пристрої ({{ c.viewer.email }}), а не вчителя.</p>{% endif %}
+{% set cur = items|selectattr('current')|first %}
+{% set others = items|rejectattr('current')|list %}
+
+<h2 class="sess-h">Цей пристрій</h2>
+<section class="card sess-list">
+  {% if cur %}
+  <div class="sess">
+    <span class="sess-icon" aria-hidden="true">{{ cur.icon }}</span>
+    <div class="grow"><b>{{ cur.device }}</b>
+      <div class="muted small">{{ cur.browser }} · вхід {{ cur.created.strftime('%d.%m.%Y') }}</div></div>
+    <span class="sess-online">у мережі</span>
+  </div>
+  {% endif %}
+  {% if others %}
+  <form method="post" action="/sessions/end" onsubmit="return confirm('Вийти з журналу на всіх інших пристроях?')">
+    <input type="hidden" name="id" value="others">
+    <button class="sess-danger">Завершити всі інші сеанси</button>
+  </form>
+  {% endif %}
+</section>
+{% if others %}<p class="muted small sess-note">Вийти з журналу на всіх пристроях, крім цього.</p>{% endif %}
+
+<h2 class="sess-h">Активні сеанси</h2>
+{% if others %}
+<section class="card sess-list">
+  {% for d in others %}
+  <div class="sess">
+    <span class="sess-icon" aria-hidden="true">{{ d.icon }}</span>
+    <div class="grow"><b>{{ d.device }}</b>
+      <div class="muted small">{{ d.browser }} · вхід {{ d.created.strftime('%d.%m.%Y') }}</div></div>
+    <div class="sess-side">
+      <span class="muted small" title="Востаннє в мережі: {{ d.last_seen.strftime('%d.%m.%Y %H:%M') }}">{{ when(d.last_seen, today) }}</span>
+      <form method="post" action="/sessions/end" onsubmit="return confirm('Завершити сеанс: {{ d.device }}, {{ d.browser }}?')">
+        <input type="hidden" name="id" value="{{ d.id }}">
+        <button class="link small bad">Завершити</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% else %}
+<p class="muted">Інших сеансів немає: журнал відкритий лише на цьому пристрої.</p>
+{% endif %}
+
+<p class="muted small sess-note">Вхід пам'ятається 60 днів від останнього візиту. Завершений сеанс одразу втрачає доступ:
+  на тому пристрої журнал знову попросить увійти через Google.</p>
+{% endblock %}

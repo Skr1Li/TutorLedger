@@ -1,0 +1,146 @@
+"""Сеанси входу: з яких пристроїв людина зараз увійшла, і можливість завершити будь-який із них
+(як «Активні сеанси» в Telegram).
+
+У підписаній куці лежить випадковий токен сеансу, у базі — лише його SHA-256: навіть з копією бази
+чужий сеанс не підробиш. Завершений сеанс зникає з таблиці, і наступний запит з тієї куки веде на вхід.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+import secrets
+import sqlite3
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+
+from .config import KYIV
+
+LIFETIME = timedelta(days=60)          # як Max-Age куки: хто не заходив 60 днів — сеанс закінчився
+TOUCH_EVERY = timedelta(minutes=15)    # last_seen пишемо не частіше: сервер працює з повільної флешки
+UA_MAX = 400
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _utc(value: str) -> datetime:
+    # datetime('now') у SQLite — UTC без поясу
+    return datetime.fromisoformat(value).replace(tzinfo=timezone.utc)
+
+
+def start(conn: sqlite3.Connection, user_id: int, user_agent: str) -> str:
+    """Новий сеанс; повертає токен для куки."""
+    token = secrets.token_urlsafe(32)
+    conn.execute("DELETE FROM sessions WHERE last_seen < datetime('now', ?)", (f"-{LIFETIME.days} days",))
+    conn.execute("INSERT INTO sessions(token_hash, user_id, user_agent) VALUES (?,?,?)",
+                 (_hash(token), user_id, user_agent[:UA_MAX]))
+    return token
+
+
+def check(conn: sqlite3.Connection, user_id: int, token: str, user_agent: str) -> tuple[sqlite3.Row | None, bool]:
+    """(сеанс, чи відмічено візит). None — сеансу немає або він закінчився.
+    Візит відмічаємо не частіше ніж раз на TOUCH_EVERY: тоді ж сервер продовжує куку ще на 60 днів."""
+    row = conn.execute("SELECT * FROM sessions WHERE token_hash=? AND user_id=?",
+                       (_hash(token), user_id)).fetchone()
+    if row is None:
+        return None, False
+    age = datetime.now(timezone.utc) - _utc(row["last_seen"])
+    if age > LIFETIME:
+        conn.execute("DELETE FROM sessions WHERE id=?", (row["id"],))
+        return None, False
+    user_agent = user_agent[:UA_MAX]
+    if age >= TOUCH_EVERY or (user_agent and user_agent != row["user_agent"]):
+        try:
+            conn.execute("UPDATE sessions SET last_seen=datetime('now'), user_agent=? WHERE id=?",
+                         (user_agent or row["user_agent"], row["id"]))
+            return row, True
+        except sqlite3.OperationalError:
+            pass   # база зайнята — не біда, відмітимо наступного разу
+    return row, False
+
+
+def end_token(conn: sqlite3.Connection, token: str) -> None:
+    conn.execute("DELETE FROM sessions WHERE token_hash=?", (_hash(token),))
+
+
+def end(conn: sqlite3.Connection, user_id: int, session_id: int) -> bool:
+    return conn.execute("DELETE FROM sessions WHERE id=? AND user_id=?", (session_id, user_id)).rowcount > 0
+
+
+def end_others(conn: sqlite3.Connection, user_id: int, keep_id: int) -> int:
+    return conn.execute("DELETE FROM sessions WHERE user_id=? AND id<>?", (user_id, keep_id)).rowcount
+
+
+# --- Як показати сеанс людині ---------------------------------------------------------------
+
+@dataclass
+class Device:
+    id: int
+    current: bool
+    kind: str       # phone | tablet | computer
+    device: str     # iPhone, Mac, Windows…
+    browser: str    # Safari, Chrome…
+    last_seen: datetime
+    created: datetime
+
+    @property
+    def icon(self) -> str:
+        return "💻" if self.kind == "computer" else "📱"
+
+
+def describe(user_agent: str) -> tuple[str, str, str]:
+    """(kind, пристрій, браузер) з User-Agent. Без зовнішніх баз — лише найпоширеніші випадки."""
+    ua = user_agent or ""
+    if "iPhone" in ua:
+        kind, device = "phone", "iPhone"
+    elif "iPad" in ua:
+        kind, device = "tablet", "iPad"
+    elif "Android" in ua:
+        kind, device = ("phone", "Android") if "Mobile" in ua else ("tablet", "Android-планшет")
+    elif "Macintosh" in ua or "Mac OS X" in ua:
+        kind, device = "computer", "Mac"
+    elif "Windows" in ua:
+        kind, device = "computer", "Windows"
+    elif "CrOS" in ua:
+        kind, device = "computer", "Chromebook"
+    elif "Linux" in ua:
+        kind, device = "computer", "Linux"
+    else:
+        kind, device = "computer", "Невідомий пристрій"
+
+    for token, name in (("EdgiOS", "Edge"), ("EdgA/", "Edge"), ("Edg/", "Edge"), ("OPR/", "Opera"),
+                        ("OPiOS", "Opera"), ("SamsungBrowser", "Samsung Internet"), ("YaBrowser", "Яндекс"),
+                        ("FxiOS", "Firefox"), ("Firefox/", "Firefox"), ("CriOS", "Chrome"), ("Chrome/", "Chrome")):
+        if token in ua:
+            return kind, device, name
+    if "Safari/" in ua or (device in ("iPhone", "iPad", "Mac") and "AppleWebKit" in ua):
+        return kind, device, "Safari"
+    m = re.match(r"([\w.-]+)/[\d.]+", ua)
+    return kind, device, (m.group(1) if m and m.group(1) != "Mozilla" else "браузер")
+
+
+def devices(conn: sqlite3.Connection, user_id: int, current_id: int) -> list[Device]:
+    """Поточний сеанс першим, далі — від останнього активного."""
+    out = []
+    for r in conn.execute("SELECT * FROM sessions WHERE user_id=? ORDER BY last_seen DESC, id DESC", (user_id,)):
+        kind, device, browser = describe(r["user_agent"])
+        out.append(Device(r["id"], r["id"] == current_id, kind, device, browser,
+                          _utc(r["last_seen"]).astimezone(KYIV), _utc(r["created_at"]).astimezone(KYIV)))
+    out.sort(key=lambda d: not d.current)
+    return out
+
+
+WEEKDAYS_SHORT = ["пн", "вт", "ср", "чт", "пт", "сб", "нд"]
+
+
+def when(moment: datetime, today: date) -> str:
+    """Як у Telegram: сьогодні — час, цього тижня — день тижня, інакше — дата."""
+    d = moment.date()
+    if d == today:
+        return moment.strftime("%H:%M")
+    if d == today - timedelta(days=1):
+        return "вчора"
+    if today - d < timedelta(days=7):
+        return WEEKDAYS_SHORT[d.weekday()]
+    return d.strftime("%d.%m.%Y") if d.year != today.year else d.strftime("%d.%m")

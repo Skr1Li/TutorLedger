@@ -53,6 +53,13 @@
   {% if c.is_admin %}<a class="btn ghost small" href="/admin/teacher/{{ c.owner.id }}">Змінити ставки</a>{% endif %}
 </section>
 
+<section class="card">
+  <h2>Пристрої</h2>
+  <p>Ви увійшли на {{ device_count }} {{ device_count|plural('пристрої', 'пристроях', 'пристроях') }}.</p>
+  <p class="muted small">Загубили телефон або входили з чужого комп'ютера — завершіть той сеанс звідси.</p>
+  <a class="btn ghost" href="/sessions">Активні сеанси</a>
+</section>
+
 {% if c.is_admin %}
 <section class="card"><h2>Адміністрування</h2><a class="btn ghost" href="/admin">Доступ, ставки, зведення ЗП</a></section>
 {% endif %}

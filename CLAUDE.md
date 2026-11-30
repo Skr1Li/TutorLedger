@@ -9,6 +9,15 @@ existing Google Sheet "Облік уроків". Multi-user: Google OAuth login 
 admins manage access, rates, see everyone's pay and can open any teacher's journal with FULL edit rights
 (marks, students, matching, sheet) except choosing the teacher's calendars; `Ctx.can_edit`, marks record `changed_by`.
 
+## Sessions (devices)
+`sessions.py` + table `sessions`: cookie holds `uid` + random `sid` token, DB stores only sha256(token).
+`ctx()` rejects a cookie whose session row is gone (ended from /sessions or logout) → login. Old cookies
+without `sid` are adopted (a row is created) instead of logging people out. `last_seen` is written at most
+every 15 min (flash drive); on that write ctx also touches the session so Starlette re-sends the cookie —
+installed Starlette only re-sends it when the session is modified, so without this the 60 days would count
+from login, not from the last visit. `/sessions` page lists the viewer's own devices (UA parsed in
+`describe`), "end" one / "end all others". Login, rejected cookies and ended sessions are logged at INFO.
+
 ## Stack / layout
 - Python 3.13, FastAPI + Jinja templates + vanilla JS, SQLite (WAL, synchronous=NORMAL — runs from a
   USB flash drive on Debian). No ORM, no Google SDK (httpx REST in `tutorledger/google.py`).

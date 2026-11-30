@@ -19,9 +19,16 @@
   {% for r in pay.payouts %}<div class="muted small">{{ r.paid_on }} — {{ r.amount|money }} грн{% if r.method %} ({{ r.method }}){% endif %}</div>{% endfor %}
 </div>
 {% endif %}
+{% set copyable = rep.children|selectattr('done_dates')|list or rep.children|selectattr('late_dates')|list %}
 <div class="row copy-row">
+  {% if copyable %}
   <button class="btn ghost small" id="copy-month" type="button">📋 Скопіювати всіх</button>
   <span class="muted small">📋 біля учня — скопіювати рядок лише про нього.</span>
+  {% else %}
+  <button class="btn ghost small" type="button" disabled>📋 Скопіювати всіх</button>
+  <span class="muted small">Копіюються лише проведені уроки, а їх цього місяця ще не позначено.
+    📋 з'явиться біля учня, щойно його урок позначать проведеним.</span>
+  {% endif %}
 </div>
 <div class="table-wrap">
 <table class="month stack">
