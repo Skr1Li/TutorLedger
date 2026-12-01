@@ -20,6 +20,11 @@
   <div class="banner warn">Вхід через Google ще не налаштовано: на сервері в <code>.env</code> немає
     GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET.</div>
   {% else %}
+  <div class="banner warn" id="inapp-note"{% if not in_app %} hidden{% endif %}>
+    Схоже, журнал відкрито у браузері, вбудованому в застосунок (наприклад, у Telegram). Такий браузер часто
+    забуває вхід, і входити доводиться щоразу. Відкрийте журнал у Safari (у Telegram: ⋯ → «Відкрити в Safari»)
+    або додайте його на початковий екран: «Поділитися» → «На початковий екран».
+  </div>
   <a class="btn primary big" href="/auth/start">Увійти через Google{{ icon('arrow-right') }}</a>
   <p class="muted small">Google може показати попередження «Застосунок не перевірено» — це внутрішній інструмент центру.
     Натисніть «Додатково» → «Перейти». Потрібен доступ до календаря (лише читання) і до таблиць.</p>

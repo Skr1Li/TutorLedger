@@ -520,3 +520,14 @@ def test_group_lesson_reports_per_child(client):
     login_as(client, 1)
     log = client.get("/admin/log").text
     assert "звіти" in log
+
+
+def test_update_notice_and_wal_kept_between_requests(client, tmp_path):
+    (tmp_path / "notice.txt").write_text("Йде оновлення журналу.", encoding="utf-8")
+    assert "Йде оновлення журналу." in client.get("/").text
+    assert "Йде оновлення журналу." in client.get("/login").text
+    (tmp_path / "notice.txt").unlink()
+    assert "update-notice" not in client.get("/").text
+    # the app holds a connection open, so a request does not checkpoint and delete the WAL (slow on a flash drive)
+    client.post("/api/mark", json={"event_id": "e1", "status": "done"})
+    assert (tmp_path / "tutorledger.sqlite3-wal").exists()
