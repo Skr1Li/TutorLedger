@@ -46,6 +46,7 @@
     {% else %}<span class="chip">заплановано</span>{% endif %}
   </div>
   {% if l.topic %}<div class="topic">{{ l.topic }}</div>{% endif %}
+  {% if m.report %}<div class="pre"><span class="muted">Звіт:</span> {{ m.report }}</div>{% endif %}
   {% if l.homework %}<div class="hw">{{ l.homework }}</div>{% endif %}
   {% if l.next_plan %}<div class="small"><span class="muted">Наступного разу:</span> {{ l.next_plan }}</div>{% endif %}
   {% if l.note %}<div class="muted small pre">{{ l.note }}</div>{% endif %}

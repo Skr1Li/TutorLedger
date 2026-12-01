@@ -394,6 +394,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                               absent_child_ids=[int(x) for x in body.get("absent", [])]
                               if "absent" in body else None,
                               late_child_ids=[int(x) for x in body.get("absent_late", [])],
+                              child_reports=_reports(body.get("reports")),
                               changed_by=c.viewer["email"])
             except ValueError as e:
                 return JSONResponse({"error": str(e)}, status_code=400)
@@ -1224,6 +1225,13 @@ def _demo_cell(cell: dict, row: int) -> dict:
             "bg": cell.get("bg")}
 
 
+def _reports(raw) -> dict[int, str] | None:
+    """{"12": "text"} from the mark form → {12: "text"}; anything else (no reports sent) → None."""
+    if not isinstance(raw, dict):
+        return None
+    return {int(k): str(v)[:2000] for k, v in list(raw.items())[:50] if str(k).isdigit()}
+
+
 def _lesson_json(l) -> dict:
     prev = l.prev
     return {
@@ -1231,8 +1239,9 @@ def _lesson_json(l) -> dict:
         "late": l.late, "trial": l.trial, "topic": l.topic, "note": l.note, "group": l.is_group,
         "homework": l.homework, "next_plan": l.next_plan, "format": l.format_override or "",
         "time": f"{l.start:%H:%M}–{l.end:%H:%M}", "date": f"{l.start:%d.%m}",
-        "members": [{"id": m.child_id, "name": m.name, "absent": m.absent, "absent_late": m.absent_late}
-                    for m in l.members],
+        "members": [{"id": m.child_id, "name": m.name, "absent": m.absent, "absent_late": m.absent_late,
+                     "report": m.report} for m in l.members],
         "prev": {"date": f"{prev.start:%d.%m}", "topic": prev.topic, "homework": prev.homework,
-                 "next_plan": prev.next_plan} if prev else None,
+                 "next_plan": prev.next_plan,
+                 "reports": [{"name": m.name, "report": m.report} for m in prev.reports]} if prev else None,
     }

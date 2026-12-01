@@ -129,6 +129,11 @@ def merge_children(conn: sqlite3.Connection, user_id: int, source_id: int, targe
         "SELECT user_id, event_id, ? FROM absences WHERE child_id=?",
         (target_id, source_id),
     )
+    conn.execute(
+        "INSERT OR IGNORE INTO child_reports(user_id, event_id, child_id, report) "
+        "SELECT user_id, event_id, ?, report FROM child_reports WHERE child_id=?",
+        (target_id, source_id),
+    )
     conn.execute("DELETE FROM children WHERE id=?", (source_id,))
 
 
@@ -153,6 +158,7 @@ class LessonMember:
     absent: bool = False
     absent_late: bool = False   # cancelled their own participation late — paid
     status: str = "regular"     # regular | trial | declined
+    report: str = ""            # the teacher's report about this child in a group lesson
 
 
 @dataclass
@@ -224,6 +230,11 @@ class Lesson:
         if self.status == "done":
             return [m for m in self.members if not m.absent or m.absent_late]
         return list(self.members)
+
+    @property
+    def reports(self) -> list[LessonMember]:
+        """Children the teacher wrote a report about (group lessons)."""
+        return [m for m in self.members if m.report]
 
     @property
     def planned(self) -> bool:
@@ -301,6 +312,9 @@ def load_lessons(
     absences: dict[str, dict[int, bool]] = defaultdict(dict)
     for r in conn.execute("SELECT event_id, child_id, late FROM absences WHERE user_id=?", (user["id"],)):
         absences[r["event_id"]][r["child_id"]] = bool(r["late"])
+    reports: dict[str, dict[int, str]] = defaultdict(dict)
+    for r in conn.execute("SELECT event_id, child_id, report FROM child_reports WHERE user_id=?", (user["id"],)):
+        reports[r["event_id"]][r["child_id"]] = r["report"]
 
     share = float(user["share_pct"] if "share_pct" in user.keys() else 50) / 100
     lessons: list[Lesson] = []
@@ -334,6 +348,7 @@ def load_lessons(
             if m["id"] not in name_key:
                 name_key[m["id"]] = normalize(m["name"])
         ev_abs = absences.get(e["event_id"], {})
+        ev_rep = reports.get(e["event_id"], {})
         group = len(mrows) > 1
         members = []
         for m in mrows:
@@ -344,6 +359,7 @@ def load_lessons(
             members.append(LessonMember(
                 child_id=m["id"], name=m["name"], full_name=m["full_name"], grade=m["grade"], hours=hours,
                 absent=m["id"] in ev_abs, absent_late=ev_abs.get(m["id"], False), status=m["status"],
+                report=ev_rep.get(m["id"], ""),
             ))
         rate = canon["price"] if canon["price"] is not None else (user["rate_grp"] if group else user["rate_ind"])
         meet = e["meet_url"] or canon["meet_url"]
@@ -389,8 +405,9 @@ def save_mark(
     cancelled_by: str | None = None, late: bool = False, trial: bool = False,
     topic: str = "", note: str = "", homework: str = "", next_plan: str = "", format: str | None = None,
     absent_child_ids: list[int] | None = None, late_child_ids: list[int] | None = None,
-    changed_by: str | None = None,
+    child_reports: dict[int, str] | None = None, changed_by: str | None = None,
 ) -> None:
+    """child_reports: {child_id: text} for a group lesson; None leaves the saved reports as they are."""
     if status not in (None, "done", "cancelled"):
         raise ValueError("status")
     if format not in (None, "online", "offline"):
@@ -438,9 +455,33 @@ def save_mark(
         absent_now = {(cid, int(cid in set(late_child_ids or []))) for cid in absent_child_ids}
         if absent_now != absent_before:
             what.append("присутність")
+    if child_reports is not None and _save_child_reports(conn, user_id, event_id, child_reports):
+        what.append("звіти")
     if what:
         conn.execute("INSERT INTO mark_log(user_id, event_id, status, cancelled_by, late, what, changed_by) VALUES (?,?,?,?,?,?,?)",
                      (user_id, event_id, status, cancelled_by, int(late), ", ".join(what), changed_by))
+
+
+def _save_child_reports(conn: sqlite3.Connection, user_id: int, event_id: str, reports: dict[int, str]) -> bool:
+    """Writes the given children's reports (an empty text removes one). Returns True if anything changed."""
+    own = {r["id"] for r in conn.execute("SELECT id FROM children WHERE user_id=?", (user_id,))}
+    before = {r["child_id"]: r["report"] for r in conn.execute(
+        "SELECT child_id, report FROM child_reports WHERE user_id=? AND event_id=?", (user_id, event_id))}
+    changed = False
+    for cid, text in reports.items():
+        text = text.strip()
+        if cid not in own or before.get(cid, "") == text:
+            continue
+        changed = True
+        if text:
+            conn.execute(
+                "INSERT INTO child_reports(user_id, event_id, child_id, report) VALUES (?,?,?,?) "
+                "ON CONFLICT(user_id, event_id, child_id) DO UPDATE SET report=excluded.report",
+                (user_id, event_id, cid, text))
+        else:
+            conn.execute("DELETE FROM child_reports WHERE user_id=? AND event_id=? AND child_id=?",
+                         (user_id, event_id, cid))
+    return changed
 
 
 # --- Month report ----------------------------------------------------------------------

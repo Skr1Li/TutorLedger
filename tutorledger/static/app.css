@@ -269,7 +269,9 @@ dialog { border: 0; border-radius: 18px; padding: 0; width: min(540px, calc(100v
 dialog::backdrop { background: rgb(8 12 18 / .5); }
 dialog form { padding: 18px; display: flex; flex-direction: column; gap: 11px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.attend-row { padding: 5px 0; border-bottom: 1px solid var(--line); }
+.attend-item { padding: 6px 0 8px; border-bottom: 1px solid var(--line); }
+.attend-row { padding: 0; }
+.attend-item textarea { display: block; width: 100%; margin-top: 6px; }
 .attend-row select { max-width: 60%; }
 
 /* ---------- Students, matching ---------- */

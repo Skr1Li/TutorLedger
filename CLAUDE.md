@@ -101,13 +101,18 @@ committed — only test against it locally from a scratch copy. Never copy names
   teacher. `users.share_pct` = school share (default 50%, per teacher). Parent price =
   rate / (1 − share), rounded to whole UAH. `titles.price` = per-student teacher-pay override (admin only).
 - Parents pay the school, the school pays teachers. Payouts: `payouts` table; status per month in `stats.py`.
+- In a group lesson no child counts longer than the event lasts (fixed 2026-12-01: a group title ending in
+  "(2 години)" stored 2 h on the last child, so a 1.5 h group of three showed 750 instead of 675). Brackets on a child
+  in a group title ("Аня, Петро (1год)") still mean that child's hours — teachers use them that way.
 - Late cancellation by student OR parents is paid in full (whole lesson); by the teacher — not paid.
   In groups a child can be "absent, cancelled late" (`absences.late`) → that child is paid.
   Late-paid lessons go into the sheet as normal (non-italic) day hours.
 - Payout details (IBAN/card) are admin-only, stored encrypted (`crypto.py`, key = SECRET_KEY), masked in UI.
 
 ## Teacher features
-Prep card ("Минулого разу": previous done lesson's topic/HW/next plan, `attach_previous`), fields homework /
+Prep card ("Минулого разу": previous done lesson's topic/HW/next plan + per-child reports, `attach_previous`),
+per-child reports in group lessons (table `child_reports`, textarea under each child in the mark form; shown on the
+card, the child page and "Минулого разу"; `save_mark(child_reports=None)` leaves them as they are), fields homework /
 next_plan, lesson format online/offline (mark > title default > calendar meet link > location), meeting and
 board links (calendar hangoutLink/conferenceData/description; per-title fallback), trial profile on child page
 with status regular/trial/declined, PWA (manifest, icons, `/sw.js`) and offline queue for marks (app.js,
