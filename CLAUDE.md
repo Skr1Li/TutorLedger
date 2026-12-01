@@ -82,6 +82,12 @@ Safety rules in `sync_month`: never delete rows/tabs; only overwrite a cell if e
 wrote last time (`sheet_cells` table) unless `force`; never touch formulas/text; a row we saw and the
 user deleted is not re-added; planned (unmarked) lessons = blue italic.
 
+## Project skills (.claude/skills)
+`deploy` (update the server with deploy/update.sh and verify the digest), `server-status` (read-only status and
+live-data queries), `demo-check` (demo in a scratch folder, phone size, what the pane cannot check),
+`privacy-check` (scan diff and commit messages before commit/push — the repo is public). No server details or real
+names in them: those come from CLAUDE.local.md / the live DB at run time.
+
 ## Tests
 `uv run pytest` (uv binary on this Mac: `~/Library/Python/3.13/bin/uv`). `tests/fake_google.py` is an
 in-memory Sheets/Calendar fake. Real example sheet (contains children's personal data!) must never be
@@ -120,6 +126,9 @@ committed — only test against it locally from a scratch copy. Never copy names
 - Payout details (IBAN/card) are admin-only, stored encrypted (`crypto.py`, key = SECRET_KEY), masked in UI.
 
 ## Teacher features
+Child page: next 3 lessons apart, history filtered by month (`?p=YYYY-MM`, `stats.child_summary` totals), last 5 +
+«Показати ще». Students page: «Додати дитину» opens a picker of existing children (JSON `#children-data` once per
+page, `initChildPicker`; Safari barely shows <datalist>).
 Prep card ("Минулого разу": previous done lesson's topic/HW/next plan + per-child reports, `attach_previous`),
 per-child reports in group lessons (table `child_reports`, textarea under each child in the mark form; shown on the
 card, the child page and "Минулого разу"; `save_mark(child_reports=None)` leaves them as they are), fields homework /
