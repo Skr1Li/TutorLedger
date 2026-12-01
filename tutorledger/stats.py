@@ -484,3 +484,29 @@ TEACHER_SORTS = {
     "hours": ("за годинами на тиждень", lambda t: (-t.hours_per_week, (t.user["name"] or "").casefold())),
     "pay": ("за ЗП", lambda t: (-t.earned, (t.user["name"] or "").casefold())),
 }
+
+
+@dataclass
+class ChildSummary:
+    done: int = 0          # lessons the child attended
+    hours: float = 0.0
+    missed: int = 0        # absent from a group lesson
+    cancelled: int = 0
+    unmarked: int = 0      # past lessons the teacher has not marked yet
+
+
+def child_summary(items) -> ChildSummary:
+    """Totals for the child page over (lesson, member) pairs of past lessons."""
+    s = ChildSummary()
+    for l, m in items:
+        if l.status == "done" and m.absent:
+            s.missed += 1          # not at a group lesson (even if they cancelled late and it is paid)
+        elif l.status == "done":
+            s.done += 1
+            s.hours += m.hours
+        elif l.status == "cancelled":
+            s.cancelled += 1
+        else:
+            s.unmarked += 1
+    s.hours = round(s.hours, 2)
+    return s

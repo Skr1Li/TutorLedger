@@ -531,3 +531,38 @@ def test_update_notice_and_wal_kept_between_requests(client, tmp_path):
     # the app holds a connection open, so a request does not checkpoint and delete the WAL (slow on a flash drive)
     client.post("/api/mark", json={"event_id": "e1", "status": "done"})
     assert (tmp_path / "tutorledger.sqlite3-wal").exists()
+
+
+def test_students_page_sends_children_for_the_picker_once(client):
+    page = client.get("/students").text
+    data = json.loads(re.search(r'<script type="application/json" id="children-data">(.*?)</script>', page).group(1))
+    assert {"Анна 8 клас", "Дарина", "Влада", "Ірина"} <= {d["name"] for d in data}
+    assert "datalist" not in page and page.count('id="children-data"') == 1
+
+
+def test_child_page_upcoming_history_by_month_and_show_more(client, monkeypatch):
+    from datetime import datetime
+    from tutorledger import jobs
+    from tutorledger.config import KYIV
+    conn = connect(client.app.state.wal_keeper.execute("PRAGMA database_list").fetchone()[2])
+    # Анна (child 1): eight weekly lessons in Nov–Dec, «today» is 10 December
+    for i, day in enumerate((3, 10, 17, 24)):
+        conn.execute("INSERT INTO events(user_id, event_id, title, start_utc, end_utc) VALUES (2,?,?,?,?)",
+                     (f"n{i}", "Анна 8 клас", f"2026-11-{day:02d}T13:00:00Z", f"2026-11-{day:02d}T14:00:00Z"))
+    for i, day in enumerate((1, 8, 15, 22)):
+        conn.execute("INSERT INTO events(user_id, event_id, title, start_utc, end_utc) VALUES (2,?,?,?,?)",
+                     (f"d{i}", "Анна 8 клас", f"2026-12-{day:02d}T13:00:00Z", f"2026-12-{day:02d}T14:00:00Z"))
+    monkeypatch.setattr(jobs, "kyiv_now", lambda: datetime(2026, 12, 10, 12, 0, tzinfo=KYIV))
+    client.post("/api/mark", json={"event_id": "n1", "status": "done", "topic": "Дроби"})
+    client.post("/api/mark", json={"event_id": "n2", "status": "cancelled", "cancelled_by": "tutor"})
+    page = client.get("/students/child/1").text
+    upcoming = page.split("Найближчі уроки")[1].split("Історія уроків")[0]
+    assert "15.12" in upcoming and "22.12" in upcoming and "08.12" not in upcoming
+    history = page.split("Історія уроків")[1]
+    # e1 (3 Nov, from the fixture) + 6 own past lessons = 7: five shown, two behind «Показати ще»
+    assert "Показати ще 2" in history and history.index("08.12.2026") < history.index("10.11.2026")
+    assert "Грудень 2026" in history and "Листопад 2026" in history
+    nov = client.get("/students/child/1?p=2026-11").text.split("Історія уроків")[1]
+    assert "08.12.2026" not in nov and "10.11.2026" in nov
+    assert "проведено 1 (1 год)" in nov and "скасовано 1" in nov and "не позначено" in nov
+    assert "За цей місяць уроків немає." in client.get("/students/child/1?p=2025-01").text
