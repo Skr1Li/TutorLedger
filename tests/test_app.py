@@ -566,3 +566,10 @@ def test_child_page_upcoming_history_by_month_and_show_more(client, monkeypatch)
     assert "08.12.2026" not in nov and "10.11.2026" in nov
     assert "проведено 1 (1 год)" in nov and "скасовано 1" in nov and "не позначено" in nov
     assert "За цей місяць уроків немає." in client.get("/students/child/1?p=2025-01").text
+
+
+def test_day_header_shows_hours_then_lessons(client):
+    # 4 Nov: Дарина та Влада, 1.5 h; 3 Nov: Анна, 1 h — cancelled lessons are not counted, only mentioned
+    assert re.search(r"1,5 год, 1 ур\.</span>", client.get("/?d=2026-11-04").text)
+    client.post("/api/mark", json={"event_id": "e1", "status": "cancelled", "cancelled_by": "tutor"})
+    assert re.search(r"0 год, 0 ур\. · 1 скас\.</span>", client.get("/?d=2026-11-03").text)
