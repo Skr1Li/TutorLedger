@@ -17,6 +17,7 @@ from datetime import date, datetime, timedelta, timezone
 from .config import KYIV
 
 LIFETIME = timedelta(days=60)          # like the cookie's Max-Age: no visit for 60 days ends the session
+UNUSED_FOR = timedelta(hours=1)        # a session whose cookie never came back is dropped after this
 TOUCH_EVERY = timedelta(minutes=15)    # last_seen is written no more often: the server runs from a slow flash drive
 UA_MAX = 400
 
@@ -30,11 +31,16 @@ def _utc(value: str) -> datetime:
     return datetime.fromisoformat(value).replace(tzinfo=timezone.utc)
 
 
-def start(conn: sqlite3.Connection, user_id: int, user_agent: str) -> str:
-    """New session; returns the token for the cookie."""
+def start(conn: sqlite3.Connection, user_id: int, user_agent: str, replaces: str | None = None) -> str:
+    """New session; returns the token for the cookie. `replaces` — the token this browser had before (signing in
+    again from the same browser replaces its session instead of adding one more)."""
     token = secrets.token_urlsafe(32)
-    conn.execute("DELETE FROM sessions WHERE last_seen < datetime('now', ?)", (f"-{LIFETIME.days} days",))
-    conn.execute("INSERT INTO sessions(token_hash, user_id, user_agent) VALUES (?,?,?)",
+    conn.execute("DELETE FROM sessions WHERE last_seen < datetime('now', ?) OR (used=0 AND created_at < datetime('now', ?))",
+                 (f"-{LIFETIME.days} days", f"-{int(UNUSED_FOR.total_seconds())} seconds"))
+    if replaces:
+        # the browser holds this token and is about to get a new one: the old session would only hang in the list
+        conn.execute("DELETE FROM sessions WHERE token_hash=?", (_hash(replaces),))
+    conn.execute("INSERT INTO sessions(token_hash, user_id, user_agent, used) VALUES (?,?,?,0)",
                  (_hash(token), user_id, user_agent[:UA_MAX]))
     return token
 
@@ -51,9 +57,9 @@ def check(conn: sqlite3.Connection, user_id: int, token: str, user_agent: str) -
         conn.execute("DELETE FROM sessions WHERE id=?", (row["id"],))
         return None, False
     user_agent = user_agent[:UA_MAX]
-    if age >= TOUCH_EVERY or (user_agent and user_agent != row["user_agent"]):
+    if not row["used"] or age >= TOUCH_EVERY or (user_agent and user_agent != row["user_agent"]):
         try:
-            conn.execute("UPDATE sessions SET last_seen=datetime('now'), user_agent=? WHERE id=?",
+            conn.execute("UPDATE sessions SET last_seen=datetime('now'), user_agent=?, used=1 WHERE id=?",
                          (user_agent or row["user_agent"], row["id"]))
             return row, True
         except sqlite3.OperationalError:
@@ -89,6 +95,29 @@ class Device:
     def icon(self) -> str:
         """Icon name from templates/_icons.html."""
         return {"computer": "laptop", "tablet": "tablet"}.get(self.kind, "phone")
+
+
+IPAD_MARK = " (iPad)"   # app.js sets the tl_ipad cookie: iPadOS Safari sends a Mac User-Agent, but a Mac has no touch screen
+
+
+def with_device_hint(user_agent: str, ipad_cookie: str | None) -> str:
+    """User-Agent as stored for a session: an iPad that introduces itself as a Mac gets IPAD_MARK."""
+    if ipad_cookie == "1" and "Macintosh" in user_agent and IPAD_MARK not in user_agent:
+        return user_agent[:UA_MAX - len(IPAD_MARK)] + IPAD_MARK
+    return user_agent
+
+
+def in_app_browser(user_agent: str) -> bool:
+    """A browser built into another app (Telegram, Instagram…). They often forget the sign-in when closed.
+    iOS Safari (and SFSafariViewController) always report the frozen build «Mobile/15E148»; an app's own
+    WKWebView that appends «Version/… Mobile/<real build> Safari/…» shows a different build."""
+    ua = user_agent or ""
+    if any(t in ua for t in ("Telegram", "FBAN", "FBAV", "Instagram", "Line/", "MicroMessenger", "; wv)")):
+        return True
+    if ("iPhone" in ua or "iPad" in ua) and "CriOS" not in ua and "FxiOS" not in ua:
+        m = re.search(r"Mobile/(\w+)", ua)
+        return bool(m and m.group(1) != "15E148")
+    return False
 
 
 def describe(user_agent: str) -> tuple[str, str, str]:

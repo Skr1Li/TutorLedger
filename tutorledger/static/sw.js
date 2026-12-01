@@ -1,7 +1,7 @@
 /* Service worker of «Журнал уроків»: pages open without internet (the last saved version).
    Marks made offline are queued by app.js. */
-const VERSION = "tl-v24";
-const STATIC = ["/static/app.css?v=23", "/static/app.js?v=16", "/static/icon.svg", "/static/icon-192.png",
+const VERSION = "tl-v25";
+const STATIC = ["/static/app.css?v=24", "/static/app.js?v=17", "/static/icon.svg", "/static/icon-192.png",
                 "/static/manifest.json", "/offline"];
 
 self.addEventListener("install", (event) => {
@@ -34,13 +34,29 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (req.mode === "navigate") {
-    // network first; without it — the last saved version of the page
+    // network first; without it — the last saved version of the page. While the journal is being updated the
+    // proxy in front of it answers 502–504: that also gets the saved page instead of a bare error.
     event.respondWith(fetch(req).then((res) => {
+      if (res.status >= 502 && res.status <= 504) return saved(req);
       if (res.ok && !res.redirected) {
         const copy = res.clone();
         caches.open(VERSION).then((c) => c.put(req, copy));
       }
       return res;
-    }).catch(() => caches.match(req).then((hit) => hit || caches.match("/offline"))));
+    }).catch(() => saved(req)));
   }
 });
+
+/* The saved copy of a page (or the /offline page), marked with window.TL_SAVED so app.js can say that it is
+   an old copy and reload the page once the server answers again. */
+function saved(req) {
+  return caches.match(req).then((hit) => hit || caches.match("/offline")).then((hit) => {
+    if (!hit) {
+      return new Response("Журнал зараз не відповідає. Спробуйте за кілька хвилин.",
+        { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    }
+    return hit.text().then((html) => new Response(
+      html.replace("<head>", "<head><script>window.TL_SAVED = true;</" + "script>"),
+      { headers: { "Content-Type": "text/html; charset=utf-8" } }));
+  });
+}

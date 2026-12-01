@@ -80,8 +80,11 @@ def run_scheduler(settings, every: int) -> int:
 
     from . import jobs
 
+    from .db import keep_wal
+
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    keeper = keep_wal(settings.db_path)   # see db.keep_wal: no checkpoint + WAL delete after every job
     marker = settings.data_dir / "last-auto-run"
     logging.info("Планувальник: копія бази щоночі о 03:00; таблиці — 15 числа і в останній день місяця після 22:00")
     while not stop.is_set():
@@ -107,6 +110,7 @@ def run_scheduler(settings, every: int) -> int:
             finally:
                 conn.close()
         stop.wait(every)
+    keeper.close()
     return 0
 
 

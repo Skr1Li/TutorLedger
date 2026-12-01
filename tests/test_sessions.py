@@ -141,3 +141,60 @@ def test_visit_extends_login_by_60_days(client, tmp_path):
     assert "Max-Age=5184000" in r.headers.get("set-cookie", "")   # the cookie is good for 60 days from this visit again
     seen = conn.execute("SELECT last_seen >= datetime('now', '-1 minute') FROM sessions").fetchone()[0]
     assert seen == 1
+
+
+TELEGRAM_IOS = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 "
+                "(KHTML, like Gecko) Version/27.2.1 Mobile/24B156 Safari/604.1")
+
+
+def google_login(client, monkeypatch, session: dict, ua: str = IPHONE, ipad: bool = False):
+    from tutorledger import google
+    monkeypatch.setattr(google, "exchange_code", lambda *a, **k: {"access_token": "x", "scope": " ".join(google.SCOPES)})
+    monkeypatch.setattr(google, "userinfo", lambda token: {"email": "t@example.com", "email_verified": True, "name": "Л"})
+    c = TestClient(client.app, headers={"User-Agent": ua})
+    c.cookies.set("tl_session", cookie({**session, "oauth_state": "st"}))
+    if ipad:
+        c.cookies.set("tl_ipad", "1")
+    r = c.get("/auth/callback?code=c&state=st", follow_redirects=False)
+    assert r.status_code == 303, r.text
+    return c
+
+
+def test_sign_in_that_never_reached_the_browser_is_dropped(client, tmp_path, monkeypatch):
+    conn = open_db(tmp_path)
+    google_login(client, monkeypatch, {})       # the answer got lost: the browser never comes back with the cookie
+    first = conn.execute("SELECT id, used FROM sessions").fetchone()
+    assert first["used"] == 0
+    conn.execute("UPDATE sessions SET created_at=datetime('now', '-2 hours'), last_seen=datetime('now', '-2 hours')")
+    c = google_login(client, monkeypatch, {})   # the second attempt works
+    assert c.get("/").status_code == 200
+    rows = conn.execute("SELECT used, created_at >= datetime('now', '-1 minute') AS fresh FROM sessions").fetchall()
+    assert [(r["used"], r["fresh"]) for r in rows] == [(1, 1)]   # only the new one; the lost one is gone
+
+
+def test_signing_in_again_replaces_this_browsers_session(client, tmp_path, monkeypatch):
+    conn = open_db(tmp_path)
+    token = sessions.start(conn, 2, IPHONE)                         # this browser is signed in already
+    google_login(client, monkeypatch, {"uid": 2, "sid": token})   # and taps «Увійти» again
+    assert conn.execute("SELECT COUNT(*) FROM sessions WHERE user_id=2").fetchone()[0] == 1
+
+
+def test_ipad_is_not_shown_as_a_mac(client, tmp_path, monkeypatch):
+    c = google_login(client, monkeypatch, {}, ua=MAC_SAFARI, ipad=True)
+    assert "iPad" in c.get("/sessions").text
+    assert sessions.describe(sessions.with_device_hint(MAC_SAFARI, None))[1] == "Mac"
+    assert sessions.describe(sessions.with_device_hint(IPHONE, "1"))[1] == "iPhone"
+
+
+def test_in_app_browser_hint_on_login():
+    assert sessions.in_app_browser(TELEGRAM_IOS)
+    assert not sessions.in_app_browser(IPHONE) and not sessions.in_app_browser(MAC_SAFARI)
+    assert not sessions.in_app_browser(ANDROID) and sessions.in_app_browser(ANDROID.replace("Pixel 8)", "Pixel 8; wv)"))
+
+
+def test_login_page_shows_in_app_hint(client):
+    anon = TestClient(client.app, headers={"User-Agent": TELEGRAM_IOS})
+    page = anon.get("/login").text
+    assert 'id="inapp-note">' in page
+    anon = TestClient(client.app, headers={"User-Agent": IPHONE})
+    assert 'id="inapp-note" hidden>' in anon.get("/login").text

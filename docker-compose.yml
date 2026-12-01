@@ -1,5 +1,5 @@
 # «Журнал уроків» in Docker + Tailscale Funnel (a permanent HTTPS address with no domain and no open ports).
-# Update: docker compose pull app && docker compose up -d --no-build   Logs: docker compose logs -f   Stop: docker compose down
+# Update: sh deploy/update.sh (notice on every page, app first)   Logs: docker compose logs -f   Stop: docker compose down
 # Settings: .env (the app) and tailscale.env (the Tailscale key) — see DEPLOY.md.
 # Database copies to Google Drive (the backup service) are enabled by COMPOSE_PROFILES=backup in .env.
 name: journal

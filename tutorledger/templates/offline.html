@@ -1,9 +1,17 @@
 {% extends "base.html" %}
 {% block content %}
 <section class="login">
-  <h1>Немає інтернету</h1>
-  <p class="muted">Ця сторінка ще не збережена на телефоні. Відкрийте розклад — його остання версія доступна без мережі,
+  <h1 id="off-title">Немає інтернету</h1>
+  <p class="muted" id="off-text">Ця сторінка ще не збережена на телефоні. Відкрийте розклад — його остання версія доступна без мережі,
     а позначки уроків збережуться й надішлються, коли з'явиться зв'язок.</p>
   <a class="btn primary big" href="/">До розкладу</a>
 </section>
+<script>
+  /* online, but the journal does not answer — most likely it is being updated */
+  if (navigator.onLine) {
+    document.getElementById("off-title").textContent = "Журнал зараз не відповідає";
+    document.getElementById("off-text").textContent = "Найімовірніше, йде оновлення — це кілька хвилин. " +
+      "Сторінка відкриється сама, щойно журнал запрацює. Позначки, зроблені за цей час, не загубляться.";
+  }
+</script>
 {% endblock %}

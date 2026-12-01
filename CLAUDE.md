@@ -31,6 +31,11 @@ every 15 min (flash drive); on that write ctx also touches the session so Starle
 installed Starlette only re-sends it when the session is modified, so without this the 60 days would count
 from login, not from the last visit. `/sessions` page lists the viewer's own devices (UA parsed in
 `describe`), "end" one / "end all others". Login, rejected cookies and ended sessions are logged at INFO.
+New sessions start `used=0` and become 1 on the first request with the cookie; unused ones are deleted after 1 h
+(sign-ins whose answer never reached the browser). Signing in again from a browser replaces its old session
+(`start(replaces=sid)`). iPadOS Safari sends a Mac UA: app.js sets cookie `tl_ipad=1` (touch screen), stored UA gets
+" (iPad)". Login page warns in in-app browsers (`in_app_browser`: iOS "Mobile/<build>" ≠ 15E148 = an app's WKWebView,
+e.g. Telegram — those sessions never came back on the server). Logins in one transaction.
 
 ## Stack / layout
 - Python 3.13, FastAPI + Jinja templates + vanilla JS, SQLite (WAL, synchronous=NORMAL — runs from a
@@ -57,6 +62,8 @@ from login, not from the last visit. `/sessions` page lists the viewer's own dev
   Image installs `requirements.lock` (pip, hashes) — after changing deps regenerate it:
   `uv export --frozen --no-dev --no-emit-project --format requirements-txt -o requirements.lock`.
   Server disk is a slow USB 2.0 stick (writes ~1–3 s each, IO pressure ~50% idle) — keep the image small.
+  Each process holds one idle connection (`db.keep_wal`): without it the last connection closing after every
+  request checkpointed with fsync and deleted the WAL — Google sign-in took 25–65 s on the flash (2026-12-01).
   SQLite busy timeout is 30 s (`db.BUSY_TIMEOUT`); a still-locked DB shows `busy.html` (503, retry in 10 s; on
   /auth/* → "Увійти ще раз" or "Відкрити журнал"), /api/* gets JSON 503. Other OperationalErrors are re-raised.
   Responses are gzipped (GZipMiddleware). Never render per-card copies of long option lists: the students page
@@ -86,8 +93,11 @@ committed — only test against it locally from a scratch copy. Never copy names
   tests and demo use fictional names only.
   Never start/restart services or tunnels without the user's explicit OK.
 - DEPLOYED 2026-11-29: `docker compose` stack `journal` running on the server (fresh DB; user decided 2026-11-29 NOT to migrate the Mac DB). Update = `git push` on the Mac, then on the server
-  `cd ~/journal && git pull && docker compose pull app && docker compose up -d --no-build` after the `image` workflow
-  is green (public repo, HTTPS clone; see DEPLOY.md). Building on the server instead took ~40 min from scratch and
+  `cd ~/journal && sh deploy/update.sh` after the `image` workflow is green (public repo, HTTPS clone; see DEPLOY.md).
+  The script writes `data/notice.txt` (banner on every page via `render`), pulls, recreates the app, waits for
+  /healthz, then the scheduler, removes the notice. While the app is down Funnel answers 502: the service worker
+  serves the saved page marked `window.TL_SAVED`, app.js shows "журнал оновлюється", queues marks on 502–504 (and
+  never drops queued marks on 5xx), polls /healthz every 15 s and reloads. Building on the server instead took ~40 min from scratch and
   ~20 min for a code-only change (COPY 228 s, compileall 474 s, export 431 s), once dying with DeadlineExceeded.
   tailscaled needed 3 starts on first boot (socket timeout).
 - Weak spot: app uses `network_mode: service:tailscale`; if the tailscale container restarts, the app is left in a

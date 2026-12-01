@@ -23,7 +23,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from . import calendars as cals_mod
 from . import crypto, google, jobs, matching, sessions, stats
 from .config import DEFAULT_RATE_GRP, DEFAULT_RATE_IND, KYIV, Settings, load_settings
-from .db import connect, init_db, tx
+from .db import connect, init_db, keep_wal, tx
 from .ledger import (
     CANCELLED_BY, FORMATS, MONTHS, MONTHS_GEN, PALETTE, WEEKDAYS, add_months, attach_previous, canonical_title_id,
     find_or_create_child, fmt_hours, fmt_money, is_orphan, load_lessons, merge_children,
@@ -66,12 +66,18 @@ class Ctx:
         return not self.readonly or self.is_admin
 
 
+def user_agent(request: Request) -> str:
+    """User-Agent for the sessions list, with the iPad hint from app.js (see sessions.with_device_hint)."""
+    return sessions.with_device_hint(request.headers.get("user-agent", ""), request.cookies.get("tl_ipad"))
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
     if not settings.secret_key:
         raise RuntimeError("SECRET_KEY не задано (.env)")
     init_db(settings.db_path)
     app = FastAPI(title="Журнал уроків", docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.wal_keeper = keep_wal(settings.db_path)
     app.add_middleware(
         SessionMiddleware, secret_key=settings.secret_key, session_cookie="tl_session",
         max_age=60 * 60 * 24 * 60, same_site="lax", https_only=settings.base_url.startswith("https"),
@@ -159,7 +165,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             log.info("session dropped: user %s missing or not allowed", uid)
             request.session.clear()
             raise NeedLogin()
-        ua = request.headers.get("user-agent", "")
+        ua = user_agent(request)
         token = request.session.get("sid")
         if token:
             cur, touched = sessions.check(conn, uid, token, ua)
@@ -205,8 +211,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return True
         return conn.execute("SELECT 1 FROM allowlist WHERE email=?", (email,)).fetchone() is not None
 
+    notice_file = settings.data_dir / "notice.txt"
+
+    def current_notice() -> str:
+        """data/notice.txt — written by deploy/update.sh for the time of an update, shown on every page."""
+        try:
+            return notice_file.read_text(encoding="utf-8").strip()[:500]
+        except OSError:
+            return ""
+
     def render(request: Request, name: str, c: Ctx | None, **kw) -> HTMLResponse:
-        return templates.TemplateResponse(request, name, {"c": c, "today": jobs.kyiv_now().date(), **kw})
+        return templates.TemplateResponse(request, name, {"c": c, "today": jobs.kyiv_now().date(),
+                                                          "notice": current_notice(), **kw})
 
     def maybe_refresh_calendar(conn: sqlite3.Connection, c: Ctx, force: bool = False) -> str | None:
         user = c.owner
@@ -231,7 +247,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/login", response_class=HTMLResponse)
     def login(request: Request, error: str = ""):
         return render(request, "login.html", None, error=error,
-                      google_ready=bool(settings.google_client_id and settings.google_client_secret))
+                      google_ready=bool(settings.google_client_id and settings.google_client_secret),
+                      in_app=sessions.in_app_browser(request.headers.get("user-agent", "")))
 
     @app.get("/auth/start")
     def auth_start(request: Request):
@@ -262,6 +279,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             missing = [s for s in google.SCOPES[3:] if s not in granted]
             role_row = conn.execute("SELECT role FROM allowlist WHERE email=?", (email,)).fetchone()
             role = "admin" if email in settings.admin_emails else (role_row["role"] if role_row else "tutor")
+            # one transaction for everything: every commit costs on the server's flash drive
             with tx(conn):
                 conn.execute(
                     """INSERT INTO users(email, name, role, rate_ind, rate_grp) VALUES (?,?,?,?,?)
@@ -271,8 +289,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if tokens.get("refresh_token"):
                     conn.execute("UPDATE users SET refresh_token=? WHERE email=?",
                                  (crypto.encrypt(settings.secret_key, tokens["refresh_token"]), email))
-            user = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
-            token = sessions.start(conn, user["id"], request.headers.get("user-agent", ""))
+                user = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+                token = sessions.start(conn, user["id"], user_agent(request), replaces=request.session.get("sid"))
         finally:
             conn.close()
         log.info("login: user %s", user["id"])
@@ -1112,7 +1130,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/offline", response_class=HTMLResponse)
     def offline(request: Request):
-        return render(request, "offline.html", None)
+        return render(request, "offline.html", None, notice="")   # cached by the service worker for long
 
     if settings.demo:
         from . import demo
@@ -1123,7 +1141,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             conn = db()
             try:
                 user = conn.execute("SELECT id FROM users WHERE email=?", (email,)).fetchone()
-                token = sessions.start(conn, user["id"], request.headers.get("user-agent", ""))
+                token = sessions.start(conn, user["id"], user_agent(request), replaces=request.session.get("sid"))
             finally:
                 conn.close()
             request.session.clear()

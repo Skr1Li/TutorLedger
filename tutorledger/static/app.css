@@ -87,6 +87,7 @@ a, button, summary, label, select { touch-action: manipulation; -webkit-tap-high
 .btn.icon { width: 40px; padding: 0; } .btn.small.icon { width: 34px; }
 .btn.big { min-height: 50px; padding: 12px 22px; font-size: 1.05rem; border-radius: 12px; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; transform: none; }
+.btn.loading { opacity: .6; cursor: progress; }
 .link { background: none; border: 0; padding: 0; color: var(--primary); font: inherit; cursor: pointer;
   text-decoration: underline; text-underline-offset: 2px; display: inline-flex; align-items: center; gap: 4px; }
 .link.bad { color: var(--bad); }

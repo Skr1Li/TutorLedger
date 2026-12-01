@@ -19,6 +19,22 @@ function busy(text) {
   return () => { el.hidden = true; el.classList.remove("busy"); };
 }
 
+/* iPadOS Safari introduces itself as a Mac; a Mac has no touch screen. The server reads this cookie
+   to show the device as an iPad in the sessions list. */
+(function markIpad() {
+  try {
+    if (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 && !/(^|; )tl_ipad=1/.test(document.cookie)) {
+      document.cookie = "tl_ipad=1; path=/; max-age=31536000; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "");
+    }
+  } catch (e) { /* cookies disabled */ }
+})();
+
+/* Telegram's built-in browser: the server guesses it from the User-Agent, Telegram itself adds this object */
+document.addEventListener("DOMContentLoaded", () => {
+  const note = document.getElementById("inapp-note");
+  if (note && (window.TelegramWebviewProxy || window.TelegramWebview)) note.hidden = false;
+});
+
 /* ---------------- Offline queue ----------------
    Without internet, lesson marks are stored on the phone and sent as soon as
    the connection is back. Other changes (students, settings) need the network. */
@@ -32,26 +48,54 @@ function writeQueue(items) {
   try { localStorage.setItem(QUEUE_KEY, JSON.stringify(items)); } catch (e) { /* no storage */ }
   showQueueBanner();
 }
+/* The server does not answer although there is internet: most likely the journal is being updated
+   (the proxy answers 502–504 for a few minutes). TL_SAVED — the service worker served a saved copy of the page. */
+let serverDown = !!window.TL_SAVED && navigator.onLine;
+let downTimer = null;
+
+function setServerDown(down) {
+  serverDown = down;
+  showQueueBanner();
+  if (down && !downTimer) {
+    downTimer = setInterval(async () => {
+      try {
+        const res = await fetch("/healthz", { cache: "no-store", credentials: "same-origin" });
+        if (!res.ok) return;
+      } catch (e) { return; }
+      clearInterval(downTimer);
+      downTimer = null;
+      serverDown = false;
+      if (window.TL_SAVED) { reloadKeepingScroll(); return; }   // replace the old copy with the real page
+      showQueueBanner();
+      flushQueue();
+    }, 15000);
+  }
+}
+
 function showQueueBanner() {
   const n = readQueue().length;
   let el = document.getElementById("offline-banner");
-  if (!n && navigator.onLine && !el) return;
+  if (!n && navigator.onLine && !serverDown && !el) return;
   if (!el) {
     el = document.createElement("div");
     el.id = "offline-banner";
     el.className = "banner warn offline-banner";
     document.querySelector("main")?.prepend(el);
   }
-  if (n) {
-    el.hidden = false;
-    el.textContent = (navigator.onLine ? "Синхронізую " : "Немає інтернету. Чекають надсилання: ") +
-      n + " " + (n === 1 ? "позначка" : "позначки") + ".";
-  } else if (!navigator.onLine) {
-    el.hidden = false;
-    el.textContent = "Немає інтернету — показано збережену версію сторінки.";
+  const waiting = n ? " Чекають надсилання: " + n + " " + (n === 1 ? "позначка" : "позначки") + "." : "";
+  if (!navigator.onLine) {
+    el.textContent = n ? "Немає інтернету." + waiting : "Немає інтернету — показано збережену версію сторінки.";
+  } else if (serverDown) {
+    el.textContent = "Журнал зараз не відповідає — найімовірніше, йде оновлення (кілька хвилин). " +
+      (window.TL_SAVED ? "Показано збережену версію сторінки, вона оновиться сама. " : "") +
+      "Позначки збережуться в телефоні й надішлються, щойно журнал запрацює." + waiting;
+  } else if (n) {
+    el.textContent = "Синхронізую " + n + " " + (n === 1 ? "позначка" : "позначки") + ".";
   } else {
     el.hidden = true;
+    return;
   }
+  el.hidden = false;
 }
 let flushing = false;
 async function flushQueue() {
@@ -69,10 +113,14 @@ async function flushQueue() {
         body: JSON.stringify(item.body),
       });
       if (res.status === 401) break;           // sign-in needed — try later
+      if (res.status >= 500) { setServerDown(true); break; }   // the server is down or busy — try later
       items.shift();                          // 2xx or a data error — do not retry
       if (res.ok) sent++;
       writeQueue(items);
-    } catch (e) { break; }                     // the network is gone again
+    } catch (e) {                              // the network is gone again
+      if (navigator.onLine) setServerDown(true);
+      break;
+    }
   }
   flushing = false;
   showQueueBanner();
@@ -80,7 +128,12 @@ async function flushQueue() {
 }
 window.addEventListener("online", flushQueue);
 window.addEventListener("offline", showQueueBanner);
-document.addEventListener("DOMContentLoaded", () => { showQueueBanner(); flushQueue(); });
+document.addEventListener("DOMContentLoaded", () => {
+  // a saved copy may have been saved during an update — its notice is stale
+  if (window.TL_SAVED) document.querySelector(".update-notice")?.remove();
+  if (serverDown) setServerDown(true); else showQueueBanner();
+  flushQueue();
+});
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
@@ -92,6 +145,13 @@ document.addEventListener("submit", (ev) => {
   }
 });
 
+function enqueue(url, body) {
+  const items = readQueue().filter((i) => !(i.url === url && i.body.event_id === body.event_id));
+  items.push({ url, body, at: Date.now() });
+  writeQueue(items);
+  return { ok: true, queued: true };
+}
+
 async function api(url, body) {
   let res;
   try {
@@ -102,20 +162,32 @@ async function api(url, body) {
       credentials: "same-origin",
     });
   } catch (e) {
-    if (QUEUEABLE.includes(url)) {
-      const items = readQueue().filter((i) => !(i.url === url && i.body.event_id === body.event_id));
-      items.push({ url, body, at: Date.now() });
-      writeQueue(items);
-      return { ok: true, queued: true };
-    }
+    if (navigator.onLine) setServerDown(true);
+    if (QUEUEABLE.includes(url)) return enqueue(url, body);
     throw new Error("Немає з'єднання з сервером");
   }
   let data = {};
   try { data = await res.json(); } catch (e) { /* empty response */ }
+  if (res.status >= 502 && res.status <= 504) {
+    // the journal is being updated (proxy error) or its database is busy (our own 503) — keep the mark for later
+    setServerDown(true);
+    if (QUEUEABLE.includes(url)) return enqueue(url, body);
+    throw new Error(data.error || "Журнал зараз не відповідає — найімовірніше, йде оновлення. Спробуйте за кілька хвилин.");
+  }
   if (res.status === 401) { location.href = "/login"; throw new Error("login"); }
   if (!res.ok) { throw new Error(data.error || "Помилка збереження"); }
   return data;
 }
+
+/* «Увійти через Google»: one tap is enough — a second one starts another sign-in while the first is still going */
+document.addEventListener("click", (ev) => {
+  const a = ev.target.closest('a[href="/auth/start"]');
+  if (!a) return;
+  if (a.dataset.busy) { ev.preventDefault(); return; }
+  a.dataset.busy = "1";
+  a.classList.add("loading");
+  setTimeout(() => { delete a.dataset.busy; a.classList.remove("loading"); }, 20000);
+});
 
 function reloadKeepingScroll() {
   try { sessionStorage.setItem("tl-scroll", String(window.scrollY)); } catch (e) { /* no storage */ }
@@ -274,7 +346,7 @@ function initSchedule() {
       for (const m of lesson.members) {
         if (body.reports && m.id in body.reports) m.report = body.reports[m.id];
       }
-      toast("Немає інтернету — позначку збережено в телефоні");
+      toast((navigator.onLine ? "Журнал зараз не відповідає" : "Немає інтернету") + " — позначку збережено в телефоні");
       return false;
     }
     return true;

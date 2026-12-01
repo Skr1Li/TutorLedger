@@ -201,6 +201,9 @@ COLUMNS = [
     ("titles", "meet_url", "TEXT NOT NULL DEFAULT ''"),
     ("titles", "board_url", "TEXT NOT NULL DEFAULT ''"),
     ("titles", "format", "TEXT NOT NULL DEFAULT ''"),     # '' | online | offline
+    # 0 until the browser comes back with the cookie; sessions from sign-ins whose answer never reached the browser
+    # (slow server, a second tap on «Увійти») stay 0 and are removed. Sessions from before this column count as used.
+    ("sessions", "used", "INTEGER NOT NULL DEFAULT 1"),
 ]
 
 
@@ -227,6 +230,16 @@ def connect(path: Path) -> sqlite3.Connection:
     conn.execute("PRAGMA synchronous=NORMAL")
     conn.execute("PRAGMA foreign_keys=ON")
     return conn
+
+
+def keep_wal(path: Path) -> sqlite3.Connection:
+    """A connection held open for the whole life of the process and never used.
+
+    When the last connection to a WAL database closes, SQLite checkpoints it (with fsync) and deletes the -wal and
+    -shm files. With a connection per request that happened after every request — seconds each on the server's
+    flash drive, up to a minute when the disk is busy (a Google sign-in took 25–65 s). While this one is open,
+    the WAL stays and is checkpointed only every ~1000 pages."""
+    return connect(path)
 
 
 def init_db(path: Path) -> None:
