@@ -577,3 +577,10 @@ table.teachers tr[hidden] { display: none !important; }   /* search hides rows o
 .subject-row { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .subject-row p { margin: 4px 0 0; }
 .subject-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 6px 0 10px; }
+
+/* ---------- School students (admin) ---------- */
+.student-search { width: 100%; margin-bottom: 8px; }
+.student-row, .dup-row { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.dup-group { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0 10px; margin: 8px 0; }
+.dup-group .dup-row:last-child, .student-row:last-child { border-bottom: 0; }
+.student-line .chip { margin: 2px 2px 0 0; }

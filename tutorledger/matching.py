@@ -13,6 +13,7 @@ from datetime import date
 
 from .google import GoogleClient
 from .sheets import find_month_tab, quote_tab
+from . import school
 from .titles import grade_from, normalize
 
 # Diminutive and colloquial forms → full first name (in the normalised form, see _key)
@@ -190,5 +191,6 @@ def apply_confident(conn: sqlite3.Connection, user_id: int, roster: list[RosterE
         if s.entry and s.confident:
             conn.execute("UPDATE children SET full_name=?, grade=CASE WHEN grade='' THEN ? ELSE grade END, "
                          "pib_auto=1 WHERE id=?", (s.entry.pib, s.entry.grade, ch["id"]))
+            school.link(conn, ch["id"])     # the same full name elsewhere in the school is the same student
             done.append((ch["name"], s.entry.pib))
     return done

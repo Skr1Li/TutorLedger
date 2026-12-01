@@ -15,10 +15,19 @@ admins manage access, rates, see everyone's pay and can open any teacher's journ
 A lesson's subject: `marks.subject_id` (mark form) > `titles.subject_id` (students page) > teacher's main subject
 (`Lesson.subject*`, `ledger.teacher_subjects`). Controls and chips show only for teachers with 2+ subjects.
 `save_mark(subject_id=KEEP)` keeps it on quick marks. Names compared with casefold (SQLite NOCASE is ASCII-only).
-Next steps (not built): school-wide `students` with ids linked from per-teacher `children` (migration by ПІБ);
-another teacher's student: name, class and profile visible, their lessons not; shared student: own lessons only,
-other subjects as chips; any teacher can create a student. Rules must stay generic — no tuning to one teacher's
-way of writing titles.
+
+## School students (school.py, 2026-12-02)
+`students` = one record per child for the whole school (own id); per-teacher `children.student_id` links to it.
+Shared profile (`school.SHARED`: ПІБ, grade, school, parents) lives in `students` and is copied into every linked
+child (`pull`), so sheets/stats/pages keep reading `children`; level, goals, status stay per teacher. A child is
+linked when it gets a ПІБ (manual, match page or `matching.apply_confident`; same normalized ПІБ anywhere = same
+student), when a teacher picks a school student (`add_member: "s:<id>"` → `child_for`) or adds a new child (any
+teacher can create a student). Write ПІБ/profile only via `school.update_child`: a new ПІБ renames a student only
+this teacher has, otherwise relinks. Admin: /admin/students lists everyone, hints "схоже на одну дитину" (same
+surname+name, or short name+grade) and merges (`school.merge`: drop → keep, `merged_into`, one teacher's two
+children merged via `merge_children`). Visibility (decided): another teacher's student — name, class, profile;
+shared student — own lessons only, other subjects as chips (`other_teachers`). Migration links existing children
+with ПІБ once (when the column is added). Rules must stay generic — no tuning to one teacher's way of writing titles.
 
 ## Admin panel (stats.py + templates/admin*.html)
 - /admin: KPIs, "Потребує уваги" (`attention`: unmarked past lessons per teacher, students gone ≥14 days with no

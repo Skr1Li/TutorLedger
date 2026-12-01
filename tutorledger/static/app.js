@@ -438,7 +438,7 @@ function initChildPicker(onPick) {
   let children = [];
   try { children = JSON.parse(dataEl.textContent); } catch (e) { return; }
   const norm = (t) => (t || "").toLocaleLowerCase("uk").replace(/[’ʼ`‘]/g, "'").replace(/\s+/g, " ").trim();
-  for (const ch of children) ch.key = norm(ch.name + " " + ch.full);
+  for (const ch of children) ch.key = norm([ch.name, ch.full, ch.who].join(" "));
   children.sort((a, b) => a.name.localeCompare(b.name, "uk"));
 
   let box = null;
@@ -463,8 +463,12 @@ function initChildPicker(onPick) {
   function render(input) {
     const q = norm(input.value);
     const card = input.closest("[data-title]");
-    const taken = new Set([...(card?.querySelectorAll("[data-child]") || [])].map((e) => e.dataset.child));
-    const found = children.filter((ch) => !taken.has(String(ch.id)) && (!q || ch.key.includes(q)));
+    const taken = new Set();
+    for (const e of card?.querySelectorAll("[data-child]") || []) {
+      taken.add(e.dataset.child);
+      if (e.dataset.student) taken.add("s:" + e.dataset.student);
+    }
+    const found = children.filter((ch) => !taken.has(ch.v) && (!q || ch.key.includes(q)));
     if (!box) {
       box = document.createElement("div");
       box.className = "pick-list";
@@ -486,12 +490,12 @@ function initChildPicker(onPick) {
       item.type = "button";
       item.className = "pick-item";
       item.setAttribute("role", "option");
-      item.dataset.id = ch.id;
+      item.dataset.id = ch.v;
       item.dataset.name = ch.name;
       const name = document.createElement("span");
       name.textContent = ch.name;
       item.append(name);
-      const extra = [ch.full, ch.grade && !/клас/i.test(ch.name) ? ch.grade + " клас" : ""].filter(Boolean).join(" · ");
+      const extra = [ch.full, ch.grade ? ch.grade + " клас" : "", ch.who].filter(Boolean).join(" · ");
       if (extra) {
         const small = document.createElement("small");
         small.textContent = extra;

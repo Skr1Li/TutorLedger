@@ -534,10 +534,17 @@ def test_update_notice_and_wal_kept_between_requests(client, tmp_path):
 
 
 def test_students_page_sends_children_for_the_picker_once(client):
-    page = client.get("/students").text
-    data = json.loads(re.search(r'<script type="application/json" id="children-data">(.*?)</script>', page).group(1))
-    assert {"Анна 8 клас", "Дарина", "Влада", "Ірина"} <= {d["name"] for d in data}
-    assert "datalist" not in page and page.count('id="children-data"') == 1
+    def picker():
+        page = client.get("/students").text
+        assert "datalist" not in page and page.count('id="children-data"') == 1
+        return {d["name"]: d for d in json.loads(
+            re.search(r'<script type="application/json" id="children-data">(.*?)</script>', page).group(1))}
+    assert picker() == {}                       # calendar names alone are not students yet
+    client.post("/api/mark", json={"event_id": "e2", "status": "done"})
+    assert picker()["Влада"]["who"] == "без ПІБ"   # had a lesson — a real student, not identified yet
+    client.post("/api/child/1", json={"full_name": "Демченко Анна Петрівна"})
+    anna = picker()["Демченко Анна Петрівна"]
+    assert anna["v"].startswith("s:") and anna["full"] == "Анна 8 клас"
 
 
 def test_child_page_upcoming_history_by_month_and_show_more(client, monkeypatch):

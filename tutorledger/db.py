@@ -80,6 +80,21 @@ CREATE TABLE IF NOT EXISTS teacher_subjects (
     PRIMARY KEY (user_id, subject_id)
 );
 
+-- The school's students: one record per child for the whole school (school.py). A teacher's `children` row links to
+-- it with children.student_id; the shared profile lives here and is copied into the linked children.
+CREATE TABLE IF NOT EXISTS students (
+    id            INTEGER PRIMARY KEY,
+    name          TEXT NOT NULL DEFAULT '',     -- short name, as first written in a calendar
+    full_name     TEXT NOT NULL DEFAULT '',
+    grade         TEXT NOT NULL DEFAULT '',
+    school        TEXT NOT NULL DEFAULT '',
+    parent_name   TEXT NOT NULL DEFAULT '',
+    parent_phone  TEXT NOT NULL DEFAULT '',
+    created_by    INTEGER,
+    created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+    merged_into   INTEGER REFERENCES students(id)   -- the admin merged this duplicate into another student
+);
+
 -- Per-child report in a group lesson: what this child did and how it went.
 CREATE TABLE IF NOT EXISTS child_reports (
     user_id   INTEGER NOT NULL,
@@ -220,19 +235,34 @@ COLUMNS = [
     ("sessions", "used", "INTEGER NOT NULL DEFAULT 1"),
     ("titles", "subject_id", "INTEGER"),            # NULL — the teacher's main subject
     ("marks", "subject_id", "INTEGER"),             # NULL — the title's subject
+    ("children", "student_id", "INTEGER"),          # the school student (school.py); NULL — not identified yet
 ]
 
 
 def migrate(conn: sqlite3.Connection) -> None:
+    added = set()
     for table, column, decl in COLUMNS:
         have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
         if column not in have:
             try:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+                added.add((table, column))
             except sqlite3.OperationalError as e:
                 # the web server and the scheduler start together — the other process may have just added the column
                 if "duplicate column" not in str(e):
                     raise
+    if ("children", "student_id") in added:
+        # once, in the process that added the column: children that already have a full name become school
+        # students; the same full name at different teachers becomes one student
+        from . import school
+        conn.execute("BEGIN")
+        try:
+            for r in conn.execute("SELECT id FROM children WHERE full_name<>'' ORDER BY id").fetchall():
+                school.link(conn, r["id"])
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+        conn.execute("COMMIT")
 
 
 BUSY_TIMEOUT = 30   # seconds to wait for another writer to release the database

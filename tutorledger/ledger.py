@@ -116,8 +116,9 @@ def merge_children(conn: sqlite3.Connection, user_id: int, source_id: int, targe
         return
     # Do not lose the full name and grade: if the target has none, take them from the source.
     conn.execute(
-        "UPDATE children SET full_name=?, grade=? WHERE id=?",
-        (dst["full_name"] or src["full_name"], dst["grade"] or src["grade"], target_id),
+        "UPDATE children SET full_name=?, grade=?, student_id=? WHERE id=?",
+        (dst["full_name"] or src["full_name"], dst["grade"] or src["grade"],
+         dst["student_id"] or src["student_id"], target_id),
     )
     for r in conn.execute("SELECT title_id, hours, position FROM title_members WHERE child_id=?", (source_id,)).fetchall():
         conn.execute(

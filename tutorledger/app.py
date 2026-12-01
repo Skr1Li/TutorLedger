@@ -21,7 +21,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import calendars as cals_mod
-from . import crypto, google, jobs, matching, sessions, stats
+from . import crypto, google, jobs, matching, school, sessions, stats
 from .config import DEFAULT_RATE_GRP, DEFAULT_RATE_IND, KYIV, Settings, load_settings
 from .db import connect, init_db, keep_wal, tx
 from .ledger import (
@@ -92,9 +92,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # could be picked up before the new code (this happened with the plural filter).
     templates.env.auto_reload = settings.demo
     templates.env.filters["hours"] = fmt_hours
-    # the students page: existing children for the «add a child» picker, sent once per page
-    templates.env.filters["pick_child"] = lambda r: {"id": r["id"], "name": r["name"], "full": r["full_name"],
-                                                     "grade": r["grade"]}
+
     templates.env.filters["money"] = fmt_money
     templates.env.filters["mask"] = stats.mask
     templates.env.filters["plural"] = _plural
@@ -454,8 +452,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             history = load_lessons(conn, c.owner, m_start - timedelta(days=730), m_end)
             confirmed = stats.confirmed_child_ids(conn, uid, history)
             real, unknown = stats.month_children([l for l in history if l.day >= m_start], confirmed)
+            # «Додати дитину»: the school's students, plus this teacher's real students not identified yet
+            picker = [{"v": f"s:{e.id}", "name": e.label, "full": e.name if e.full_name else "",
+                       "grade": e.grade, "who": ", ".join(e.teachers)} for e in school.registry(conn)]
+            picker += [{"v": str(ch["id"]), "name": ch["name"], "full": "", "grade": ch["grade"], "who": "без ПІБ"}
+                       for ch in children if not ch["student_id"] and ch["id"] in confirmed]
             return render(request, "students.html", c, titles=titles, aliases=aliases, members=members,
-                          subjects=teacher_subjects(conn, uid),
+                          subjects=teacher_subjects(conn, uid), picker=picker,
                           children=children, show_hidden=bool(hidden), month_real=len(real),
                           month_unknown=len(unknown), month_label=f"{MONTHS[today.month - 1].lower()}")
         finally:
@@ -507,7 +510,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     conn.execute("UPDATE titles SET format=? WHERE id=?", (fmt, title_id))
                 if "add_member" in body and str(body["add_member"]).strip():
                     value = str(body["add_member"]).strip()
-                    child_id = int(value) if value.isdigit() else find_or_create_child(conn, uid, value)
+                    if value.startswith("s:") and value[2:].isdigit():
+                        # a school student: this teacher's child for them (created if the teacher had none)
+                        if not school.resolve(conn, int(value[2:])):
+                            return JSONResponse({"error": "Не знайдено"}, status_code=404)
+                        child_id = school.child_for(conn, uid, int(value[2:]))
+                    elif value.isdigit():
+                        child_id = int(value)
+                    else:
+                        # a new child, added on purpose — any teacher can create a school student
+                        child_id = find_or_create_child(conn, uid, value)
+                        school.link(conn, child_id, create=True, created_by=c.viewer["id"])
                     if not conn.execute("SELECT 1 FROM children WHERE id=? AND user_id=?", (child_id, uid)).fetchone():
                         return JSONResponse({"error": "Не знайдено"}, status_code=404)
                     pos = conn.execute("SELECT COALESCE(MAX(position),0)+1 FROM title_members WHERE title_id=?",
@@ -549,14 +562,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     if body["status"] not in ("regular", "trial", "declined"):
                         return JSONResponse({"error": "status"}, status_code=400)
                     conn.execute("UPDATE children SET status=? WHERE id=?", (body["status"], child_id))
+                fields = {}
                 if "goals" in body:
-                    conn.execute("UPDATE children SET goals=? WHERE id=?", (str(body["goals"]).strip()[:2000], child_id))
+                    fields["goals"] = str(body["goals"]).strip()[:2000]
                 for f in ("full_name", "grade", "name", "school", "parent_name", "parent_phone", "level"):
                     if f in body:
                         val = " ".join(str(body[f]).split())[:200]
                         if f == "name" and not val:
                             continue
-                        conn.execute(f"UPDATE children SET {f}=? WHERE id=?", (val, child_id))
+                        fields[f] = val
+                # full name, grade, school and parents are the school student's — every teacher sees the change
+                school.update_child(conn, child_id, fields)
             return {"ok": True}
         finally:
             conn.close()
@@ -636,8 +652,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     pib = typed or " ".join(str(form.get(key, "")).split())[:200]
                     grade = " ".join(str(form.get(f"grade_{ch['id']}", ch["grade"])).split())[:10]
                     if pib != ch["full_name"] or grade != ch["grade"] or (pib and ch["pib_auto"]):
-                        conn.execute("UPDATE children SET full_name=?, grade=?, pib_auto=0 WHERE id=?",
-                                     (pib, grade, ch["id"]))
+                        school.update_child(conn, ch["id"], {"full_name": pib, "grade": grade}, pib_auto=0)
                         changed += 1
                 msg = f"Збережено ({changed})"
                 if action == "auto":
@@ -703,7 +718,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 sel = (int(p[:4]), int(p[5:]))
                 past = [(l, m) for l, m in past if (l.day.year, l.day.month) == sel]
             summary = stats.child_summary(past)
-            return render(request, "child.html", c, child=ch, upcoming=upcoming, past=past,
+            sid = school.resolve(conn, ch["student_id"]) if ch["student_id"] else None
+            return render(request, "child.html", c, child=ch, upcoming=upcoming, past=past, student_id=sid,
+                          others=school.other_teachers(conn, sid, c.owner["id"]),
                           months=[(f"{y}-{mo:02d}", f"{MONTHS[mo - 1]} {y}") for y, mo in months],
                           period=f"{sel[0]}-{sel[1]:02d}" if sel else "", summary=summary)
         finally:
@@ -1052,6 +1069,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             conn.close()
 
+    @app.get("/admin/students", response_class=HTMLResponse)
+    def admin_students(request: Request, msg: str = ""):
+        conn = db()
+        try:
+            c = require_admin(request, conn)
+            entries = school.registry(conn)
+            return render(request, "admin_students.html", c, entries=entries, msg=msg,
+                          dups=school.possible_duplicates(entries))
+        finally:
+            conn.close()
+
     @app.get("/admin/access", response_class=HTMLResponse)
     def admin_access(request: Request, msg: str = ""):
         conn = db()
@@ -1149,6 +1177,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     conn.executemany("INSERT INTO teacher_subjects(user_id, subject_id, position) VALUES (?,?,?)",
                                      [(uid, sid, pos) for pos, sid in enumerate(chosen)])
                     msg = "Предмети збережено"
+                elif action == "student_merge":
+                    keep = int(form.get("keep_id", 0) or 0)
+                    drops = [int(x) for x in form.getlist("drop_id") if str(x).isdigit() and int(x) != keep]
+                    drops = [d for d in drops if school.resolve(conn, d)]
+                    if keep and school.resolve(conn, keep) and drops:
+                        for d in drops:
+                            school.merge(conn, keep, d)
+                        msg = f"Об'єднано з учнем № {keep}: " + ", ".join(f"№ {d}" for d in drops)
+                    else:
+                        msg = "Виберіть двох різних учнів"
                 elif action == "payout_delete":
                     conn.execute("DELETE FROM payouts WHERE id=? AND user_id=?", (int(form.get("payout_id", 0)), uid))
                     msg = "Виплату видалено"

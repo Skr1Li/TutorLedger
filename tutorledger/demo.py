@@ -177,6 +177,16 @@ def seed(conn: sqlite3.Connection, today: date, secret: str, teachers: int = 2) 
     conn.execute("UPDATE titles SET subject_id=? WHERE user_id=? AND title='Макар'", (sid["Фізика"], t1))
     for i in range(3, teachers + 1):
         _add_extra_teacher(conn, i, today)
+    # The school's students: children with a full name. The second teacher also has Дарина, written as
+    # «Даша» with a shorter full name — a duplicate for the admin to merge on «Учні школи».
+    dasha = conn.execute("INSERT INTO children(user_id, name, full_name, grade) "
+                         "VALUES (?, 'Даша', 'Петренко Дарина', '9')", (t2,)).lastrowid
+    title = conn.execute("SELECT id FROM titles WHERE user_id=? AND title='Максим і Тарас'", (t2,)).fetchone()
+    if title:
+        conn.execute("INSERT INTO title_members(title_id, child_id, position) VALUES (?,?,9)", (title["id"], dasha))
+    from . import school
+    for r in conn.execute("SELECT id FROM children WHERE full_name<>'' ORDER BY id").fetchall():
+        school.link(conn, r["id"])
     _ensure_sheet(conn, today)
 
 

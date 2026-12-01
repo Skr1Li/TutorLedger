@@ -30,7 +30,7 @@
     <div class="members-edit">
       <p class="label">{{ 'Учасники' if ms|length > 1 else 'Дитина' }}</p>
       {% for m in ms %}
-      <div class="row member" data-child="{{ m.id }}">
+      <div class="row member" data-child="{{ m.id }}"{% if m.student_id %} data-student="{{ m.student_id }}"{% endif %}>
         <a class="grow" href="/students/child/{{ m.id }}">{{ m.name }}{% if m.full_name %} <span class="muted small">· {{ m.full_name }}</span>{% else %} <span class="warn-text small">· немає ПІБ</span>{% endif %}</a>
         <label class="small">год <input class="num" data-hours="{{ m.id }}" value="{{ m.hours|hours if m.hours else '' }}" placeholder="авто" inputmode="decimal" {{ 'disabled' if not c.can_edit }}></label>
         {% if ms|length > 1 and c.can_edit %}<button class="link small" data-remove="{{ m.id }}">прибрати</button>{% endif %}
@@ -93,7 +93,7 @@
 <template id="merge-titles">{% for o in titles %}<option value="{{ o.id }}">{{ o.title }}</option>{% endfor %}</template>
 <template id="merge-children">{% for o in children %}<option value="{{ o.id }}">{{ o.name }}{% if o.full_name %} · {{ o.full_name }}{% endif %}</option>{% endfor %}</template>
 {% endif %}
-<script type="application/json" id="children-data">{{ children|map('pick_child')|list|tojson }}</script>
+<script type="application/json" id="children-data">{{ picker|tojson }}</script>
 <div class="children">
 {% for ch in children if ch.active or show_hidden %}
 <div class="card child" data-child-id="{{ ch.id }}">
