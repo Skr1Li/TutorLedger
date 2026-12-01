@@ -97,6 +97,8 @@ a, button, summary, label, select { touch-action: manipulation; -webkit-tap-high
 input, textarea, select { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm); padding: 8px 11px; min-height: 40px; max-width: 100%;
   transition: border-color .15s, box-shadow .15s; }
+/* height only: dragging the corner sideways broke the layout (mark form, reports) */
+textarea { resize: vertical; }
 input:focus, textarea:focus, select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--ring); }
 input[type=color] { width: 44px; padding: 3px; cursor: pointer; }
 input[type=checkbox], input[type=radio] { min-height: 0; width: 18px; height: 18px; accent-color: var(--primary); }
