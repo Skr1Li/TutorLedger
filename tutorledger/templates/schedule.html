@@ -37,7 +37,10 @@
   {% if items or view == 'week' %}
   <section class="day {{ 'today' if d == today }}" id="d{{ d }}">
     <h3>{{ WEEKDAYS[d.weekday()] }}, {{ d.day }} {{ MONTHS_GEN[d.month - 1] }}
-      {% if items %}<span class="muted small">{{ items|length }} ур.</span>{% endif %}</h3>
+      {% if items %}{% set active = items|rejectattr('status', 'equalto', 'cancelled')|list %}
+      {%- set off = items|length - active|length %}
+      <span class="muted small">{{ active|sum(attribute='display_hours')|hours }} год, {{ active|length }} ур.
+        {%- if off %} · {{ off }} скас.{% endif %}</span>{% endif %}</h3>
     {% for l in items %}{{ lesson_card(l, c, now) }}{% else %}<p class="muted small empty">Без уроків</p>{% endfor %}
   </section>
   {% endif %}
