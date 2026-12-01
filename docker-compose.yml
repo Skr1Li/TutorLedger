@@ -1,5 +1,5 @@
 # «Журнал уроків» in Docker + Tailscale Funnel (a permanent HTTPS address with no domain and no open ports).
-# Start: docker compose up -d --build   Logs: docker compose logs -f   Stop: docker compose down
+# Update: docker compose pull app && docker compose up -d --no-build   Logs: docker compose logs -f   Stop: docker compose down
 # Settings: .env (the app) and tailscale.env (the Tailscale key) — see DEPLOY.md.
 # Database copies to Google Drive (the backup service) are enabled by COMPOSE_PROFILES=backup in .env.
 name: journal
@@ -9,8 +9,11 @@ x-logging: &logging
   options: { max-size: "5m", max-file: "2" }   # logs must not eat the flash drive
 
 x-app: &app
+  # The image is built by GitHub Actions (.github/workflows/image.yml) — the server only pulls it, because building
+  # on its flash drive takes ~20 min. `build: .` is a fallback (docker compose up -d --build).
+  # JOURNAL_IMAGE (in .env) pins another tag, e.g. ghcr.io/skr1li/tutorledger:sha-1a2b3c4 to roll back.
   build: .
-  image: journal:latest
+  image: ${JOURNAL_IMAGE:-ghcr.io/skr1li/tutorledger:latest}
   init: true                      # clean shutdown on docker compose down
   restart: unless-stopped         # comes back by itself after a crash or a server reboot
   env_file: .env

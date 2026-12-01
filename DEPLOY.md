@@ -56,17 +56,32 @@ git clone https://github.com/Skr1Li/TutorLedger.git ~/journal
 cd ~/journal && mkdir -p data && chmod 700 data
 cp .env.example .env && nano .env     # BASE_URL=https://journal.<tailnet>.ts.net, GOOGLE_*, SECRET_KEY, ADMIN_EMAILS
 cp deploy/tailscale.env.example tailscale.env && nano tailscale.env
-docker compose up -d --build
+docker compose up -d                  # образ журналу завантажиться з GitHub Container Registry
 docker compose logs -f                # адреса і помилки
 ```
 
+### Образ журналу збирає GitHub
+На флешці збирання образу триває ~20 хв навіть для дрібної правки, тому сервер нічого не збирає.
+Після кожного push у `main`, що змінює код, `Dockerfile` або залежності, GitHub Actions
+(`.github/workflows/image.yml`) збирає образ для x86 (~2 хв) і кладе його в GitHub Container Registry:
+`ghcr.io/skr1li/tutorledger:latest` і `:sha-<коміт>`. Сервер завантажує лише змінені шари —
+для звичайної правки коду це менше 1 МБ.
+
+Один раз після першого збирання пакет треба зробити публічним, інакше сервер не завантажить його без входу:
+GitHub → профіль → **Packages** → `tutorledger` → **Package settings** → **Change visibility** → **Public**.
+У образі лише код (він і так публічний) і залежності — `.env`, `data/` та інші секрети туди не потрапляють.
+
 ### Оновлення
 ```bash
-# на Mac: закомітити і відправити
+# на Mac: закомітити і відправити, дочекатися зеленого збирання у вкладці Actions на GitHub
 git push
-# на сервері: забрати і перезібрати (база в ./data лишається)
-cd ~/journal && git pull && docker compose build app && docker compose up -d
+# на сервері: забрати compose-файл і новий образ (база в ./data лишається)
+cd ~/journal && git pull && docker compose pull app && docker compose up -d --no-build
 ```
+`--no-build` — щоб сервер ніколи не почав збирати сам. Відкат на попередню версію: у `.env` додати
+`JOURNAL_IMAGE=ghcr.io/skr1li/tutorledger:sha-<коміт>` (теги видно на сторінці пакета) і повторити `pull` + `up`;
+повернутися на свіжу — прибрати цей рядок. Зібрати на самому сервері (якщо GitHub недоступний):
+`docker compose up -d --build`.
 Ручне оновлення таблиці: `docker compose exec app tutorledger sync-now пошта@gmail.com`.
 Резервна копія: `sqlite3 data/tutorledger.sqlite3 ".backup ../journal-backup.sqlite3"` (або зупинити і скопіювати `data/`).
 
