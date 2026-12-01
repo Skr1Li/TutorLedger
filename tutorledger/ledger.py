@@ -334,15 +334,17 @@ def load_lessons(
             if m["id"] not in name_key:
                 name_key[m["id"]] = normalize(m["name"])
         ev_abs = absences.get(e["event_id"], {})
-        members = [
-            LessonMember(
-                child_id=m["id"], name=m["name"], full_name=m["full_name"], grade=m["grade"],
-                hours=float(own_hours.get(name_key[m["id"]]) or m["hours"] or duration),
+        group = len(mrows) > 1
+        members = []
+        for m in mrows:
+            hours = float(own_hours.get(name_key[m["id"]]) or m["hours"] or duration)
+            if group:
+                # nobody spends longer in a group lesson than the lesson itself lasts
+                hours = min(hours, duration)
+            members.append(LessonMember(
+                child_id=m["id"], name=m["name"], full_name=m["full_name"], grade=m["grade"], hours=hours,
                 absent=m["id"] in ev_abs, absent_late=ev_abs.get(m["id"], False), status=m["status"],
-            )
-            for m in mrows
-        ]
-        group = len(members) > 1
+            ))
         rate = canon["price"] if canon["price"] is not None else (user["rate_grp"] if group else user["rate_ind"])
         meet = e["meet_url"] or canon["meet_url"]
         board = e["board_url"] or canon["board_url"]
