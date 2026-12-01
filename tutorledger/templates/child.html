@@ -31,8 +31,7 @@
     <button class="link small" data-child-status="trial">позначити як пробного</button>{% endif %}
   </div>
 </details>
-<h2>Історія уроків</h2>
-{% for l, m in items %}
+{% macro hist_card(l, m) -%}
 <div class="card hist {{ l.status or 'todo' }}">
   <div class="row">
     <b>{{ l.start.strftime('%d.%m.%Y') }}</b>
@@ -43,7 +42,7 @@
     {% elif l.late_paid %}<span class="chip warn">пізнє скасування · оплачується</span>
     {% elif l.status == 'done' %}<span class="chip ok">проведено</span>
     {% elif l.status == 'cancelled' %}<span class="chip bad">скасовано · {{ CANCELLED_BY.get(l.cancelled_by, '') }}{% if l.late %}, пізно{% endif %}</span>
-    {% else %}<span class="chip">заплановано</span>{% endif %}
+    {% else %}<span class="chip warn">не позначено</span>{% endif %}
   </div>
   {% if l.topic %}<div class="topic">{{ l.topic }}</div>{% endif %}
   {% if m.report %}<div class="pre"><span class="muted">Звіт:</span> {{ m.report }}</div>{% endif %}
@@ -51,8 +50,42 @@
   {% if l.next_plan %}<div class="small"><span class="muted">Наступного разу:</span> {{ l.next_plan }}</div>{% endif %}
   {% if l.note %}<div class="muted small pre">{{ l.note }}</div>{% endif %}
 </div>
+{%- endmacro %}
+
+{% if upcoming %}
+<h2>Найближчі уроки</h2>
+<div class="card upcoming">
+  {% for l, m in upcoming %}
+  <div class="row small"><b>{{ l.start.strftime('%d.%m') }}</b>
+    <span class="muted">{{ WEEKDAYS[l.start.weekday()] }} {{ l.start.strftime('%H:%M') }} · {{ m.hours|hours }} год · {{ 'група' if l.is_group else 'інд.' }}</span></div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="row hist-head">
+  <h2 class="grow">Історія уроків</h2>
+  {% if months %}
+  <form method="get" class="period">
+    <select name="p" aria-label="Період" onchange="this.form.submit()">
+      <option value="">Усі уроки</option>
+      {% for v, label in months %}<option value="{{ v }}" {{ 'selected' if v == period }}>{{ label }}</option>{% endfor %}
+    </select>
+    <noscript><button class="btn ghost small">Показати</button></noscript>
+  </form>
+  {% endif %}
+</div>
+{% if past %}
+<p class="muted small hist-sum">{{ 'За місяць' if period else 'Усього' }}: проведено {{ summary.done }}{% if summary.hours %} ({{ summary.hours|hours }} год){% endif %}
+  {%- if summary.missed %} · не був(ла) {{ summary.missed }}{% endif %}
+  {%- if summary.cancelled %} · скасовано {{ summary.cancelled }}{% endif %}
+  {%- if summary.unmarked %} · не позначено {{ summary.unmarked }}{% endif %}</p>
+{% endif %}
+{% for l, m in past %}
+  {% if loop.index == 6 %}<details class="more"><summary class="btn ghost small"><span class="if-closed">Показати ще {{ past|length - 5 }}</span><span class="if-open">Згорнути</span></summary>{% endif %}
+  {{ hist_card(l, m) }}
+  {% if loop.last and loop.length > 5 %}</details>{% endif %}
 {% else %}
-<p class="muted">Уроків ще немає.</p>
+<p class="muted">{{ 'За цей місяць уроків немає.' if period else 'Уроків ще не було.' }}</p>
 {% endfor %}
 {% endblock %}
 {% block scripts %}<script>initStudents();</script>{% endblock %}

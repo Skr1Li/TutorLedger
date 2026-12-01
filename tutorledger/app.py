@@ -91,6 +91,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # could be picked up before the new code (this happened with the plural filter).
     templates.env.auto_reload = settings.demo
     templates.env.filters["hours"] = fmt_hours
+    # the students page: existing children for the «add a child» picker, sent once per page
+    templates.env.filters["pick_child"] = lambda r: {"id": r["id"], "name": r["name"], "full": r["full_name"],
+                                                     "grade": r["grade"]}
     templates.env.filters["money"] = fmt_money
     templates.env.filters["mask"] = stats.mask
     templates.env.filters["plural"] = _plural
@@ -670,22 +673,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return hidden, kept
 
     @app.get("/students/child/{child_id}", response_class=HTMLResponse)
-    def child_history(request: Request, child_id: int):
+    def child_history(request: Request, child_id: int, p: str = ""):
         conn = db()
         try:
             c = ctx(request, conn)
             ch = conn.execute("SELECT * FROM children WHERE id=? AND user_id=?", (child_id, c.owner["id"])).fetchone()
             if not ch:
                 return HTMLResponse("Не знайдено", status_code=404)
-            today = jobs.kyiv_now().date()
+            now = jobs.kyiv_now()
+            today = now.date()
             lessons = load_lessons(conn, c.owner, today - timedelta(days=730), today + timedelta(days=62),
                                    include_hidden=True)
-            items = []
-            for l in reversed(lessons):
-                for m in l.members:
-                    if m.child_id == child_id:
-                        items.append((l, m))
-            return render(request, "child.html", c, child=ch, items=items)
+            mine = [(l, m) for l in lessons for m in l.members if m.child_id == child_id]
+            # the next few lessons apart, so months of planned lessons do not push the history down
+            upcoming = [(l, m) for l, m in mine if l.start > now and l.status != "cancelled"][:3]
+            past = [(l, m) for l, m in reversed(mine) if l.start <= now]
+            months = sorted({(l.day.year, l.day.month) for l, _ in past}, reverse=True)
+            sel = None
+            if re.fullmatch(r"\d{4}-\d{2}", p):
+                sel = (int(p[:4]), int(p[5:]))
+                past = [(l, m) for l, m in past if (l.day.year, l.day.month) == sel]
+            summary = stats.child_summary(past)
+            return render(request, "child.html", c, child=ch, upcoming=upcoming, past=past,
+                          months=[(f"{y}-{mo:02d}", f"{MONTHS[mo - 1]} {y}") for y, mo in months],
+                          period=f"{sel[0]}-{sel[1]:02d}" if sel else "", summary=summary)
         finally:
             conn.close()
 

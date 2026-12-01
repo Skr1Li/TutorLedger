@@ -424,8 +424,126 @@ document.addEventListener("focusin", (e) => {
   if (e.target.matches && e.target.matches("select[data-fill]")) fillLazySelect(e.target);
 });
 
+/* «Додати дитину»: a list of the children already in the journal opens under the field (Safari hardly shows
+   <datalist>). Typing filters it; the last line adds a new child with the typed name. */
+function initChildPicker(onPick) {
+  const dataEl = document.getElementById("children-data");
+  if (!dataEl) return;
+  let children = [];
+  try { children = JSON.parse(dataEl.textContent); } catch (e) { return; }
+  const norm = (t) => (t || "").toLocaleLowerCase("uk").replace(/[’ʼ`‘]/g, "'").replace(/\s+/g, " ").trim();
+  for (const ch of children) ch.key = norm(ch.name + " " + ch.full);
+  children.sort((a, b) => a.name.localeCompare(b.name, "uk"));
+
+  let box = null;
+  let active = -1;
+
+  function close() {
+    if (box) { box.input.setAttribute("aria-expanded", "false"); box.remove(); box = null; }
+    active = -1;
+  }
+
+  function choose(input, item) {
+    close();
+    if (item.dataset.id) {
+      input.value = item.dataset.name;
+      input.dataset.childId = item.dataset.id;
+      onPick(input, item.dataset.id);
+    } else {
+      onPick(input, input.value.trim());
+    }
+  }
+
+  function render(input) {
+    const q = norm(input.value);
+    const card = input.closest("[data-title]");
+    const taken = new Set([...(card?.querySelectorAll("[data-child]") || [])].map((e) => e.dataset.child));
+    const found = children.filter((ch) => !taken.has(String(ch.id)) && (!q || ch.key.includes(q)));
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "pick-list";
+      box.setAttribute("role", "listbox");
+      box.input = input;
+      input.closest(".pick-wrap").append(box);
+      input.setAttribute("aria-expanded", "true");
+      // keep the focus in the field while tapping a line, so the list does not close before the tap lands
+      box.addEventListener("pointerdown", (e) => e.preventDefault());
+      box.addEventListener("click", (e) => {
+        const item = e.target.closest(".pick-item");
+        if (item) choose(box.input, item);
+      });
+    }
+    box.innerHTML = "";
+    active = -1;
+    for (const ch of found.slice(0, 50)) {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "pick-item";
+      item.setAttribute("role", "option");
+      item.dataset.id = ch.id;
+      item.dataset.name = ch.name;
+      const name = document.createElement("span");
+      name.textContent = ch.name;
+      item.append(name);
+      const extra = [ch.full, ch.grade && !/клас/i.test(ch.name) ? ch.grade + " клас" : ""].filter(Boolean).join(" · ");
+      if (extra) {
+        const small = document.createElement("small");
+        small.textContent = extra;
+        item.append(small);
+      }
+      box.append(item);
+    }
+    const typed = input.value.trim();
+    if (typed && !children.some((ch) => norm(ch.name) === q)) {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "pick-item new";
+      item.setAttribute("role", "option");
+      item.textContent = "+ Нова дитина: «" + typed + "»";
+      box.append(item);
+    }
+    if (!box.children.length) {
+      const empty = document.createElement("div");
+      empty.className = "pick-empty";
+      empty.textContent = taken.size && !q ? "Усі діти вже тут" : "Почніть вводити ім'я";
+      box.append(empty);
+    }
+  }
+
+  function move(delta) {
+    const items = box ? [...box.querySelectorAll(".pick-item")] : [];
+    if (!items.length) return;
+    active = (active + delta + items.length) % items.length;
+    items.forEach((it, i) => it.classList.toggle("active", i === active));
+    items[active].scrollIntoView({ block: "nearest" });
+  }
+
+  document.addEventListener("focusin", (e) => { if (e.target.matches?.("[data-add]")) render(e.target); });
+  document.addEventListener("input", (e) => {
+    if (!e.target.matches?.("[data-add]")) return;
+    delete e.target.dataset.childId;      // typed something else — no longer the chosen child
+    render(e.target);
+  });
+  document.addEventListener("focusout", (e) => { if (e.target.matches?.("[data-add]")) setTimeout(close, 150); });
+  document.addEventListener("keydown", (e) => {
+    if (!e.target.matches?.("[data-add]") || !box) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); move(1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); move(-1); }
+    else if (e.key === "Escape") { close(); }
+    else if (e.key === "Enter") {
+      const items = [...box.querySelectorAll(".pick-item")];
+      const item = items[active] || (items.length === 1 ? items[0] : null);
+      if (item) { e.preventDefault(); choose(e.target, item); }
+    }
+  });
+}
+
 function initStudents() {
   const titleOf = (el) => el.closest("[data-title]")?.dataset.title;
+  initChildPicker((input, value) => {
+    const tid = titleOf(input);
+    if (tid) post(`/api/title/${tid}`, { add_member: value }, true);
+  });
 
   let pending = false;
   async function post(url, body, reload = true, btn = null) {
@@ -472,7 +590,8 @@ function initStudents() {
       if (confirm("Прибрати дитину з цієї назви?")) post(`/api/title/${tid}`, { remove_member: el.dataset.remove }, true, el);
     } else if (el.hasAttribute("data-add-btn") && tid) {
       const input = el.closest(".row").querySelector("[data-add]");
-      if (input.value.trim()) post(`/api/title/${tid}`, { add_member: input.value.trim() }, true, el);
+      const value = input.dataset.childId || input.value.trim();
+      if (value) post(`/api/title/${tid}`, { add_member: value }, true, el);
     } else if (el.hasAttribute("data-merge-btn") && tid) {
       const sel = el.closest(".row").querySelector("[data-merge]");
       if (sel.value && confirm("Об'єднати? Уроки цієї назви рахуватимуться як вибрана назва.")) {

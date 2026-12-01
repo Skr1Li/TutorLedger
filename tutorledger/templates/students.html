@@ -38,7 +38,8 @@
       {% endfor %}
       {% if c.can_edit %}
       <div class="row">
-        <input list="children-list" class="grow" data-add placeholder="Додати дитину (ім'я)">
+        <div class="grow pick-wrap"><input class="pick-input" data-add placeholder="Додати дитину: почніть вводити ім'я"
+          autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false"></div>
         <button class="btn ghost small" data-add-btn>Додати</button>
       </div>
       <p class="label">Заняття</p>
@@ -85,7 +86,7 @@
 <template id="merge-titles">{% for o in titles %}<option value="{{ o.id }}">{{ o.title }}</option>{% endfor %}</template>
 <template id="merge-children">{% for o in children %}<option value="{{ o.id }}">{{ o.name }}{% if o.full_name %} · {{ o.full_name }}{% endif %}</option>{% endfor %}</template>
 {% endif %}
-<datalist id="children-list">{% for ch in children %}<option value="{{ ch.name }}">{% endfor %}</datalist>
+<script type="application/json" id="children-data">{{ children|map('pick_child')|list|tojson }}</script>
 <div class="children">
 {% for ch in children if ch.active or show_hidden %}
 <div class="card child" data-child-id="{{ ch.id }}">
