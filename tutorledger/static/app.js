@@ -175,11 +175,13 @@ function initSchedule() {
     const prev = document.getElementById("prev-box");
     prev.innerHTML = "";
     const p = lesson.prev;
-    if (p && (p.topic || p.homework || p.next_plan)) {
+    const prevReports = (p && p.reports) || [];
+    if (p && (p.topic || p.homework || p.next_plan || prevReports.length)) {
       prev.append(el("div", "label", "Минулого разу, " + p.date));
       if (p.topic) prev.append(el("div", "", "Тема: " + p.topic));
       if (p.homework) prev.append(el("div", "", "ДЗ: " + p.homework));
       if (p.next_plan) prev.append(el("div", "", "План на цей урок: " + p.next_plan));
+      for (const r of prevReports) prev.append(el("div", "pre", r.name + ": " + r.report));
       prev.hidden = false;
     } else {
       prev.hidden = true;
@@ -188,6 +190,7 @@ function initSchedule() {
     const box = document.getElementById("attend");
     box.innerHTML = "";
     for (const m of lesson.members) {
+      const item = el("div", "attend-item");
       const row = el("div", "row attend-row");
       row.append(el("span", "grow", m.name));
       const sel = document.createElement("select");
@@ -199,7 +202,16 @@ function initSchedule() {
       }
       sel.value = m.absent ? (m.absent_late ? "late" : "absent") : "here";
       row.append(sel);
-      box.append(row);
+      // a report per child: in a group everyone works on their own thing
+      const report = document.createElement("textarea");
+      report.rows = 2;
+      report.maxLength = 2000;
+      report.dataset.report = m.id;
+      report.value = m.report || "";
+      report.placeholder = "Звіт: що робив(ла), як впорався(лась)";
+      report.setAttribute("aria-label", "Звіт про " + m.name);
+      item.append(row, report);
+      box.append(item);
     }
     setStatus(preset !== undefined ? preset : lesson.status);
     dlg.showModal();
@@ -250,6 +262,8 @@ function initSchedule() {
       const sels = [...document.querySelectorAll("#attend select")];
       body.absent = sels.filter((s) => s.value !== "here").map((s) => Number(s.dataset.child));
       body.absent_late = sels.filter((s) => s.value === "late").map((s) => Number(s.dataset.child));
+      body.reports = Object.fromEntries(
+        [...document.querySelectorAll("#attend textarea[data-report]")].map((t) => [t.dataset.report, t.value]));
     }
     if (body.status === "cancelled" && !body.cancelled_by) {
       throw new Error("Вкажіть, хто скасував урок");
@@ -257,6 +271,9 @@ function initSchedule() {
     const res = await api("/api/mark", body);
     if (res.queued) {
       Object.assign(lesson, body);
+      for (const m of lesson.members) {
+        if (body.reports && m.id in body.reports) m.report = body.reports[m.id];
+      }
       toast("Немає інтернету — позначку збережено в телефоні");
       return false;
     }

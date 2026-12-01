@@ -497,3 +497,26 @@ def test_students_page_sends_merge_lists_once_and_gzipped(client):
         assert sel.count("<option") == 1
     titles = re.search(r'<template id="merge-titles">(.*?)</template>', page, flags=re.S).group(1)
     assert titles.count("<option") == 3          # Анна 8 клас, Дарина та Влада, Ірина
+
+
+def test_group_lesson_reports_per_child(client):
+    # Дарина (2) and Влада (3) in one group: each gets their own report
+    r = client.post("/api/mark", json={"event_id": "e2", "status": "done", "absent": [], "topic": "Рівняння",
+                                       "reports": {"2": "Усі задачі правильно", "3": "Плутає знаки"}})
+    assert r.status_code == 200, r.text
+    assert "Усі задачі правильно" in client.get("/students/child/2").text
+    child3 = client.get("/students/child/3").text
+    assert "Плутає знаки" in child3 and "Усі задачі правильно" not in child3
+    week = client.get("/?d=2026-11-04").text
+    assert "Звіти про дітей (2)" in week
+    assert '"report": "Плутає знаки"' in week          # the mark form gets it back
+    # a quick mark without the form keeps the reports; an empty text removes one
+    client.post("/api/mark", json={"event_id": "e2", "status": "done", "topic": "Рівняння"})
+    assert "Плутає знаки" in client.get("/students/child/3").text
+    client.post("/api/mark", json={"event_id": "e2", "status": "done", "topic": "Рівняння", "reports": {"3": " "}})
+    assert "Плутає знаки" not in client.get("/students/child/3").text
+    # a child of another teacher cannot be written to
+    client.post("/api/mark", json={"event_id": "e2", "status": "done", "reports": {"999": "x"}})
+    login_as(client, 1)
+    log = client.get("/admin/log").text
+    assert "звіти" in log

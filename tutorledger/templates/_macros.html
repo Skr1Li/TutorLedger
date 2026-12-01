@@ -11,12 +11,19 @@
     {% if l.location %}<div class="small muted loc">{{ icon('pin') }}<span>{{ l.location }}</span></div>{% endif %}
     {% if l.topic %}<div class="topic">{{ l.topic }}</div>{% endif %}
     {% if l.homework %}<div class="hw">{{ l.homework }}</div>{% endif %}
-    {% if l.prev and (prep or not l.status) and (l.prev.topic or l.prev.homework or l.prev.next_plan) %}
+    {% if l.reports %}
+    <details class="prep">
+      <summary>Звіти про дітей ({{ l.reports|length }})</summary>
+      {% for m in l.reports %}<div class="pre"><span class="muted">{{ m.name }}:</span> {{ m.report }}</div>{% endfor %}
+    </details>
+    {% endif %}
+    {% if l.prev and (prep or not l.status) and (l.prev.topic or l.prev.homework or l.prev.next_plan or l.prev.reports) %}
     <details class="prep"{% if prep %} open{% endif %}>
       <summary>Минулого разу, {{ l.prev.start.strftime('%d.%m') }}</summary>
       {% if l.prev.topic %}<div><span class="muted">Тема:</span> {{ l.prev.topic }}</div>{% endif %}
       {% if l.prev.homework %}<div><span class="muted">ДЗ:</span> {{ l.prev.homework }}</div>{% endif %}
       {% if l.prev.next_plan %}<div><span class="muted">План на цей урок:</span> {{ l.prev.next_plan }}</div>{% endif %}
+      {% for m in l.prev.reports %}<div class="pre"><span class="muted">{{ m.name }}:</span> {{ m.report }}</div>{% endfor %}
     </details>
     {% endif %}
     <div class="state">

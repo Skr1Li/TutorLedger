@@ -53,3 +53,18 @@ def test_child_can_leave_a_group_early(conn):
     ls = lessons(conn, user)
     assert [m.hours for m in ls["g1"].members] == [1, 1.5]
     assert [m.hours for m in ls["g2"].members] == [1.5, 1]
+
+
+def test_previous_lesson_shows_each_childs_report(conn):
+    from tutorledger.ledger import attach_previous, merge_children
+    user = sync(conn, [ev("g1", "Олег та Марко", 3, 18, 90), ev("g2", "Олег та Марко", 10, 18, 90)])
+    ids = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM children")}
+    save_mark(conn, user["id"], "g1", status="done", child_reports={ids["Олег"]: "Дроби — добре", ids["Марко"]: ""})
+    ls = lessons(conn, user)
+    attach_previous(conn, user, [ls["g2"]])
+    assert [(m.name, m.report) for m in ls["g2"].prev.reports] == [("Олег", "Дроби — добре")]
+    # merging a duplicate child keeps their reports
+    dup = conn.execute("INSERT INTO children(user_id, name) VALUES (?, 'Олежка')", (user["id"],)).lastrowid
+    conn.execute("UPDATE child_reports SET child_id=? WHERE child_id=?", (dup, ids["Олег"]))
+    merge_children(conn, user["id"], dup, ids["Олег"])
+    assert conn.execute("SELECT report FROM child_reports WHERE child_id=?", (ids["Олег"],)).fetchone()[0] == "Дроби — добре"

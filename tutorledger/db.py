@@ -66,6 +66,15 @@ CREATE TABLE IF NOT EXISTS absences (
     PRIMARY KEY (user_id, event_id, child_id)
 );
 
+-- Per-child report in a group lesson: what this child did and how it went.
+CREATE TABLE IF NOT EXISTS child_reports (
+    user_id   INTEGER NOT NULL,
+    event_id  TEXT NOT NULL,
+    child_id  INTEGER NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+    report    TEXT NOT NULL,
+    PRIMARY KEY (user_id, event_id, child_id)
+);
+
 -- Дитина: те, що потрапляє в рядок Google Таблиці.
 CREATE TABLE IF NOT EXISTS children (
     id         INTEGER PRIMARY KEY,
