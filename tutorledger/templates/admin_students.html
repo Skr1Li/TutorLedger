@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "_macros.html" import admin_nav %}
+{% block content %}
+{{ admin_nav('students') }}
+{% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
+<h1>Учні школи <span class="muted small">{{ entries|length }}</span></h1>
+<p class="muted small">Один запис на дитину для всієї школи. Учень з'являється тут, коли вчитель вказує ПІБ дитини або
+  додає нову дитину до уроку. Якщо двоє вчителів записали одну дитину по-різному — об'єднайте їх.</p>
+
+{% if dups %}
+<section class="card">
+  <h2>Схоже на одну дитину</h2>
+  <p class="muted small">Однакові прізвище й ім'я (або коротке ім'я з класом). Перевірте й виберіть, який запис лишити —
+    інший приєднається до нього разом з уроками всіх вчителів.</p>
+  {% for g in dups %}
+  <div class="dup-group">
+    {% for e in g %}
+    <div class="row dup-row">
+      <div class="grow"><b>№ {{ e.id }}</b> {{ e.label }}{% if e.grade %} · {{ e.grade }} клас{% endif %}
+        <div class="muted small">{{ e.calendar_names|join('; ') or 'ще ні в кого в розкладі' }}</div></div>
+      <form method="post" action="/admin" onsubmit="return confirm('Лишити № {{ e.id }} і приєднати до нього {% for o in g if o.id != e.id %}№ {{ o.id }}{% if not loop.last %}, {% endif %}{% endfor %}?')">
+        <input type="hidden" name="action" value="student_merge"><input type="hidden" name="back" value="/admin/students">
+        <input type="hidden" name="keep_id" value="{{ e.id }}">
+        {% for o in g if o.id != e.id %}<input type="hidden" name="drop_id" value="{{ o.id }}">{% endfor %}
+        <button class="btn ghost small">Лишити цей</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+<section class="card">
+  <input type="search" class="student-search" placeholder="Пошук: ім'я, ПІБ, вчитель…" aria-label="Пошук учня"
+    oninput="var q=this.value.toLowerCase();document.querySelectorAll('.student-row').forEach(function(r){r.hidden=q&&r.dataset.key.indexOf(q)<0})">
+  {% for e in entries %}
+  <div class="student-row" data-key="{{ (e.label ~ ' ' ~ e.name ~ ' ' ~ e.teachers|join(' ') ~ ' ' ~ e.id)|lower }}">
+    <div class="row">
+      <div class="grow"><b>№ {{ e.id }}</b> {{ e.label }}{% if e.grade %} <span class="muted">· {{ e.grade }} клас</span>{% endif %}
+        <div class="small">{% for t in e.teachers %}<span class="chip subj">{{ t }}</span> {% else %}<span class="muted">ще ні в кого в розкладі</span>{% endfor %}</div>
+        {% if e.calendar_names %}<div class="muted small">У розкладі: {{ e.calendar_names|join('; ') }}</div>{% endif %}</div>
+    </div>
+    <details class="small">
+      <summary>Об'єднати з іншим учнем</summary>
+      <form method="post" action="/admin" class="row"
+        onsubmit="var s=this.drop_id;return s.value&&confirm('Лишити № {{ e.id }} і приєднати до нього вибраного учня? Його уроки в усіх вчителів перейдуть до № {{ e.id }}.')">
+        <input type="hidden" name="action" value="student_merge"><input type="hidden" name="back" value="/admin/students">
+        <input type="hidden" name="keep_id" value="{{ e.id }}">
+        <select class="grow" name="drop_id" data-fill="merge-students" data-self="{{ e.id }}" aria-label="Учень, якого приєднати">
+          <option value="">— виберіть учня —</option></select>
+        <button class="btn ghost small">Приєднати до № {{ e.id }}</button>
+      </form>
+    </details>
+  </div>
+  {% else %}
+  <p class="muted">Учнів ще немає. Вони з'являться, коли вчителі вкажуть ПІБ дітей.</p>
+  {% endfor %}
+</section>
+<template id="merge-students">{% for e in entries %}<option value="{{ e.id }}">№ {{ e.id }} · {{ e.label }}{% if e.grade %} · {{ e.grade }} кл.{% endif %}</option>{% endfor %}</template>
+{% endblock %}

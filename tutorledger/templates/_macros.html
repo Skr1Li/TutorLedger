@@ -159,6 +159,7 @@
 <nav class="subnav">
   <a {% if active == 'stats' %}class="on" {% endif %}href="/admin{{ stats_qs }}">Статистика</a>
   <a {% if active == 'load' %}class="on" {% endif %}href="/admin/load{{ load_qs }}">Навантаження</a>
+  <a {% if active == 'students' %}class="on" {% endif %}href="/admin/students">Учні</a>
   <a {% if active == 'subjects' %}class="on" {% endif %}href="/admin/subjects">Предмети</a>
   <a {% if active == 'access' %}class="on" {% endif %}href="/admin/access">Доступ</a>
   <a {% if active == 'log' %}class="on" {% endif %}href="/admin/log">Журнал змін</a>
