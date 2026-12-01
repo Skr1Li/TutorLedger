@@ -252,8 +252,13 @@ def test_setup_and_calendar_privacy(client, monkeypatch):
     assert "Пані Людмила - вчитель математики" in s and "Особистий" not in s and 'type="checkbox" name="calendar_id"' not in s
 
 
-def test_children_count_ignores_non_lessons(client, tmp_path):
+def test_children_count_ignores_non_lessons(client, tmp_path, monkeypatch):
+    from datetime import datetime
+    from tutorledger import jobs
     from tutorledger.calendar_sync import sync_calendar
+    from tutorledger.config import KYIV
+    # the page counts the current month, and the events are in November 2026
+    monkeypatch.setattr(jobs, "kyiv_now", lambda: datetime(2026, 11, 28, 12, 0, tzinfo=KYIV))
     conn = connect(tmp_path / "tutorledger.sqlite3")
     g = FakeSheets()
     g.event_list = [ev("e1", "Анна 8 клас", 3, 15), ev("e2", "Дарина та Влада", 4, 16, 90),
