@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "_macros.html" import teacher_select %}
+{% from "_macros.html" import teacher_select, admin_nav %}
 {% block content %}
-<nav class="subnav"><a href="/admin">Статистика</a><a href="/admin/load">Навантаження</a><a href="/admin/access">Доступ</a><a class="on" href="/admin/log">Журнал змін</a></nav>
+{{ admin_nav('log') }}
 <h1>Журнал змін</h1>
 <p class="muted small">Хто, коли і що змінив у позначках уроків. Зміни адміністратора в журналі вчителя позначено окремо.</p>
 {{ teacher_select(teachers, current, '/admin/log', '', 'Усі вчителі') }}

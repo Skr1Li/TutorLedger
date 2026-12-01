@@ -573,3 +573,46 @@ def test_day_header_shows_hours_then_lessons(client):
     assert re.search(r"1,5 год, 1 ур\.</span>", client.get("/?d=2026-11-04").text)
     client.post("/api/mark", json={"event_id": "e1", "status": "cancelled", "cancelled_by": "tutor"})
     assert re.search(r"0 год, 0 ур\. · 1 скас\.</span>", client.get("/?d=2026-11-03").text)
+
+
+def test_subjects_admin_and_lesson_subject(client):
+    from tutorledger.db import connect as _connect
+    login_as(client, 1)                                   # admin
+    for name in ("Математика", "Фізика", "математика"):   # the third is the same subject
+        client.post("/admin", data={"action": "subject_add", "name": name, "back": "/admin/subjects"})
+    page = client.get("/admin/subjects").text
+    assert page.count('name="subject_id"') == 4           # 2 subjects × (rename + delete)
+    assert "Вчителі без предмета" in page and "Людмила" in page
+    conn = _connect(client.app.state.wal_keeper.execute("PRAGMA database_list").fetchone()[2])
+    sid = {r["name"]: r["id"] for r in conn.execute("SELECT * FROM subjects")}
+    client.post("/admin", data={"action": "teacher_subjects", "user_id": 2, "subjects": [sid["Математика"], sid["Фізика"]],
+                                "main_subject": sid["Фізика"], "back": "/admin/teacher/2"})
+    assert [r["subject_id"] for r in conn.execute("SELECT * FROM teacher_subjects WHERE user_id=2 ORDER BY position")] \
+        == [sid["Фізика"], sid["Математика"]]
+    assert "1</b> вчитель: Людмила" in client.get("/admin/subjects").text
+    login_as(client, 2)
+    # main subject by default; the title can have another; one lesson can differ
+    week = client.get("/?d=2026-11-03").text
+    assert '"subject_name": "Фізика"' in week and 'class="chip subj">Фізика' in week
+    assert 'name="subject"' in week                       # the teacher has two subjects — the form asks
+    title_id = conn.execute("SELECT id FROM titles WHERE title='Анна 8 клас'").fetchone()[0]
+    assert client.post(f"/api/title/{title_id}", json={"subject": str(sid["Математика"])}).status_code == 200
+    assert 'class="chip subj">Математика' in client.get("/?d=2026-11-03").text
+    assert client.post("/api/mark", json={"event_id": "e1", "status": "done", "subject": str(sid["Фізика"])}).status_code == 200
+    client.post("/api/mark", json={"event_id": "e1", "status": "done"})     # a quick mark keeps the lesson's subject
+    assert '"subject": ' + str(sid["Фізика"]) in client.get("/?d=2026-11-03").text
+    assert "Фізика" in client.get("/students/child/1").text
+    assert client.post("/api/mark", json={"event_id": "e1", "status": "done", "subject": "999"}).status_code == 400
+    # deleting a subject: lessons fall back, nothing breaks
+    login_as(client, 1)
+    client.post("/admin", data={"action": "subject_delete", "subject_id": sid["Фізика"], "back": "/admin/subjects"})
+    login_as(client, 2)
+    week = client.get("/?d=2026-11-03").text
+    assert "Фізика" not in week and 'name="subject"' not in week   # one subject left — no choice shown
+    assert client.post("/admin", data={"action": "subject_add", "name": "Хімія"}).status_code == 403
+
+
+def test_teacher_with_one_subject_sees_no_subject_controls(client):
+    week = client.get("/?d=2026-11-03").text
+    assert 'name="subject"' not in week and "chip subj" not in week
+    assert 'data-field="subject"' not in client.get("/students").text

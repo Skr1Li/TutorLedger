@@ -10,6 +10,16 @@ existing Google Sheet "Облік уроків". Multi-user: Google OAuth login 
 admins manage access, rates, see everyone's pay and can open any teacher's journal with FULL edit rights
 (marks, students, matching, sheet) except choosing the teacher's calendars; `Ctx.can_edit`, marks record `changed_by`.
 
+## Subjects (step 1 of the school student registry, decided with the user 2026-12-02)
+`subjects` (admin edits at /admin/subjects, sees teachers per subject) and `teacher_subjects` (position 0 = main).
+A lesson's subject: `marks.subject_id` (mark form) > `titles.subject_id` (students page) > teacher's main subject
+(`Lesson.subject*`, `ledger.teacher_subjects`). Controls and chips show only for teachers with 2+ subjects.
+`save_mark(subject_id=KEEP)` keeps it on quick marks. Names compared with casefold (SQLite NOCASE is ASCII-only).
+Next steps (not built): school-wide `students` with ids linked from per-teacher `children` (migration by ПІБ);
+another teacher's student: name, class and profile visible, their lessons not; shared student: own lessons only,
+other subjects as chips; any teacher can create a student. Rules must stay generic — no tuning to one teacher's
+way of writing titles.
+
 ## Admin panel (stats.py + templates/admin*.html)
 - /admin: KPIs, "Потребує уваги" (`attention`: unmarked past lessons per teacher, students gone ≥14 days with no
   lessons ahead, ≥2 cancellations/absences in 30 days), teachers table + payroll CSV (/admin/payroll.csv, sums only,

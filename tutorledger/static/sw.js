@@ -1,7 +1,7 @@
 /* Service worker of «Журнал уроків»: pages open without internet (the last saved version).
    Marks made offline are queued by app.js. */
-const VERSION = "tl-v27";
-const STATIC = ["/static/app.css?v=26", "/static/app.js?v=18", "/static/icon.svg", "/static/icon-192.png",
+const VERSION = "tl-v28";
+const STATIC = ["/static/app.css?v=27", "/static/app.js?v=19", "/static/icon.svg", "/static/icon-192.png",
                 "/static/manifest.json", "/offline"];
 
 self.addEventListener("install", (event) => {

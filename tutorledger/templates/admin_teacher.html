@@ -1,12 +1,34 @@
 {% extends "base.html" %}
+{% from "_macros.html" import admin_nav %}
 {% block content %}
-<nav class="subnav"><a href="/admin?y={{ y }}&m={{ m }}">Статистика</a><a href="/admin/load?uid={{ u.id }}&y={{ y }}&m={{ m }}">Навантаження</a><a href="/admin/access">Доступ</a><a href="/admin/log">Журнал змін</a></nav>
+{{ admin_nav('', stats_qs='?y=%s&m=%s'|format(y, m), load_qs='?uid=%s&y=%s&m=%s'|format(u.id, y, m)) }}
 {% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
 <h1>{{ u.name or u.email }}</h1>
 <p class="muted small">{{ u.email }}{% if u.role == 'admin' %} · адміністратор{% endif %}</p>
 <form method="post" action="/admin/view"><input type="hidden" name="user_id" value="{{ u.id }}">
   <input type="hidden" name="next" value="/">
   <button class="btn ghost small">Відкрити розклад вчителя</button></form>
+
+<section class="card">
+  <h2>Предмети</h2>
+  {% if all_subjects %}
+  {% set mine_ids = mine|map(attribute='id')|list %}
+  <form method="post" action="/admin">
+    <input type="hidden" name="action" value="teacher_subjects"><input type="hidden" name="user_id" value="{{ u.id }}">
+    <input type="hidden" name="back" value="/admin/teacher/{{ u.id }}?y={{ y }}&m={{ m }}">
+    <div class="subject-checks">
+      {% for s in all_subjects %}<label class="check"><input type="checkbox" name="subjects" value="{{ s.id }}" {{ 'checked' if s.id in mine_ids }}> {{ s.name }}</label>{% endfor %}
+    </div>
+    <label class="field">Основний предмет
+      <select name="main_subject">{% for s in all_subjects %}<option value="{{ s.id }}" {{ 'selected' if mine and mine[0].id == s.id }}>{{ s.name }}</option>{% endfor %}</select></label>
+    <p class="muted small">Уроки вчителя рахуються за основним предметом. Якщо предметів кілька, вчитель може вибрати
+      інший для назви уроку (сторінка «Учні») або для окремого уроку (вікно позначки).</p>
+    <button class="btn primary">Зберегти предмети</button>
+  </form>
+  {% else %}
+  <p class="muted">Предметів ще немає — додайте їх на вкладці <a href="/admin/subjects">Предмети</a>.</p>
+  {% endif %}
+</section>
 
 <section class="card">
   <h2>Ставки</h2>
