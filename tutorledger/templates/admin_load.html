@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "_macros.html" import heat_map, teacher_select %}
+{% from "_macros.html" import heat_map, teacher_select, admin_nav %}
 {% block main_attrs %} class="wide"{% endblock %}
 {% block content %}
-<nav class="subnav"><a href="/admin?y={{ y }}&m={{ m }}">Статистика</a><a class="on" href="/admin/load">Навантаження</a><a href="/admin/access">Доступ</a><a href="/admin/log">Журнал змін</a></nav>
+{{ admin_nav('load', stats_qs='?y=%s&m=%s'|format(y, m)) }}
 {% set q = '&uid=' ~ t.id if t else '' %}
 <div class="toolbar">
   <a class="btn ghost icon" href="/admin/load?y={{ prev[0] }}&m={{ prev[1] }}{{ q }}" aria-label="Попередній місяць">{{ icon('chevron-left') }}</a>

@@ -4,7 +4,8 @@
   <div class="time">{{ l.start.strftime('%H:%M') }}<small>{{ l.end.strftime('%H:%M') }}</small></div>
   <div class="body">
     <div class="name">{{ l.display_title }}{% if l.trial %} <span class="chip">пробне</span>{% endif %}
-      {% if l.format %}<span class="chip fmt {{ l.format }}">{{ FORMATS[l.format] }}</span>{% endif %}</div>
+      {% if l.format %}<span class="chip fmt {{ l.format }}">{{ FORMATS[l.format] }}</span>{% endif %}
+      {% if l.multi_subject and l.subject %}<span class="chip subj">{{ l.subject }}</span>{% endif %}</div>
     {% if l.is_group %}<div class="members">
       {% for m in l.members %}<span class="{{ 'absent' if l.status == 'done' and m.absent and not m.absent_late }}{{ ' late' if l.status == 'done' and m.absent_late }}">{{ m.name }}</span>{% if not loop.last %}, {% endif %}{% endfor %}
     </div>{% endif %}
@@ -150,4 +151,16 @@
   <span class="muted small">{{ idx + 1 }} з {{ teachers|length }}</span>{% endif %}
   <noscript><button class="btn ghost small">Показати</button></noscript>
 </form>
+{%- endmacro %}
+
+
+{# Admin pages' tabs. stats_qs / load_qs keep the chosen month (and teacher) when switching tabs. #}
+{% macro admin_nav(active, stats_qs='', load_qs='') -%}
+<nav class="subnav">
+  <a {% if active == 'stats' %}class="on" {% endif %}href="/admin{{ stats_qs }}">Статистика</a>
+  <a {% if active == 'load' %}class="on" {% endif %}href="/admin/load{{ load_qs }}">Навантаження</a>
+  <a {% if active == 'subjects' %}class="on" {% endif %}href="/admin/subjects">Предмети</a>
+  <a {% if active == 'access' %}class="on" {% endif %}href="/admin/access">Доступ</a>
+  <a {% if active == 'log' %}class="on" {% endif %}href="/admin/log">Журнал змін</a>
+</nav>
 {%- endmacro %}

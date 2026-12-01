@@ -141,7 +141,23 @@ def is_orphan(conn: sqlite3.Connection, child_id: int) -> bool:
     return conn.execute("SELECT 1 FROM title_members WHERE child_id=? LIMIT 1", (child_id,)).fetchone() is None
 
 
+# --- Subjects -------------------------------------------------------------------------
+
+def teacher_subjects(conn: sqlite3.Connection, user_id: int) -> list[sqlite3.Row]:
+    """The teacher's subjects, main one first."""
+    return conn.execute(
+        """SELECT s.id, s.name FROM teacher_subjects ts JOIN subjects s ON s.id=ts.subject_id
+           WHERE ts.user_id=? ORDER BY ts.position, s.name COLLATE NOCASE""", (user_id,)).fetchall()
+
+
+def subject_exists(conn: sqlite3.Connection, subject_id: int | None) -> bool:
+    return subject_id is not None and conn.execute(
+        "SELECT 1 FROM subjects WHERE id=?", (subject_id,)).fetchone() is not None
+
+
 # --- Lessons -------------------------------------------------------------------------
+
+KEEP = object()   # save_mark: leave this field as it is
 
 # A late cancellation by the family is paid in full; one by the teacher is not.
 PAID_LATE_BY = ("student", "parents")
@@ -188,6 +204,11 @@ class Lesson:
     share: float = 0.5          # the school's share of the parent price
     prev: "Lesson | None" = None
     changed_by: str = ""        # email of whoever last changed the mark
+    subject_id: int | None = None   # mark > title > the teacher's main subject
+    subject: str = ""
+    subject_override: int | None = None   # set on this lesson in the mark form
+    title_subject: str = ""         # what the lesson would be without the override
+    multi_subject: bool = False     # the teacher has several subjects — worth showing which one
 
     @property
     def is_group(self) -> bool:
@@ -316,6 +337,10 @@ def load_lessons(
     for r in conn.execute("SELECT event_id, child_id, report FROM child_reports WHERE user_id=?", (user["id"],)):
         reports[r["event_id"]][r["child_id"]] = r["report"]
 
+    mine = teacher_subjects(conn, user["id"])
+    main_subject = mine[0]["id"] if mine else None
+    subject_names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM subjects")}
+
     share = float(user["share_pct"] if "share_pct" in user.keys() else 50) / 100
     lessons: list[Lesson] = []
     # Everything that depends only on the title text is computed once per title: a weekly lesson repeats dozens of times.
@@ -323,7 +348,7 @@ def load_lessons(
     name_key: dict[int, str] = {}
     for e in conn.execute(
         """SELECT e.*, m.status, m.cancelled_by, m.late, m.trial, m.topic, m.note,
-                  m.homework, m.next_plan, m.format AS mark_format, m.changed_by
+                  m.homework, m.next_plan, m.format AS mark_format, m.changed_by, m.subject_id AS mark_subject
            FROM events e LEFT JOIN marks m ON m.user_id=e.user_id AND m.event_id=e.event_id
            WHERE e.user_id=? AND e.removed=0 AND e.start_utc>=? AND e.start_utc<? ORDER BY e.start_utc""",
         (user["id"], a, b),
@@ -365,6 +390,8 @@ def load_lessons(
         meet = e["meet_url"] or canon["meet_url"]
         board = e["board_url"] or canon["board_url"]
         location = e["location"] or ""
+        title_subject_id = next((sid for sid in (canon["subject_id"], main_subject) if sid in subject_names), None)
+        subject_id = e["mark_subject"] if e["mark_subject"] in subject_names else title_subject_id
         fmt = e["mark_format"] or canon["format"] or (
             "online" if e["meet_url"] else ("offline" if location and not _is_url(location) else None)
         )
@@ -379,6 +406,10 @@ def load_lessons(
                 format=fmt or None, format_override=e["mark_format"], meet_url=meet, board_url=board,
                 location=location if not _is_url(location) else "", share=share,
                 changed_by=e["changed_by"] or "",
+                subject_id=subject_id, subject=subject_names.get(subject_id, ""),
+                title_subject=subject_names.get(title_subject_id, ""),
+                subject_override=e["mark_subject"] if e["mark_subject"] in subject_names else None,
+                multi_subject=len(mine) > 1,
             )
         )
     return lessons
@@ -406,8 +437,10 @@ def save_mark(
     topic: str = "", note: str = "", homework: str = "", next_plan: str = "", format: str | None = None,
     absent_child_ids: list[int] | None = None, late_child_ids: list[int] | None = None,
     child_reports: dict[int, str] | None = None, changed_by: str | None = None,
+    subject_id: int | None | object = KEEP,
 ) -> None:
-    """child_reports: {child_id: text} for a group lesson; None leaves the saved reports as they are."""
+    """child_reports: {child_id: text} for a group lesson; None leaves the saved reports as they are.
+    subject_id: this lesson's subject (None — the title's); KEEP leaves it as it is (quick marks do not send it)."""
     if status not in (None, "done", "cancelled"):
         raise ValueError("status")
     if format not in (None, "online", "offline"):
@@ -417,19 +450,23 @@ def save_mark(
     elif cancelled_by not in CANCELLED_BY:
         raise ValueError("Вкажіть, хто скасував урок")
     before = conn.execute("SELECT * FROM marks WHERE user_id=? AND event_id=?", (user_id, event_id)).fetchone()
+    if subject_id is KEEP:
+        subject_id = before["subject_id"] if before else None
+    elif subject_id is not None and not subject_exists(conn, subject_id):
+        raise ValueError("Такого предмета немає")
     absent_before = {(r["child_id"], r["late"]) for r in conn.execute(
         "SELECT child_id, late FROM absences WHERE user_id=? AND event_id=?", (user_id, event_id))}
     conn.execute(
         """INSERT INTO marks(user_id, event_id, status, cancelled_by, late, trial, topic, note,
-                             homework, next_plan, format, changed_by, updated_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
+                             homework, next_plan, format, changed_by, subject_id, updated_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,datetime('now'))
            ON CONFLICT(user_id, event_id) DO UPDATE SET status=excluded.status,
              cancelled_by=excluded.cancelled_by, late=excluded.late, trial=excluded.trial,
              topic=excluded.topic, note=excluded.note, homework=excluded.homework,
              next_plan=excluded.next_plan, format=excluded.format, changed_by=excluded.changed_by,
-             updated_at=excluded.updated_at""",
+             subject_id=excluded.subject_id, updated_at=excluded.updated_at""",
         (user_id, event_id, status, cancelled_by, int(late), int(trial), topic.strip(), note.strip(),
-         homework.strip(), next_plan.strip(), format, changed_by),
+         homework.strip(), next_plan.strip(), format, changed_by, subject_id),
     )
     if absent_child_ids is not None:
         late_set = set(late_child_ids or [])
@@ -444,11 +481,13 @@ def save_mark(
     prev = dict(before) if before else {}
     new_vals = {"status": status, "cancelled_by": cancelled_by, "late": int(late), "trial": int(trial),
                 "topic": topic.strip(), "homework": homework.strip(), "next_plan": next_plan.strip(),
-                "note": note.strip(), "format": format}
+                "note": note.strip(), "format": format, "subject_id": subject_id}
     labels = [("status", "статус"), ("cancelled_by", "хто скасував"), ("late", "пізнє скасування"), ("trial", "пробний"),
-              ("topic", "тема"), ("homework", "ДЗ"), ("next_plan", "план"), ("note", "нотатка"), ("format", "формат")]
+              ("topic", "тема"), ("homework", "ДЗ"), ("next_plan", "план"), ("note", "нотатка"), ("format", "формат"),
+              ("subject_id", "предмет")]
     for key, label in labels:
-        old_v = prev.get(key, None if key in ("status", "cancelled_by", "format") else (0 if key in ("late", "trial") else ""))
+        old_v = prev.get(key, None if key in ("status", "cancelled_by", "format", "subject_id")
+                         else (0 if key in ("late", "trial") else ""))
         if (old_v or None) != (new_vals[key] or None):
             what.append(label)
     if absent_child_ids is not None:

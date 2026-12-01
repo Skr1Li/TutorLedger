@@ -35,7 +35,7 @@
 <div class="card hist {{ l.status or 'todo' }}">
   <div class="row">
     <b>{{ l.start.strftime('%d.%m.%Y') }}</b>
-    <span class="muted small">{{ WEEKDAYS[l.start.weekday()] }} {{ l.start.strftime('%H:%M') }} · {{ m.hours|hours }} год · {{ 'група' if l.is_group else 'інд.' }}</span>
+    <span class="muted small">{{ WEEKDAYS[l.start.weekday()] }} {{ l.start.strftime('%H:%M') }} · {{ m.hours|hours }} год · {{ 'група' if l.is_group else 'інд.' }}{% if l.multi_subject and l.subject %} · {{ l.subject }}{% endif %}</span>
     <span class="grow"></span>
     {% if l.status == 'done' and m.absent and m.absent_late %}<span class="chip warn">пізно скасував(ла) · оплачується</span>
     {% elif l.status == 'done' and m.absent %}<span class="chip bad">не був(ла)</span>
@@ -57,7 +57,7 @@
 <div class="card upcoming">
   {% for l, m in upcoming %}
   <div class="row small"><b>{{ l.start.strftime('%d.%m') }}</b>
-    <span class="muted">{{ WEEKDAYS[l.start.weekday()] }} {{ l.start.strftime('%H:%M') }} · {{ m.hours|hours }} год · {{ 'група' if l.is_group else 'інд.' }}</span></div>
+    <span class="muted">{{ WEEKDAYS[l.start.weekday()] }} {{ l.start.strftime('%H:%M') }} · {{ m.hours|hours }} год · {{ 'група' if l.is_group else 'інд.' }}{% if l.multi_subject and l.subject %} · {{ l.subject }}{% endif %}</span></div>
   {% endfor %}
 </div>
 {% endif %}

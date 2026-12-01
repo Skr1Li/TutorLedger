@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "_macros.html" import admin_nav %}
+{% block content %}
+{{ admin_nav('subjects') }}
+{% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
+<h1>Предмети</h1>
+<section class="card">
+  <form method="post" action="/admin" class="row">
+    <input type="hidden" name="action" value="subject_add"><input type="hidden" name="back" value="/admin/subjects">
+    <input class="grow" name="name" maxlength="60" placeholder="Назва предмета, напр. Математика" required>
+    <button class="btn primary">Додати</button>
+  </form>
+  {% for s in subjects %}
+  <div class="subject-row">
+    <div class="row">
+      <form method="post" action="/admin" class="row grow">
+        <input type="hidden" name="action" value="subject_rename"><input type="hidden" name="subject_id" value="{{ s.id }}">
+        <input type="hidden" name="back" value="/admin/subjects">
+        <input class="grow" name="name" maxlength="60" value="{{ s.name }}" aria-label="Назва предмета" required>
+        <button class="btn ghost small">Перейменувати</button>
+      </form>
+      <form method="post" action="/admin" onsubmit="return confirm('Видалити предмет «{{ s.name }}»? Уроки з ним рахуватимуться за основним предметом вчителя.')">
+        <input type="hidden" name="action" value="subject_delete"><input type="hidden" name="subject_id" value="{{ s.id }}">
+        <input type="hidden" name="back" value="/admin/subjects">
+        <button class="link small">видалити</button>
+      </form>
+    </div>
+    <p class="muted small"><b>{{ s.teachers }}</b> {{ s.teachers|plural('вчитель', 'вчителі', 'вчителів') }}{% if s.names %}: {{ s.names }}{% endif %}</p>
+  </div>
+  {% else %}
+  <p class="muted">Предметів ще немає. Додайте ті, що викладають у школі, і вкажіть їх вчителям.</p>
+  {% endfor %}
+</section>
+{% if without %}
+<section class="card">
+  <h2>Вчителі без предмета</h2>
+  <ul class="plain">{% for t in without %}<li><a href="/admin/teacher/{{ t.id }}">{{ t.name or t.email }}</a></li>{% endfor %}</ul>
+</section>
+{% endif %}
+<p class="muted small">Предмети вчителю задаються на його сторінці: «Статистика» → вчитель → «Предмети».</p>
+{% endblock %}

@@ -240,6 +240,10 @@ function initSchedule() {
     document.getElementById("mark-when").textContent = lesson.date + ", " + lesson.time;
     for (const f of ["topic", "note", "homework", "next_plan"]) form[f].value = lesson[f] || "";
     form.format.value = lesson.format || "";
+    if (form.subject) {
+      form.subject.options[0].textContent = "як у назви" + (lesson.title_subject ? " (" + lesson.title_subject + ")" : "");
+      form.subject.value = lesson.subject || "";
+    }
     form.trial.checked = !!lesson.trial;
     form.late.checked = !!lesson.late;
     form.querySelectorAll('input[name="cancelled_by"]').forEach((r) => { r.checked = r.value === lesson.cancelled_by; });
@@ -330,6 +334,8 @@ function initSchedule() {
       trial: form.trial.checked, late: form.late.checked,
       cancelled_by: form.querySelector('input[name="cancelled_by"]:checked')?.value || null,
     };
+    // quick marks do not send it, so the lesson keeps the subject chosen earlier
+    if (!overrides && form.subject) body.subject = form.subject.value;
     if (!overrides && lesson.group) {
       const sels = [...document.querySelectorAll("#attend select")];
       body.absent = sels.filter((s) => s.value !== "here").map((s) => Number(s.dataset.child));
@@ -568,7 +574,7 @@ function initStudents() {
     if (el.dataset.field === "color" && tid) post(`/api/title/${tid}`, { color: el.value }, true);
     if (el.dataset.field === "hidden" && tid) post(`/api/title/${tid}`, { hidden: el.checked }, true);
     if (el.dataset.field === "price" && tid) post(`/api/title/${tid}`, { price: el.value }, false);
-    if (["meet_url", "board_url", "format"].includes(el.dataset.field) && tid) {
+    if (["meet_url", "board_url", "format", "subject"].includes(el.dataset.field) && tid) {
       post(`/api/title/${tid}`, { [el.dataset.field]: el.value }, false);
     }
     if (el.dataset.hours && tid) post(`/api/title/${tid}`, { member_hours: { [el.dataset.hours]: el.value } }, false);

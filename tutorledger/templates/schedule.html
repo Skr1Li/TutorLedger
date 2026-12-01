@@ -76,6 +76,11 @@
     <label class="field">Наступного разу<textarea name="next_plan" rows="2" maxlength="2000" placeholder="Що зробити на наступному уроці"></textarea></label>
     <label class="field">Нотатка<textarea name="note" rows="2" maxlength="2000"></textarea></label>
     <div class="row">
+      {% if subjects|length > 1 %}
+      <label class="field grow">Предмет
+        <select name="subject"><option value="">як у назви уроку</option>
+          {% for s in subjects %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></label>
+      {% endif %}
       <label class="field grow">Формат
         <select name="format"><option value="">авто (з календаря)</option>
           {% for k, v in FORMATS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>

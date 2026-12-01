@@ -26,7 +26,8 @@ from .config import DEFAULT_RATE_GRP, DEFAULT_RATE_IND, KYIV, Settings, load_set
 from .db import connect, init_db, keep_wal, tx
 from .ledger import (
     CANCELLED_BY, FORMATS, MONTHS, MONTHS_GEN, PALETTE, WEEKDAYS, add_months, attach_previous, canonical_title_id,
-    find_or_create_child, fmt_hours, fmt_money, is_orphan, load_lessons, merge_children,
+    KEEP, find_or_create_child, fmt_hours, fmt_money, is_orphan, load_lessons, merge_children, subject_exists,
+    teacher_subjects,
     merge_titles, month_bounds, month_report, export_rows, save_mark, week_start, _parse_utc,
 )
 
@@ -384,6 +385,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "SELECT * FROM sync_log WHERE user_id=? AND kind='sheet' ORDER BY id DESC LIMIT 1", (c.owner["id"],)
             ).fetchone()
             return render(request, "schedule.html", c, view=view, days=days, label=label,
+                          subjects=teacher_subjects(conn, c.owner["id"]),
                           prev_d=prev_d, next_d=next_d, first=first, warning=warning, now=now,
                           anchor=anchor, last_report=_report(last_report),
                           lessons_json=json.dumps({l.event_id: _lesson_json(l) for l in lessons + todays},
@@ -416,6 +418,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                               if "absent" in body else None,
                               late_child_ids=[int(x) for x in body.get("absent_late", [])],
                               child_reports=_reports(body.get("reports")),
+                              subject_id=_subject(body["subject"]) if "subject" in body else KEEP,
                               changed_by=c.viewer["email"])
             except ValueError as e:
                 return JSONResponse({"error": str(e)}, status_code=400)
@@ -452,6 +455,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             confirmed = stats.confirmed_child_ids(conn, uid, history)
             real, unknown = stats.month_children([l for l in history if l.day >= m_start], confirmed)
             return render(request, "students.html", c, titles=titles, aliases=aliases, members=members,
+                          subjects=teacher_subjects(conn, uid),
                           children=children, show_hidden=bool(hidden), month_real=len(real),
                           month_unknown=len(unknown), month_label=f"{MONTHS[today.month - 1].lower()}")
         finally:
@@ -479,6 +483,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     merge_titles(conn, uid, title_id, target["id"])
                 if body.get("unmerge"):
                     conn.execute("UPDATE titles SET alias_of=NULL WHERE id=? AND user_id=?", (title_id, uid))
+                if "subject" in body:
+                    sid = _subject(body["subject"])
+                    if sid is not None and not subject_exists(conn, sid):
+                        return JSONResponse({"error": "Такого предмета немає"}, status_code=400)
+                    conn.execute("UPDATE titles SET subject_id=? WHERE id=?", (sid, title_id))
                 if "color" in body:
                     color = str(body["color"])[:9]
                     conn.execute("UPDATE titles SET color=? WHERE id=?", (color, title_id))
@@ -1016,8 +1025,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "SELECT * FROM titles WHERE user_id=? AND alias_of IS NULL AND hidden=0 ORDER BY title COLLATE NOCASE",
                 (uid,)).fetchall()
             return render(request, "admin_teacher.html", c, u=u, y=y, m=m, pays=pays, details=details,
+                          all_subjects=conn.execute("SELECT * FROM subjects ORDER BY name COLLATE NOCASE").fetchall(),
+                          mine=teacher_subjects(conn, uid),
                           DETAIL_FIELDS=stats.DETAIL_FIELDS, STATUS_LABELS=stats.STATUS_LABELS, msg=msg,
                           titles=titles, today_iso=jobs.kyiv_now().date().isoformat())
+        finally:
+            conn.close()
+
+    @app.get("/admin/subjects", response_class=HTMLResponse)
+    def admin_subjects(request: Request, msg: str = ""):
+        conn = db()
+        try:
+            c = require_admin(request, conn)
+            subjects = conn.execute(
+                """SELECT s.id, s.name, COUNT(u.id) AS teachers,
+                          GROUP_CONCAT(COALESCE(NULLIF(u.name, ''), u.email), ', ') AS names
+                   FROM subjects s LEFT JOIN teacher_subjects ts ON ts.subject_id=s.id
+                   LEFT JOIN users u ON u.id=ts.user_id
+                   GROUP BY s.id ORDER BY s.name COLLATE NOCASE""").fetchall()
+            without = conn.execute(
+                """SELECT id, name, email FROM users u
+                   WHERE (role='tutor' OR calendar_id IS NOT NULL)
+                     AND NOT EXISTS (SELECT 1 FROM teacher_subjects ts WHERE ts.user_id=u.id)
+                   ORDER BY name COLLATE NOCASE, email""").fetchall()
+            return render(request, "admin_subjects.html", c, subjects=subjects, without=without, msg=msg)
         finally:
             conn.close()
 
@@ -1081,6 +1112,43 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             (uid, py, pm, amount, paid_on.isoformat(), str(form.get("method", ""))[:40],
                              str(form.get("note", ""))[:300], c.viewer["email"]))
                         msg = "Виплату записано"
+                elif action == "subject_add":
+                    name = " ".join(str(form.get("name", "")).split())[:60]
+                    if not name:
+                        msg = "Вкажіть назву предмета"
+                    elif _subject_taken(conn, name):
+                        msg = "Такий предмет уже є"
+                    else:
+                        conn.execute("INSERT INTO subjects(name) VALUES (?)", (name,))
+                        msg = "Предмет додано"
+                elif action == "subject_rename":
+                    name = " ".join(str(form.get("name", "")).split())[:60]
+                    sid = int(form.get("subject_id", 0) or 0)
+                    clash = _subject_taken(conn, name, sid)
+                    if not name or clash:
+                        msg = "Такий предмет уже є" if clash else "Вкажіть назву предмета"
+                    else:
+                        conn.execute("UPDATE subjects SET name=? WHERE id=?", (name, sid))
+                        msg = "Перейменовано"
+                elif action == "subject_delete":
+                    sid = int(form.get("subject_id", 0) or 0)
+                    # lessons that had it fall back to the title's / teacher's main subject
+                    conn.execute("UPDATE titles SET subject_id=NULL WHERE subject_id=?", (sid,))
+                    conn.execute("UPDATE marks SET subject_id=NULL WHERE subject_id=?", (sid,))
+                    conn.execute("DELETE FROM teacher_subjects WHERE subject_id=?", (sid,))
+                    conn.execute("DELETE FROM subjects WHERE id=?", (sid,))
+                    msg = "Предмет видалено"
+                elif action == "teacher_subjects":
+                    known = {r["id"] for r in conn.execute("SELECT id FROM subjects")}
+                    chosen = [int(x) for x in form.getlist("subjects") if str(x).isdigit() and int(x) in known]
+                    main = int(form.get("main_subject", 0) or 0)
+                    if main in chosen:      # the main subject goes first — lessons count as it by default
+                        chosen.remove(main)
+                        chosen.insert(0, main)
+                    conn.execute("DELETE FROM teacher_subjects WHERE user_id=?", (uid,))
+                    conn.executemany("INSERT INTO teacher_subjects(user_id, subject_id, position) VALUES (?,?,?)",
+                                     [(uid, sid, pos) for pos, sid in enumerate(chosen)])
+                    msg = "Предмети збережено"
                 elif action == "payout_delete":
                     conn.execute("DELETE FROM payouts WHERE id=? AND user_id=?", (int(form.get("payout_id", 0)), uid))
                     msg = "Виплату видалено"
@@ -1254,6 +1322,19 @@ def _demo_cell(cell: dict, row: int) -> dict:
             "bg": cell.get("bg")}
 
 
+def _subject_taken(conn: sqlite3.Connection, name: str, except_id: int = 0) -> bool:
+    """«математика» is the same subject as «Математика» (SQLite NOCASE folds only Latin letters)."""
+    key = name.casefold()
+    return any(r["name"].casefold() == key for r in conn.execute("SELECT id, name FROM subjects WHERE id<>?",
+                                                                 (except_id,)))
+
+
+def _subject(raw) -> int | None:
+    """Subject id from a form or JSON value; empty — automatic (title / teacher's main subject)."""
+    text = str(raw or "").strip()
+    return int(text) if text.isdigit() else None
+
+
 def _reports(raw) -> dict[int, str] | None:
     """{"12": "text"} from the mark form → {12: "text"}; anything else (no reports sent) → None."""
     if not isinstance(raw, dict):
@@ -1267,6 +1348,7 @@ def _lesson_json(l) -> dict:
         "event_id": l.event_id, "title": l.title, "status": l.status, "cancelled_by": l.cancelled_by,
         "late": l.late, "trial": l.trial, "topic": l.topic, "note": l.note, "group": l.is_group,
         "homework": l.homework, "next_plan": l.next_plan, "format": l.format_override or "",
+        "subject": l.subject_override or "", "subject_name": l.subject, "title_subject": l.title_subject,
         "time": f"{l.start:%H:%M}–{l.end:%H:%M}", "date": f"{l.start:%d.%m}",
         "members": [{"id": m.child_id, "name": m.name, "absent": m.absent, "absent_late": m.absent_late,
                      "report": m.report} for m in l.members],

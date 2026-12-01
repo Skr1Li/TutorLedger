@@ -66,6 +66,20 @@ CREATE TABLE IF NOT EXISTS absences (
     PRIMARY KEY (user_id, event_id, child_id)
 );
 
+-- School subjects (the admin edits the list) and who teaches what. The first subject of a teacher (position 0)
+-- is their main one: lessons count as it unless the title or the lesson says otherwise.
+CREATE TABLE IF NOT EXISTS subjects (
+    id          INTEGER PRIMARY KEY,
+    name        TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS teacher_subjects (
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    subject_id  INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+    position    INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, subject_id)
+);
+
 -- Per-child report in a group lesson: what this child did and how it went.
 CREATE TABLE IF NOT EXISTS child_reports (
     user_id   INTEGER NOT NULL,
@@ -204,6 +218,8 @@ COLUMNS = [
     # 0 until the browser comes back with the cookie; sessions from sign-ins whose answer never reached the browser
     # (slow server, a second tap on «Увійти») stay 0 and are removed. Sessions from before this column count as used.
     ("sessions", "used", "INTEGER NOT NULL DEFAULT 1"),
+    ("titles", "subject_id", "INTEGER"),            # NULL — the teacher's main subject
+    ("marks", "subject_id", "INTEGER"),             # NULL — the title's subject
 ]
 
 

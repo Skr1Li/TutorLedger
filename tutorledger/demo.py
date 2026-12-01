@@ -168,6 +168,13 @@ def seed(conn: sqlite3.Connection, today: date, secret: str, teachers: int = 2) 
     conn.execute("UPDATE users SET payout_details=? WHERE id=?", (write_details(secret, {
         "recipient": "Вчитель Демо", "iban": "UA000000000000000000000000000", "card": "0000 0000 0000 1234",
         "bank": "Тестовий банк", "tax_id": "", "note": "вигадані дані для демо"}), t1))
+    # Subjects: the first teacher teaches two, so the subject choices show up in the demo
+    for name in ("Математика", "Фізика", "Англійська мова"):
+        conn.execute("INSERT INTO subjects(name) VALUES (?)", (name,))
+    sid = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM subjects")}
+    conn.executemany("INSERT INTO teacher_subjects(user_id, subject_id, position) VALUES (?,?,?)",
+                     [(t1, sid["Математика"], 0), (t1, sid["Фізика"], 1), (t2, sid["Математика"], 0)])
+    conn.execute("UPDATE titles SET subject_id=? WHERE user_id=? AND title='Макар'", (sid["Фізика"], t1))
     for i in range(3, teachers + 1):
         _add_extra_teacher(conn, i, today)
     _ensure_sheet(conn, today)
@@ -244,6 +251,9 @@ def _add_extra_teacher(conn: sqlite3.Connection, i: int, today: date) -> None:
                  "VALUES (?, ?, 'tutor', 'demo', ?, 'Уроки', ?, ?)",
                  (email, plan["name"], f"demo-t{i}", plan["rate_ind"], plan["rate_grp"]))
     user = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+    subject = conn.execute("SELECT id FROM subjects ORDER BY id LIMIT 1 OFFSET ?", (i % 3,)).fetchone()
+    if subject:
+        conn.execute("INSERT INTO teacher_subjects(user_id, subject_id) VALUES (?,?)", (user["id"], subject["id"]))
     FAKE.event_list += _extra_events(i, today)
     sync_calendar(conn, user, FAKE, today)
     rnd = plan["rnd"]

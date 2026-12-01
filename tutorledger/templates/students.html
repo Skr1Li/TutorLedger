@@ -43,6 +43,13 @@
         <button class="btn ghost small" data-add-btn>Додати</button>
       </div>
       <p class="label">Заняття</p>
+      {% if subjects|length > 1 %}
+      <label class="field small">Предмет
+        <select data-field="subject">
+          <option value="">{{ subjects[0].name }} (основний)</option>
+          {% for s in subjects[1:] %}<option value="{{ s.id }}" {{ 'selected' if t.subject_id == s.id }}>{{ s.name }}</option>{% endfor %}
+        </select></label>
+      {% endif %}
       <label class="field small">Посилання на заняття (Zoom, Meet…)<input type="url" data-field="meet_url" value="{{ t.meet_url }}" placeholder="https://…"></label>
       <label class="field small">Посилання на дошку (Miro…)<input type="url" data-field="board_url" value="{{ t.board_url }}" placeholder="https://miro.com/…"></label>
       <label class="field small">Формат за замовчуванням
