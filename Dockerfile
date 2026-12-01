@@ -1,7 +1,10 @@
 # «Журнал уроків»: image for docker-compose.yml (the web server and the scheduler share one image).
 # The server runs from a slow flash drive, so the image is minimal: one stage, no uv and no pip cache.
-# python:3.13-slim is a common base, so its layers are often already present on the host.
-FROM python:3.13-slim
+# Built by GitHub Actions (.github/workflows/image.yml); the server only pulls it.
+# The base is pinned by digest (python:3.13-slim as of 2026-11-28, already on the server), so CI builds reuse the
+# server's base layers and an upstream update never makes the flash drive download ~120 MB by surprise.
+# To update: docker buildx imagetools inspect python:3.13-slim → put the new index digest here.
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_ROOT_USER_ACTION=ignore DATA_DIR=/data
 RUN groupadd -g 1000 app && useradd -u 1000 -g app -M -d /app -s /usr/sbin/nologin app \

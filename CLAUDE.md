@@ -50,6 +50,10 @@ from login, not from the last visit. `/sessions` page lists the viewer's own dev
   `data/backups/`, keep 7), `sync-now EMAIL`. Compose profile `backup` = rclone → user's Google Drive (drive.file, 30 days).
 - Docker (main way): `Dockerfile`, `docker-compose.yml` (project `journal`: tailscale sidecar with Funnel via
   `deploy/tailscale-serve.json`, app in its netns on 127.0.0.1:8000, scheduler). Secrets: `.env`, `tailscale.env`.
+  The image is built by GitHub Actions (`.github/workflows/image.yml`: linux/amd64, gha layer cache so the pip layer
+  stays byte-identical, PRs build only) → `ghcr.io/skr1li/tutorledger:latest` + `:sha-<short>`; the server only pulls
+  (package must be public). Base image pinned by digest in the Dockerfile — bump it deliberately (a new base = the
+  flash downloads ~120 MB). `JOURNAL_IMAGE` in `.env` overrides the tag (rollback); `build: .` stays as a fallback.
   Image installs `requirements.lock` (pip, hashes) — after changing deps regenerate it:
   `uv export --frozen --no-dev --no-emit-project --format requirements-txt -o requirements.lock`.
   Server disk is a slow USB 2.0 stick (writes ~1–3 s each, IO pressure ~50% idle) — keep the image small.
@@ -82,8 +86,10 @@ committed — only test against it locally from a scratch copy. Never copy names
   tests and demo use fictional names only.
   Never start/restart services or tunnels without the user's explicit OK.
 - DEPLOYED 2026-11-29: `docker compose` stack `journal` running on the server (fresh DB; user decided 2026-11-29 NOT to migrate the Mac DB). Update = `git push` on the Mac, then on the server
-  `cd ~/journal && git pull && docker compose build app && docker compose up -d` (public repo, HTTPS clone; see DEPLOY.md).
-  Image build takes ~40 min from scratch on that disk; tailscaled needed 3 starts on first boot (socket timeout).
+  `cd ~/journal && git pull && docker compose pull app && docker compose up -d --no-build` after the `image` workflow
+  is green (public repo, HTTPS clone; see DEPLOY.md). Building on the server instead took ~40 min from scratch and
+  ~20 min for a code-only change (COPY 228 s, compileall 474 s, export 431 s), once dying with DeadlineExceeded.
+  tailscaled needed 3 starts on first boot (socket timeout).
 - Weak spot: app uses `network_mode: service:tailscale`; if the tailscale container restarts, the app is left in a
   dead netns (502) until `docker compose up -d --force-recreate app`. Candidate fix: separate networks with
   serve proxy to `http://app:8000` (unverified that serve accepts a non-localhost target).
