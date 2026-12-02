@@ -557,6 +557,8 @@ class ChildMonth:
     amount: float = 0.0
     planned_hours: float = 0.0
     planned_amount: float = 0.0
+    revenue: float = 0.0            # what the parents pay for confirmed lessons
+    revenue_planned: float = 0.0
     parts: dict[int, MonthPart] = field(default_factory=dict)   # title_id → part
 
     def sorted_parts(self) -> list[MonthPart]:
@@ -599,6 +601,7 @@ def month_report(lessons: list[Lesson], year: int, month: int) -> MonthReport:
                 part.planned_hours += m.hours
                 cm.planned_hours += m.hours
                 cm.planned_amount += money
+                cm.revenue_planned += parent
                 planned += money
                 revenue_planned += parent
                 planned_h1 += money if first_half else 0
@@ -614,6 +617,7 @@ def month_report(lessons: list[Lesson], year: int, month: int) -> MonthReport:
             else:
                 cm.hours_ind += m.hours
             cm.amount += money
+            cm.revenue += parent
             earned += money
             revenue += parent
             earned_h1 += money if first_half else 0
