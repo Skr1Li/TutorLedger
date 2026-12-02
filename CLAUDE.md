@@ -23,7 +23,7 @@ child (`pull`), so sheets/stats/pages keep reading `children`; level, goals, sta
 linked when it gets a ПІБ (manual, match page or `matching.apply_confident`; same normalized ПІБ anywhere = same
 student), when a teacher picks a school student (`add_member: "s:<id>"` → `child_for`) or adds a new child (any
 teacher can create a student). Write ПІБ/profile only via `school.update_child`: a new ПІБ renames a student only
-this teacher has, otherwise relinks. Admin: /admin/students lists everyone, hints "схоже на одну дитину" (same
+this teacher has, otherwise relinks (and clears the copied grade/school/contacts — they were the other child's). Admin: /admin/students lists everyone, hints "схоже на одну дитину" (same
 surname+name, or short name+grade) and merges (`school.merge`: drop → keep, `merged_into`, one teacher's two
 children merged via `merge_children`). Visibility (decided): another teacher's student — name, class, profile;
 shared student — own lessons only, other subjects as chips (`other_teachers`). Migration links existing children
