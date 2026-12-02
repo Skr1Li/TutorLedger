@@ -77,7 +77,7 @@
 {{ contact_sheet(book) }}
 {% endblock %}
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
   /* Hint for grid cells: the table scrolls sideways, so the hint sits on top of the page, not inside the table */
   (function () {
     var tip = document.getElementById("lg-tip");

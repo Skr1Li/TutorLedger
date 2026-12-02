@@ -18,7 +18,7 @@
   </div>
   {% endif %}
   {% if others %}
-  <form method="post" action="/sessions/end" onsubmit="return confirm('Вийти з журналу на всіх інших пристроях?')">
+  <form method="post" action="/sessions/end" data-confirm="Вийти з журналу на всіх інших пристроях?">
     <input type="hidden" name="id" value="others">
     <button class="sess-danger">{{ icon('logout') }}Завершити всі інші сеанси</button>
   </form>
@@ -36,7 +36,7 @@
       <div class="muted small">{{ d.browser }} · вхід {{ d.created.strftime('%d.%m.%Y') }}</div></div>
     <div class="sess-side">
       <span class="muted small" title="Востаннє в мережі: {{ d.last_seen.strftime('%d.%m.%Y %H:%M') }}">{{ when(d.last_seen, today) }}</span>
-      <form method="post" action="/sessions/end" onsubmit="return confirm('Завершити сеанс: {{ d.device }}, {{ d.browser }}?')">
+      <form method="post" action="/sessions/end" data-confirm="Завершити сеанс: {{ d.device }}, {{ d.browser }}?">
         <input type="hidden" name="id" value="{{ d.id }}">
         <button class="link small bad">Завершити</button>
       </form>

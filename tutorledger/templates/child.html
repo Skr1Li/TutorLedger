@@ -86,7 +86,7 @@
   <h2 class="grow">Історія уроків</h2>
   {% if months %}
   <form method="get" class="period">
-    <select name="p" aria-label="Період" onchange="this.form.submit()">
+    <select name="p" aria-label="Період" data-autosubmit>
       <option value="">Усі уроки</option>
       {% for v, label in months %}<option value="{{ v }}" {{ 'selected' if v == period }}>{{ label }}</option>{% endfor %}
     </select>
@@ -108,4 +108,4 @@
 <p class="muted">{{ 'За цей місяць уроків немає.' if period else 'Уроків ще не було.' }}</p>
 {% endfor %}
 {% endblock %}
-{% block scripts %}<script>initStudents();</script>{% endblock %}
+{% block scripts %}<script nonce="{{ csp_nonce }}">initStudents();</script>{% endblock %}

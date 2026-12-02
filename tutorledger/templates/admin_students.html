@@ -18,7 +18,7 @@
     <div class="row dup-row">
       <div class="grow"><b>№ {{ e.id }}</b> {{ e.label }}{% if e.grade %} · {{ e.grade }} клас{% endif %}
         <div class="muted small">{{ e.calendar_names|join('; ') or 'ще ні в кого в розкладі' }}</div></div>
-      <form method="post" action="/admin" onsubmit="return confirm('Лишити № {{ e.id }} і приєднати до нього {% for o in g if o.id != e.id %}№ {{ o.id }}{% if not loop.last %}, {% endif %}{% endfor %}?')">
+      <form method="post" action="/admin" data-confirm="Лишити № {{ e.id }} і приєднати до нього {% for o in g if o.id != e.id %}№ {{ o.id }}{% if not loop.last %}, {% endif %}{% endfor %}?">
         <input type="hidden" name="action" value="student_merge"><input type="hidden" name="back" value="/admin/students">
         <input type="hidden" name="keep_id" value="{{ e.id }}">
         {% for o in g if o.id != e.id %}<input type="hidden" name="drop_id" value="{{ o.id }}">{% endfor %}
@@ -32,8 +32,7 @@
 {% endif %}
 
 <section class="card">
-  <input type="search" class="student-search" placeholder="Пошук: ім'я, ПІБ, вчитель…" aria-label="Пошук учня"
-    oninput="var q=this.value.toLowerCase();document.querySelectorAll('.student-row').forEach(function(r){r.hidden=q&&r.dataset.key.indexOf(q)<0})">
+  <input type="search" class="student-search" placeholder="Пошук: ім'я, ПІБ, вчитель…" aria-label="Пошук учня" data-filter=".student-row">
   {% for e in entries %}
   <div class="student-row" data-key="{{ (e.label ~ ' ' ~ e.name ~ ' ' ~ e.teachers|join(' ') ~ ' ' ~ e.id)|lower }}">
     <div class="row">
@@ -43,8 +42,8 @@
     </div>
     <details class="small">
       <summary>Об'єднати з іншим учнем</summary>
-      <form method="post" action="/admin" class="row"
-        onsubmit="var s=this.drop_id;return s.value&&confirm('Лишити № {{ e.id }} і приєднати до нього вибраного учня? Його уроки в усіх вчителів перейдуть до № {{ e.id }}.')">
+      <form method="post" action="/admin" class="row" data-require="drop_id"
+        data-confirm="Лишити № {{ e.id }} і приєднати до нього вибраного учня? Його уроки в усіх вчителів перейдуть до № {{ e.id }}.">
         <input type="hidden" name="action" value="student_merge"><input type="hidden" name="back" value="/admin/students">
         <input type="hidden" name="keep_id" value="{{ e.id }}">
         <select class="grow" name="drop_id" data-fill="merge-students" data-self="{{ e.id }}" aria-label="Учень, якого приєднати">

@@ -36,12 +36,12 @@
   </form>
   <p class="muted small">Таблиця має бути вашою або відкритою вам на редагування. Застосунок шукає вкладку місяця
     («Листопад»), колонки «Індив / Пара/група» і рядок «Пробне», а учнів — за ПІБ.</p>
-  <form method="post" action="/settings" onsubmit="return confirm('Створити нову таблицю «Облік уроків» у вашому Google Диску?')">
+  <form method="post" action="/settings" data-confirm="Створити нову таблицю «Облік уроків» у вашому Google Диску?">
     <input type="hidden" name="action" value="sheet_create">
     <button class="btn ghost">Створити нову таблицю за зразком</button>
   </form>
   {% if c.owner.sheet_id %}
-  <form method="post" action="/settings" onsubmit="return confirm(&quot;Відв'язати таблицю? Сама таблиця не видаляється.&quot;)">
+  <form method="post" action="/settings" data-confirm="Відв'язати таблицю? Сама таблиця не видаляється.">
     <input type="hidden" name="action" value="sheet_unlink"><button class="link small">Відв'язати</button>
   </form>
   {% endif %}
@@ -77,7 +77,7 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
   /* Theme choice: repaints the page right away and remembers the choice in a cookie for a year */
   document.querySelectorAll('.theme-pick input').forEach(function (r) {
     r.addEventListener('change', function () {

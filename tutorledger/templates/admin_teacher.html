@@ -74,7 +74,7 @@
       </tr>
       {% for r in p.payouts %}
       <tr class="sub"><td colspan="4" class="small muted c-name">{{ r.paid_on }} · {{ r.amount|money }} грн{% if r.method %} · {{ r.method }}{% endif %}{% if r.note %} · {{ r.note }}{% endif %}</td>
-        <td class="c-status"><form method="post" action="/admin" onsubmit="return confirm('Видалити запис про виплату?')">
+        <td class="c-status"><form method="post" action="/admin" data-confirm="Видалити запис про виплату?">
           <input type="hidden" name="action" value="payout_delete"><input type="hidden" name="user_id" value="{{ u.id }}">
           <input type="hidden" name="payout_id" value="{{ r.id }}"><input type="hidden" name="back" value="/admin/teacher/{{ u.id }}?y={{ y }}&m={{ m }}">
           <button class="link small">видалити</button></form></td></tr>
@@ -119,4 +119,4 @@
   </form>
 </section>
 {% endblock %}
-{% block scripts %}<script>initAdminTeacher();</script>{% endblock %}
+{% block scripts %}<script nonce="{{ csp_nonce }}">initAdminTeacher();</script>{% endblock %}

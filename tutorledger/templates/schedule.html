@@ -95,6 +95,6 @@
 </dialog>
 {% endblock %}
 {% block scripts %}
-<script>window.LESSONS = {{ lessons_json|safe }};</script>
-<script>initSchedule();</script>
+<script nonce="{{ csp_nonce }}">window.LESSONS = {{ lessons_json|safe }};</script>
+<script nonce="{{ csp_nonce }}">initSchedule();</script>
 {% endblock %}
