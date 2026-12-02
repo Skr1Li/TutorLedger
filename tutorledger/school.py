@@ -115,7 +115,11 @@ def update_child(conn: sqlite3.Connection, child_id: int, fields: dict[str, str]
         st = conn.execute("SELECT * FROM students WHERE id=?", (sid,)).fetchone()
         others = conn.execute("SELECT COUNT(*) FROM children WHERE student_id=? AND id<>?", (sid, child_id)).fetchone()[0]
         if st["full_name"] and normalize(shared["full_name"]) != normalize(st["full_name"]) and others:
-            conn.execute("UPDATE children SET student_id=NULL WHERE id=?", (child_id,))
+            # Another child: this copy's grade, school and contacts came from the other child's profile —
+            # keeping them would give this child someone else's parents' phones (and pass them on to its student).
+            blank = {f: ("[]" if f == "contacts" else "") for f in SHARED if f not in shared}
+            conn.execute(f"UPDATE children SET student_id=NULL, {', '.join(f'{f}=?' for f in blank)} WHERE id=?",
+                         (*blank.values(), child_id))
             sid = None
     if sid:
         conn.execute(f"UPDATE students SET {', '.join(f'{k}=?' for k in shared)} WHERE id=?", (*shared.values(), sid))
