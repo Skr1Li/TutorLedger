@@ -382,7 +382,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             last_report = conn.execute(
                 "SELECT * FROM sync_log WHERE user_id=? AND kind='sheet' ORDER BY id DESC LIMIT 1", (c.owner["id"],)
             ).fetchone()
-            book = _contact_book(conn, (m.child_id for l in lessons + todays for m in l.members))
+            book = _contact_book(conn, c.owner["id"], (m.child_id for l in lessons + todays for m in l.members))
             return render(request, "schedule.html", c, view=view, days=days, label=label, book=book,
                           subjects=teacher_subjects(conn, c.owner["id"]),
                           prev_d=prev_d, next_d=next_d, first=first, warning=warning, now=now,
@@ -777,7 +777,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         w = csv.writer(buf, delimiter=";")
         w.writerow(["ПІБ", "Дата", "Тип", "Години"])
         for r in rows:
-            w.writerow([r[0], r[1], r[2], fmt_hours(r[3])])
+            w.writerow([_csv_text(r[0]), r[1], r[2], fmt_hours(r[3])])
         return Response("﻿" + buf.getvalue(), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{name}.csv"'})
 
@@ -967,7 +967,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 lessons = load_lessons(conn, t, start, end)
                 grid = stats.teacher_grid(lessons, y, m, jobs.kyiv_now().date())
                 hv = stats.heat_view(stats.heat_counts(lessons), y, m)
-            book = _contact_book(conn, (r["child_id"] for r in grid["rows"])) if grid else {}
+            book = _contact_book(conn, t["id"], (r["child_id"] for r in grid["rows"])) if grid else {}
             return render(request, "admin_load.html", c, teachers=teachers, t=t, grid=grid, hv=hv, y=y, m=m, book=book,
                           prev=add_months(y, m, -1), nxt=add_months(y, m, 1))
         finally:
@@ -992,7 +992,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         tot = [0.0] * 5
         for ts in st.teachers:
             p = ts.payroll
-            w.writerow([ts.user["name"] or ts.user["email"], ts.user["email"], ts.lessons, ts.done, num(ts.hours),
+            w.writerow([_csv_text(ts.user["name"] or ts.user["email"]), _csv_text(ts.user["email"]), ts.lessons,
+                        ts.done, num(ts.hours),
                         num(p.accrued), num(p.planned), num(p.paid), num(p.remaining), stats.STATUS_LABELS[p.status]])
             for i, v in enumerate((ts.hours, p.accrued, p.planned, p.paid, p.remaining)):
                 tot[i] += v
@@ -1335,6 +1336,17 @@ def _q(s: str) -> str:
     return quote(s)
 
 
+FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_text(value) -> str:
+    """A text cell for a CSV that Excel / Google Sheets will open. Text that starts like a formula gets a leading
+    apostrophe, so a name such as «=HYPERLINK(…)» shows as text instead of running (CSV formula injection).
+    Only for text: numbers keep their minus sign."""
+    s = str(value or "")
+    return "'" + s if s.startswith(FORMULA_START) else s
+
+
 def _report(row: sqlite3.Row | None) -> dict | None:
     if row is None:
         return None
@@ -1402,14 +1414,15 @@ def _lesson_json(l) -> dict:
     }
 
 
-def _contact_book(conn: sqlite3.Connection, child_ids) -> dict[int, dict]:
-    """{child_id: {"name", "people"}} for the children that have contacts — for the «Зв'язатися» sheet."""
+def _contact_book(conn: sqlite3.Connection, user_id: int, child_ids) -> dict[int, dict]:
+    """{child_id: {"name", "people"}} for the children that have contacts — for the «Зв'язатися» sheet.
+    Only `user_id`'s own children: an id of another teacher's child is ignored, whatever the caller passes."""
     ids = sorted({int(i) for i in child_ids})
     book = {}
     for i in range(0, len(ids), 500):
         part = ids[i:i + 500]
         for r in conn.execute(f"SELECT id, name, full_name, contacts FROM children WHERE id IN ({','.join('?' * len(part))})"
-                              " AND contacts<>'[]'", part):
+                              " AND user_id=? AND contacts<>'[]'", (*part, user_id)):
             people = contacts.people(contacts.load(r["contacts"]))
             if people:
                 book[r["id"]] = {"name": r["full_name"] or r["name"], "people": people}

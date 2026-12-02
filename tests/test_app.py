@@ -660,3 +660,29 @@ def test_contacts_in_profile_schedule_and_admin_grid(client, tmp_path):
     login_as(client, 1)
     grid = client.get("/admin/load?uid=2&y=2026&m=11").text
     assert f'data-contact="{anna}"' in grid and grid.count(f'id="ct-{anna}"') == 1
+
+
+def test_csv_exports_neutralise_formulas(client, tmp_path):
+    """CSV formula injection: a name that starts like a formula reaches Excel as text, not as a formula."""
+    import csv
+    import io
+    conn = connect(tmp_path / "tutorledger.sqlite3")
+    conn.execute("UPDATE users SET name=? WHERE id=2", ('=HYPERLINK("http://example.test","x")',))
+    conn.execute("UPDATE children SET full_name='=1+1' WHERE name='Анна 8 клас'")
+    read = lambda text: list(csv.reader(io.StringIO(text.lstrip("﻿")), delimiter=";"))
+    names = [r[0] for r in read(client.get("/month/export?y=2026&m=11").text)[1:]]
+    assert "'=1+1" in names and not any(n.startswith("=") for n in names)
+    login_as(client, 1)
+    cells = [c for row in read(client.get("/admin/payroll.csv?y=2026&m=11").text) for c in row]
+    assert "'=HYPERLINK(\"http://example.test\",\"x\")" in cells
+    assert not any(c.startswith(("=", "+", "@")) for c in cells)
+
+
+def test_contact_book_reads_only_the_owners_children(client, tmp_path):
+    from tutorledger.app import _contact_book
+    conn = connect(tmp_path / "tutorledger.sqlite3")
+    anna = conn.execute("SELECT id, user_id FROM children WHERE name='Анна 8 клас'").fetchone()
+    assert anna["user_id"] != 1
+    client.post(f"/api/child/{anna['id']}", json={"contacts": [{"who": "Мама", "phone": "050 000 00 02"}]})
+    assert anna["id"] in _contact_book(conn, anna["user_id"], [anna["id"]])
+    assert _contact_book(conn, 1, [anna["id"]]) == {}          # another user's id: the child is not theirs
