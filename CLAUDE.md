@@ -168,5 +168,7 @@ with status regular/trial/declined, PWA (manifest, icons, `/sw.js`) and offline 
 localStorage). The desktop app's browser pane cannot register service workers — verify SW in real Chrome.
 
 ## Ideas not approved yet
-Telegram bot for teachers, parent message drafts, monthly report drafts for "ЗВІТИ", rate history with
-effective dates, rooms, parent balances/subscriptions.
+Kept in `ROADMAP.md` (Ukrainian, for the owner): AI monthly characteristics for «ЗВІТИ» (discussed 2026-12-02,
+postponed — Claude API, Batch, teacher approves, no surnames sent), a standalone tool without Google Calendar
+(idea 2026-12-02), Telegram bot, parent message drafts, parent balances, rate history, rooms. Don't build any of
+them before the owner picks it up; when one is discussed or decided, update its entry there.
