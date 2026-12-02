@@ -35,7 +35,8 @@ def test_same_full_name_at_two_teachers_is_one_student(client):
 
 def test_new_full_name_relinks_instead_of_renaming_a_shared_student(client):
     conn = db(client)
-    client.post("/api/child/1", json={"full_name": "Демченко Анна Петрівна"})
+    client.post("/api/child/1", json={"full_name": "Демченко Анна Петрівна", "grade": "8", "school": "Ліцей № 1",
+                                      "contacts": [{"who": "Мама", "phone": "050 000 00 01"}]})
     t2 = add_teacher(conn)
     other = conn.execute("INSERT INTO children(user_id, name) VALUES (?, 'Аня')", (t2,)).lastrowid
     school.update_child(conn, other, {"full_name": "Демченко Анна Петрівна"})
@@ -43,7 +44,14 @@ def test_new_full_name_relinks_instead_of_renaming_a_shared_student(client):
     # the second teacher's guess was wrong: their Аня is another girl
     school.update_child(conn, other, {"full_name": "Коваль Анна Іванівна"})
     assert conn.execute("SELECT full_name FROM students WHERE id=?", (sid,)).fetchone()[0] == "Демченко Анна Петрівна"
-    assert conn.execute("SELECT student_id FROM children WHERE id=?", (other,)).fetchone()[0] != sid
+    new_sid = conn.execute("SELECT student_id FROM children WHERE id=?", (other,)).fetchone()[0]
+    assert new_sid != sid
+    # …and she does not keep the other girl's grade, school or mother's phone (nor does her new student record)
+    for table, key in (("children", other), ("students", new_sid)):
+        row = conn.execute(f"SELECT grade, school, contacts FROM {table} WHERE id=?", (key,)).fetchone()
+        assert tuple(row) == ("", "", "[]"), (table, tuple(row))
+    assert "0500000001" in conn.execute("SELECT contacts FROM students WHERE id=?", (sid,)).fetchone()[0].replace(" ", "") \
+        or "050 000 00 01" in conn.execute("SELECT contacts FROM students WHERE id=?", (sid,)).fetchone()[0]
     # a student only one teacher has is simply renamed (a typo fixed)
     client.post("/api/child/1", json={"full_name": "Демченко Ганна Петрівна"})
     assert conn.execute("SELECT full_name FROM students WHERE id=?", (sid,)).fetchone()[0] == "Демченко Ганна Петрівна"

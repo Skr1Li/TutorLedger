@@ -160,7 +160,7 @@ async function flushQueue() {
   let items = readQueue();
   if (!items.length) { showQueueBanner(); return; }
   flushing = true;
-  let sent = 0;
+  let sent = 0, refused = 0;
   while (items.length) {
     const item = items[0];
     try {
@@ -172,7 +172,7 @@ async function flushQueue() {
       if (res.status === 401) break;           // sign-in needed — try later
       if (res.status >= 500) { setServerDown(true); break; }   // the server is down or busy — try later
       items.shift();                          // 2xx or a data error — do not retry
-      if (res.ok) sent++;
+      if (res.ok) sent++; else refused++;
       writeQueue(items);
     } catch (e) {                              // the network is gone again
       if (navigator.onLine) setServerDown(true);
@@ -181,7 +181,11 @@ async function flushQueue() {
   }
   flushing = false;
   showQueueBanner();
-  if (sent && !items.length) { toast("Офлайн-позначки збережено"); setTimeout(reloadKeepingScroll, 600); }
+  if (refused) {
+    // the server refused them (the lesson was moved or deleted in the calendar, no rights…): say so, do not drop quietly
+    toast("Не збереглося офлайн-позначок: " + refused + ". Позначте ці уроки ще раз.");
+    if (sent && !items.length) setTimeout(reloadKeepingScroll, 3500);
+  } else if (sent && !items.length) { toast("Офлайн-позначки збережено"); setTimeout(reloadKeepingScroll, 600); }
 }
 window.addEventListener("online", flushQueue);
 window.addEventListener("offline", showQueueBanner);
