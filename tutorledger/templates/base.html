@@ -5,7 +5,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<script>
+<script nonce="{{ csp_nonce }}">
   /* the theme chosen on this device («Ще» → «Вигляд»); applied before the page shows — no flash */
   (function () {
     var m = document.cookie.match(/(?:^|; )tl_theme=(light|dark)/), r = document.documentElement;
@@ -51,7 +51,7 @@
         <span class="avatar sm" style="--av: {{ c.owner.id|avatar_color }}">{{ (c.owner.name or c.owner.email)|initials }}</span>
         <span class="jpick-name">{{ (c.owner.name or c.owner.email) if c.readonly else 'Мій журнал' }}</span>
         {{ icon('updown', 'jpick-arrows') }}
-        <select id="journal-of" name="user_id" onchange="this.form.submit()" aria-label="Чий журнал відкрити">
+        <select id="journal-of" name="user_id" data-autosubmit aria-label="Чий журнал відкрити">
           {% for t in c.teachers %}<option value="{{ t.id }}" {{ 'selected' if t.id == c.owner.id }}>{{ t.name or t.email }}</option>{% endfor %}
           <option value="{{ c.viewer.id }}" {{ 'selected' if c.owner.id == c.viewer.id }}>Мій журнал</option>
         </select>
@@ -73,7 +73,7 @@
 </main>
 <div id="toast" class="toast" hidden></div>
 {% if c %}
-<script>
+<script nonce="{{ csp_nonce }}">
   /* header height — for sticky elements below it */
   (function () {
     var h = document.querySelector(".top");
@@ -82,7 +82,7 @@
   })();
 </script>
 {% endif %}
-<script src="/static/app.js?v=20"></script>
+<script nonce="{{ csp_nonce }}" src="/static/app.js?v=21"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

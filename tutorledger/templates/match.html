@@ -89,7 +89,7 @@
 </form>
 {% endif %}
 {% endblock %}
-{% block scripts %}<script>
+{% block scripts %}<script nonce="{{ csp_nonce }}">
 document.addEventListener("click", (ev) => {
   if (ev.target.closest("[data-check-all]")) {
     document.querySelectorAll('input[name="hide_ids"]').forEach((i) => { i.checked = true; });

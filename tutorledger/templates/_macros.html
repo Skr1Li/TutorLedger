@@ -144,7 +144,7 @@
     <span class="jpick-name">{{ current.name or current.email }}</span>
     {% else %}<span class="jpick-name">{{ all_label }}</span>{% endif %}
     {{ icon('updown', 'jpick-arrows') }}
-    <select name="uid" onchange="this.form.submit()" aria-label="Вчитель">
+    <select name="uid" data-autosubmit aria-label="Вчитель">
       {% if all_label %}<option value="0" {{ 'selected' if idx < 0 }}>{{ all_label }}</option>{% endif %}
       {% for x in teachers %}<option value="{{ x.id }}" {{ 'selected' if x.id == (current.id if current else 0) }}>{{ x.name or x.email }}</option>{% endfor %}
     </select>

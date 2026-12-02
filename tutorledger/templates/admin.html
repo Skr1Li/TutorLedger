@@ -75,7 +75,7 @@
   <input type="hidden" name="y" value="{{ y }}"><input type="hidden" name="m" value="{{ m }}">
   <input type="search" id="t-search" placeholder="Пошук вчителя…" aria-label="Пошук вчителя" autocomplete="off">
   <label class="ttools-sort">Сортувати
-    <select name="sort" onchange="this.form.submit()">
+    <select name="sort" data-autosubmit>
       {% for k, v in SORTS.items() %}<option value="{{ k }}" {{ 'selected' if k == sort }}>{{ v }}</option>{% endfor %}
     </select></label>
   <noscript><button class="btn ghost small">OK</button></noscript>
@@ -146,7 +146,7 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
   /* Teachers table: search by name or email and "show all" (without reloading) */
   (function () {
     var table = document.getElementById("t-table"), q = document.getElementById("t-search"), all = document.getElementById("t-all");

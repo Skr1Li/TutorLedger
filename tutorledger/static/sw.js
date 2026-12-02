@@ -1,7 +1,7 @@
 /* Service worker of «Журнал уроків»: pages open without internet (the last saved version).
    Marks made offline are queued by app.js. */
-const VERSION = "tl-v29";
-const STATIC = ["/static/app.css?v=28", "/static/app.js?v=20", "/static/icon.svg", "/static/icon-192.png",
+const VERSION = "tl-v30";
+const STATIC = ["/static/app.css?v=28", "/static/app.js?v=21", "/static/icon.svg", "/static/icon-192.png",
                 "/static/manifest.json", "/offline"];
 
 self.addEventListener("install", (event) => {
@@ -47,16 +47,19 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
-/* The saved copy of a page (or the /offline page), marked with window.TL_SAVED so app.js can say that it is
-   an old copy and reload the page once the server answers again. */
+/* The saved copy of a page (or the /offline page), marked with <meta name="tl-saved"> so app.js can say that it
+   is an old copy and reload the page once the server answers again. A marker, not a script: the copy keeps the
+   Content-Security-Policy it was saved with, and its nonce matches only the scripts that were on the page. */
 function saved(req) {
   return caches.match(req).then((hit) => hit || caches.match("/offline")).then((hit) => {
     if (!hit) {
       return new Response("Журнал зараз не відповідає. Спробуйте за кілька хвилин.",
         { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
     }
+    const headers = { "Content-Type": "text/html; charset=utf-8" };
+    const csp = hit.headers.get("Content-Security-Policy");
+    if (csp) headers["Content-Security-Policy"] = csp;
     return hit.text().then((html) => new Response(
-      html.replace("<head>", "<head><script>window.TL_SAVED = true;</" + "script>"),
-      { headers: { "Content-Type": "text/html; charset=utf-8" } }));
+      html.replace("<head>", '<head><meta name="tl-saved" content="1">'), { headers }));
   });
 }

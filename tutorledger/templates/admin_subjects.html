@@ -19,7 +19,7 @@
         <input class="grow" name="name" maxlength="60" value="{{ s.name }}" aria-label="Назва предмета" required>
         <button class="btn ghost small">Перейменувати</button>
       </form>
-      <form method="post" action="/admin" onsubmit="return confirm('Видалити предмет «{{ s.name }}»? Уроки з ним рахуватимуться за основним предметом вчителя.')">
+      <form method="post" action="/admin" data-confirm="Видалити предмет «{{ s.name }}»? Уроки з ним рахуватимуться за основним предметом вчителя.">
         <input type="hidden" name="action" value="subject_delete"><input type="hidden" name="subject_id" value="{{ s.id }}">
         <input type="hidden" name="back" value="/admin/subjects">
         <button class="link small">видалити</button>

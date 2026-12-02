@@ -115,6 +115,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             origin = request.headers.get("origin")
             if origin and origin != base_origin:
                 return JSONResponse({"error": "Невірне джерело запиту"}, status_code=403)
+        # Scripts run only from our own files or with this response's nonce (render() puts it on every inline
+        # <script>): even if some text ever slipped through unescaped, an injected script would not run.
+        # Inline event handlers (onclick=…) are not allowed at all — that behaviour lives in app.js.
+        nonce = secrets.token_urlsafe(16)
+        request.state.csp_nonce = nonce
         response = await call_next(request)
         h = response.headers
         h.setdefault("X-Content-Type-Options", "nosniff")
@@ -122,7 +127,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         h.setdefault("Referrer-Policy", "same-origin")
         h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         h.setdefault("Content-Security-Policy",
-                     "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
+                     f"script-src 'self' 'nonce-{nonce}'; frame-ancestors 'none'; base-uri 'self'; "
+                     "form-action 'self'; object-src 'none'")
         if hsts:
             h.setdefault("Strict-Transport-Security", "max-age=31536000")
         return response
@@ -224,7 +230,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     def render(request: Request, name: str, c: Ctx | None, **kw) -> HTMLResponse:
         return templates.TemplateResponse(request, name, {"c": c, "today": jobs.kyiv_now().date(),
-                                                          "notice": current_notice(), **kw})
+                                                          "notice": current_notice(),
+                                                          "csp_nonce": getattr(request.state, "csp_nonce", ""), **kw})
 
     def maybe_refresh_calendar(conn: sqlite3.Connection, c: Ctx, force: bool = False) -> str | None:
         user = c.owner

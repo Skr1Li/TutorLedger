@@ -1,5 +1,9 @@
 "use strict";
 
+/* The service worker marks a saved copy of a page with <meta name="tl-saved"> (an inline script would not run:
+   the Content-Security-Policy allows only scripts with the page's nonce). */
+if (document.querySelector('meta[name="tl-saved"]')) window.TL_SAVED = true;
+
 function toast(text) {
   const el = document.getElementById("toast");
   el.textContent = text;
@@ -48,6 +52,44 @@ document.addEventListener("click", (ev) => {
 document.addEventListener("DOMContentLoaded", () => {
   const dlg = document.getElementById("contact-sheet");
   if (dlg) dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });   // a tap on the backdrop
+});
+
+/* Behaviour that used to sit in inline attributes (onsubmit=…, onchange=…). The Content-Security-Policy runs no
+   inline handlers, so pages declare it with data- attributes and it is handled here:
+   data-confirm    — on a form: ask before sending it;
+   data-require    — on a form: send it only when this field has a value (e.g. a student is picked);
+   data-busy       — on a form: lock its button with this text while the page is being sent;
+   data-autosubmit — on a select: send its form as soon as the choice changes;
+   data-filter     — on a search field: hide the rows (this selector) whose data-key does not contain the text;
+   data-nav        — on a button: "back" or "reload".
+   Text in these attributes is data passed to confirm(), never code — unlike the old onsubmit="confirm('…')". */
+document.addEventListener("submit", (ev) => {
+  const form = ev.target;
+  const need = form.dataset.require;
+  if ((need && !form.elements[need]?.value) || (form.dataset.confirm && !confirm(form.dataset.confirm))) {
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    return;
+  }
+  if (form.dataset.busy) {
+    const btn = form.querySelector("button");
+    if (btn) { btn.disabled = true; btn.textContent = form.dataset.busy; }
+  }
+}, true);
+document.addEventListener("change", (ev) => {
+  const el = ev.target;
+  if (el.matches?.("[data-autosubmit]") && el.form) el.form.submit();
+});
+document.addEventListener("input", (ev) => {
+  const el = ev.target;
+  if (!el.matches?.("[data-filter]")) return;
+  const q = el.value.toLowerCase();
+  document.querySelectorAll(el.dataset.filter).forEach((r) => { r.hidden = !!q && !r.dataset.key.includes(q); });
+});
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest?.("[data-nav]");
+  if (b?.dataset.nav === "back") history.back();
+  else if (b?.dataset.nav === "reload") location.reload();
 });
 
 /* ---------------- Offline queue ----------------

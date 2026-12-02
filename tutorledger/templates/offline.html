@@ -6,7 +6,7 @@
     а позначки уроків збережуться й надішлються, коли з'явиться зв'язок.</p>
   <a class="btn primary big" href="/">До розкладу</a>
 </section>
-<script>
+<script nonce="{{ csp_nonce }}">
   /* online, but the journal does not answer — most likely it is being updated */
   if (navigator.onLine) {
     document.getElementById("off-title").textContent = "Журнал зараз не відповідає";

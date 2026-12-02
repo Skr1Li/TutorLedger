@@ -16,7 +16,7 @@
     {% for a in allow %}
     <li class="row">
       <span class="grow">{{ a.email }} <span class="chip">{{ 'адмін' if a.role == 'admin' else 'вчитель' }}</span></span>
-      <form method="post" action="/admin" onsubmit="return confirm('Забрати доступ?')">
+      <form method="post" action="/admin" data-confirm="Забрати доступ?">
         <input type="hidden" name="action" value="remove"><input type="hidden" name="email" value="{{ a.email }}">
         <input type="hidden" name="back" value="/admin/access">
         <button class="link small">забрати доступ</button>

@@ -13,12 +13,12 @@
     <a class="btn primary big" href="/auth/start">Увійти ще раз{{ icon('arrow-right') }}</a>
     {% endif %}
   {% elif mode == 'post' %}
-    <button class="btn primary big" type="button" onclick="history.back()">{{ icon('chevron-left') }}Повернутися й надіслати ще раз</button>
+    <button class="btn primary big" type="button" data-nav="back">{{ icon('chevron-left') }}Повернутися й надіслати ще раз</button>
     <p class="muted small">Зміни ще не збережено — поверніться на попередню сторінку і натисніть кнопку ще раз.</p>
   {% else %}
-    <button class="btn primary big" type="button" onclick="location.reload()">{{ icon('refresh') }}Спробувати ще раз</button>
+    <button class="btn primary big" type="button" data-nav="reload">{{ icon('refresh') }}Спробувати ще раз</button>
     <p class="muted small" id="busy-auto">Спробуємо самі через <span id="busy-n">10</span> с.</p>
-    <script>
+    <script nonce="{{ csp_nonce }}">
       (function () {
         var n = 10, el = document.getElementById("busy-n");
         var t = setInterval(function () { n -= 1; el.textContent = n; if (n <= 0) { clearInterval(t); location.reload(); } }, 1000);

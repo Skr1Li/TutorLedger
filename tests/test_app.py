@@ -452,12 +452,12 @@ def test_busy_database_shows_friendly_page(client, monkeypatch):
         raise sqlite3.OperationalError("database is locked")
     monkeypatch.setattr(sessions, "check", locked)
     r = client.get("/month")
-    assert r.status_code == 503 and "Сервер зараз зайнятий" in r.text and "location.reload()" in r.text
+    assert r.status_code == 503 and "Сервер зараз зайнятий" in r.text and 'data-nav="reload"' in r.text
     assert r.headers["retry-after"] == "5" and "Internal Server Error" not in r.text
     r = client.post("/api/mark", json={"event_id": "e1", "status": "done"})
     assert r.status_code == 503 and "зайнятий" in r.json()["error"]
     r = client.post("/settings", data={"action": "sheet_unlink"})
-    assert r.status_code == 503 and "history.back()" in r.text          # the form has to be sent again
+    assert r.status_code == 503 and 'data-nav="back"' in r.text        # the form has to be sent again
 
 
 def test_other_database_errors_are_not_hidden(client, monkeypatch):
@@ -546,7 +546,7 @@ def test_students_page_sends_children_for_the_picker_once(client):
         page = client.get("/students").text
         assert "datalist" not in page and page.count('id="children-data"') == 1
         return {d["name"]: d for d in json.loads(
-            re.search(r'<script type="application/json" id="children-data">(.*?)</script>', page).group(1))}
+            re.search(r'<script[^>]* id="children-data">(.*?)</script>', page).group(1))}
     assert picker() == {}                       # calendar names alone are not students yet
     client.post("/api/mark", json={"event_id": "e2", "status": "done"})
     assert picker()["Влада"]["who"] == "без ПІБ"   # had a lesson — a real student, not identified yet
@@ -686,3 +686,47 @@ def test_contact_book_reads_only_the_owners_children(client, tmp_path):
     client.post(f"/api/child/{anna['id']}", json={"contacts": [{"who": "Мама", "phone": "050 000 00 02"}]})
     assert anna["id"] in _contact_book(conn, anna["user_id"], [anna["id"]])
     assert _contact_book(conn, 1, [anna["id"]]) == {}          # another user's id: the child is not theirs
+
+
+INLINE_HANDLER = re.compile(r"<[a-zA-Z][^<>]*\son[a-z]+\s*=")
+
+
+def _scripts_carry_the_nonce(r) -> str:
+    """The page's CSP allows scripts only from our files or with its nonce — every <script> has that nonce,
+    and no tag has an inline handler (onclick=…), which no nonce can allow."""
+    assert r.status_code == 200, r.url
+    m = re.search(r"script-src 'self' 'nonce-([\w-]+)'", r.headers["content-security-policy"])
+    assert m, r.headers["content-security-policy"]
+    scripts = re.findall(r"<script\b[^>]*>", r.text)
+    assert scripts and all(f'nonce="{m.group(1)}"' in s for s in scripts), (r.url, scripts)
+    assert not INLINE_HANDLER.search(r.text), (r.url, INLINE_HANDLER.search(r.text).group(0))
+    return m.group(1)
+
+
+def test_csp_allows_only_nonce_scripts_on_every_page(client, tmp_path):
+    conn = connect(tmp_path / "tutorledger.sqlite3")
+    anna = conn.execute("SELECT id FROM children WHERE name='Анна 8 клас'").fetchone()["id"]
+    for path in ("/?d=2026-11-03", "/students", f"/students/child/{anna}", "/month?y=2026&m=11", "/settings",
+                 "/sessions", "/sheet", "/students/match", "/offline", "/privacy", "/login"):
+        _scripts_carry_the_nonce(client.get(path))
+    first = _scripts_carry_the_nonce(client.get("/students"))
+    assert first != _scripts_carry_the_nonce(client.get("/students"))         # a new nonce for every response
+    login_as(client, 1)
+    # a name with quotes used to land inside onsubmit="confirm('…')" and could break out of the JS string
+    client.post("/admin", data={"action": "subject_add", "name": "x');alert(1);('"})
+    for path in ("/admin?y=2026&m=11", "/admin/load?uid=2&y=2026&m=11", "/admin/teacher/2", "/admin/students",
+                 "/admin/subjects", "/admin/access", "/admin/log", "/?d=2026-11-03"):
+        _scripts_carry_the_nonce(client.get(path))
+    page = client.get("/admin/subjects").text
+    assert 'data-confirm="Видалити предмет «x&#39;);alert(1);(&#39;»' in page and "onsubmit" not in page
+
+
+def test_templates_have_no_inline_handlers_and_nonce_every_script():
+    """Also covers pages that are hard to reach in a test (the «server busy» page)."""
+    from pathlib import Path
+    import tutorledger
+    for f in sorted((Path(tutorledger.__file__).parent / "templates").glob("*.html")):
+        text = f.read_text(encoding="utf-8")
+        assert not INLINE_HANDLER.search(text), (f.name, INLINE_HANDLER.search(text).group(0))
+        for tag in re.findall(r"<script\b[^>]*>", text):
+            assert 'nonce="{{ csp_nonce }}"' in tag, (f.name, tag)

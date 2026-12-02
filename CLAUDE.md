@@ -102,6 +102,12 @@ e.g. Telegram — those sessions never came back on the server). Logins in one t
   /auth/* → "Увійти ще раз" or "Відкрити журнал"), /api/* gets JSON 503. Other OperationalErrors are re-raised.
   Responses are gzipped (GZipMiddleware). Never render per-card copies of long option lists: the students page
   sends "merge with…" lists once in <template> and app.js `fillLazySelect` copies them in when a card opens.
+- CSP (2026-12-02): `script-src 'self' 'nonce-…'`, a new nonce per response (`request.state.csp_nonce`, `render()`
+  passes `csp_nonce`). Every inline `<script>` needs `nonce="{{ csp_nonce }}"`; inline handlers (onclick=, onsubmit=…)
+  never run — use app.js's data attributes (`data-confirm`, `data-require`, `data-busy`, `data-autosubmit`,
+  `data-filter`, `data-nav`) or a listener in app.js. Never put template values into JS code in an attribute.
+  The service worker marks a saved copy with `<meta name="tl-saved">` (not a script) and keeps the cached CSP
+  header, whose nonce matches the saved page. `test_templates_have_no_inline_handlers_and_nonce_every_script` guards it.
 - `deploy/`: systemd units, timer, `install.sh` (→ /opt/tutorledger), cloudflared sample. `DEPLOY.md`.
 
 ## Real sheet layout (decided with the user: keep the center's existing form, not the original spec)

@@ -60,6 +60,6 @@
   </tbody>
 </table>
 </div>
-<script type="application/json" id="month-data">{{ copy_json|safe }}</script>
+<script nonce="{{ csp_nonce }}" type="application/json" id="month-data">{{ copy_json|safe }}</script>
 {% endblock %}
-{% block scripts %}<script>initMonthCopy();</script>{% endblock %}
+{% block scripts %}<script nonce="{{ csp_nonce }}">initMonthCopy();</script>{% endblock %}
