@@ -400,12 +400,14 @@ def teacher_grid(lessons: list[Lesson], year: int, month: int, today: date) -> d
             })
         rows.append({"child_id": ch.child_id, "name": name, "grade": ch.grade, "no_pib": not ch.full_name, "cells": row,
                      "hours": round(ch.hours_ind + ch.hours_grp, 2), "planned_hours": round(ch.planned_hours, 2),
-                     "amount": ch.amount, "planned_amount": ch.planned_amount})
+                     "amount": ch.amount, "planned_amount": ch.planned_amount,
+                     "parent_amount": round(ch.revenue, 2), "parent_planned": round(ch.revenue_planned, 2)})
     lessons_month = [l for l in lessons if (l.day.year, l.day.month) == (year, month)]
     return {
         "days": days, "rows": rows,
         "day_total": [fmt_hours(round(x, 2)) if x else "" for x in day_total],
         "earned": rep.earned, "planned": rep.planned,
+        "revenue": rep.revenue, "revenue_planned": rep.revenue_planned, "school": rep.school,
         "hours": round(sum(r["hours"] for r in rows), 2), "planned_hours": round(sum(r["planned_hours"] for r in rows), 2),
         "lessons": sum(1 for l in lessons_month if l.status != "cancelled"),
         "done": sum(1 for l in lessons_month if l.status == "done"),

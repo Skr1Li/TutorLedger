@@ -301,6 +301,8 @@ dialog form { padding: 18px; display: flex; flex-direction: column; gap: 11px; }
 .stat small.planned { color: var(--planned); }
 .stats.wide { grid-template-columns: repeat(4, 1fr); margin-bottom: 10px; }
 @media (max-width: 600px) { .stats.wide { grid-template-columns: repeat(2, 1fr); } }
+.stats.wide.five { grid-template-columns: repeat(5, 1fr); }
+@media (max-width: 900px) { .stats.wide.five { grid-template-columns: repeat(2, 1fr); } .stats.wide.five > :last-child { grid-column: 1 / -1; } }
 .payroll { border-left: 4px solid var(--primary); }
 .table-wrap { overflow-x: auto; }
 table.month { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--surface); border: 1px solid var(--line);

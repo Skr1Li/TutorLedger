@@ -15,11 +15,12 @@
 {% else %}
 {{ teacher_select(teachers, t, '/admin/load', '&y=' ~ y ~ '&m=' ~ m) }}
 
-<div class="stats wide">
+<div class="stats wide five">
   <div class="stat"><span>Учнів</span><b>{{ grid.rows|length }}</b><small>з уроками цього місяця</small></div>
   <div class="stat"><span>Уроків</span><b>{{ grid.lessons }}</b><small>проведено {{ grid.done }} · скасовано {{ grid.cancelled }}</small></div>
   <div class="stat"><span>Годин з учнями</span><b>{{ grid.hours|hours }}</b><small>група — з кожною дитиною, як у таблиці</small><small class="planned">+{{ grid.planned_hours|hours }} заплан.</small></div>
   <div class="stat"><span>ЗП вчителя</span><b>{{ grid.earned|money }} грн</b><small class="planned">+{{ grid.planned|money }} заплан.</small></div>
+  <div class="stat"><span>Оплата батьків</span><b>{{ grid.revenue|money }} грн</b><small>школі лишається {{ grid.school|money }} грн</small><small class="planned">+{{ grid.revenue_planned|money }} заплан.</small></div>
 </div>
 
 <h2>Місяць як у таблиці</h2>
@@ -37,7 +38,7 @@
   <thead><tr>
     <th class="nm" scope="col">Учень</th>
     {% for d in grid.days %}<th scope="col" class="dc{{ ' we' if d.weekend }}{{ ' now' if d.today }}">{{ d.d }}<small>{{ d.wd }}</small></th>{% endfor %}
-    <th class="tot" scope="col">Год</th><th class="tot" scope="col">ЗП, грн</th>
+    <th class="tot" scope="col">Год</th><th class="tot" scope="col">Батьки, грн</th><th class="tot" scope="col">ЗП, грн</th>
   </tr></thead>
   <tbody>
   {% for r in grid.rows %}
@@ -46,6 +47,7 @@
         {% if r.no_pib %}<span class="warn-text small" title="Дитину не зіставлено з рядком таблиці"> · без ПІБ</span>{% endif %}</th>
       {% for c in r.cells %}<td class="dc{{ ' we' if grid.days[loop.index0].weekend }}">{% if c %}<span class="c {{ c.cls }}" tabindex="0" data-tip="{{ c.tip }}" aria-label="{{ c.tip }}">{{ c.label }}</span>{% endif %}</td>{% endfor %}
       <td class="tot">{{ r.hours|hours }}{% if r.planned_hours %}<small class="planned">+{{ r.planned_hours|hours }}</small>{% endif %}</td>
+      <td class="tot">{{ r.parent_amount|money }}{% if r.parent_planned %}<small class="planned">+{{ r.parent_planned|money }}</small>{% endif %}</td>
       <td class="tot">{{ r.amount|money }}{% if r.planned_amount %}<small class="planned">+{{ r.planned_amount|money }}</small>{% endif %}</td>
     </tr>
   {% endfor %}
@@ -54,11 +56,13 @@
     <th class="nm" scope="row">Разом за день, год</th>
     {% for v in grid.day_total %}<td class="dc{{ ' we' if grid.days[loop.index0].weekend }}">{{ v }}</td>{% endfor %}
     <td class="tot">{{ grid.hours|hours }}{% if grid.planned_hours %}<small class="planned">+{{ grid.planned_hours|hours }}</small>{% endif %}</td>
+    <td class="tot">{{ grid.revenue|money }}{% if grid.revenue_planned %}<small class="planned">+{{ grid.revenue_planned|money }}</small>{% endif %}</td>
     <td class="tot">{{ grid.earned|money }}{% if grid.planned %}<small class="planned">+{{ grid.planned|money }}</small>{% endif %}</td>
   </tr></tfoot>
 </table>
 </div>
-<p class="muted small">Годин — проведені; <span class="planned">+блакитним</span> — ще не позначені уроки. ЗП — те, що отримує вчитель.
+<p class="muted small">Годин — проведені; <span class="planned">+блакитним</span> — ще не позначені уроки.
+  Батьки — сума до оплати за проведені уроки й пізні скасування. ЗП — те, що отримує вчитель.
   <a href="/admin/teacher/{{ t.id }}?y={{ y }}&m={{ m }}">Ставки й виплати вчителя</a></p>
 {% else %}
 <p class="muted">У цьому місяці уроків немає.</p>

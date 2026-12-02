@@ -390,9 +390,16 @@ def test_admin_load_page_and_teacher_grid(client, tmp_path):
     assert "grp" in cells["Дарина"][0]["cls"] and "late" in cells["Дарина"][0]["cls"]   # late cancellation by the family — paid
     assert "planned" in cells["Ірина"][0]["cls"] and cells["Ірина"][0]["label"] == "1,5"
     assert g["day_total"][2] == "1" and g["days"][3]["today"]
+    # what the parents pay: rate / (1 − share) per hour per child; default 250/150 with a 50% share → 500/300
+    rows = {r["name"]: r for r in g["rows"]}
+    assert rows["Анна 8 клас"]["parent_amount"] == 500 and rows["Дарина"]["parent_amount"] == 450
+    assert rows["Ірина"]["parent_amount"] == 0 and rows["Ірина"]["parent_planned"] == 750
+    assert g["revenue"] == 1400 and g["school"] == 700 and g["revenue_planned"] == 750
+    assert "Батьки, грн" not in client.get("/month?y=2026&m=11").text      # teachers never see parent sums
     login_as(client, 1)
     page = client.get("/admin/load?uid=2&y=2026&m=11").text
     assert 'class="lgrid"' in page and "Коли зайнятий вчитель" in page and "Людмила" in page
+    assert "Батьки, грн" in page and "Оплата батьків" in page and "школі лишається 700 грн" in page
 
 
 def test_admin_attention_rooms_payroll_and_log(client, tmp_path):
