@@ -1,5 +1,6 @@
 {% from "_icons.html" import icon %}
-{% macro lesson_card(l, c, now, prep=False) -%}
+{% macro lesson_card(l, c, now, prep=False, book=None) -%}
+{% set reach = l.members|map(attribute='child_id')|select('in', book)|list if book else [] %}
 <article class="lesson {{ l.status or 'todo' }}{% if l.end < now and not l.status %} overdue{% endif %}" style="--c: {{ l.color }}" data-id="{{ l.event_id }}">
   <div class="time">{{ l.start.strftime('%H:%M') }}<small>{{ l.end.strftime('%H:%M') }}</small></div>
   <div class="body">
@@ -36,10 +37,11 @@
       {% if l.status and l.changed_by and l.changed_by != c.owner.email %}<span class="chip">{{ 'скасував' if l.status == 'cancelled' else 'позначив' }} адмін</span>{% endif %}
       <span class="muted small">{{ l.display_hours|hours }} год{% if l.paid_members() %} · {{ l.amount|money }} грн{% endif %}</span>
     </div>
-    {% if l.meet_url or l.board_url %}
+    {% if l.meet_url or l.board_url or reach %}
     <div class="links">
       {% if l.meet_url %}<a class="btn ghost small" href="{{ l.meet_url }}" target="_blank" rel="noopener">{{ icon('video') }}Заняття</a>{% endif %}
       {% if l.board_url %}<a class="btn ghost small" href="{{ l.board_url }}" target="_blank" rel="noopener">{{ icon('board') }}Дошка</a>{% endif %}
+      {% if reach %}{{ contact_button(reach) }}{% endif %}
     </div>
     {% endif %}
   </div>
@@ -164,4 +166,63 @@
   <a {% if active == 'access' %}class="on" {% endif %}href="/admin/access">Доступ</a>
   <a {% if active == 'log' %}class="on" {% endif %}href="/admin/log">Журнал змін</a>
 </nav>
+{%- endmacro %}
+
+
+{#- Contacts (contacts.py builds every link). `book` = {child_id: {"name", "people"}} for children with contacts. -#}
+{% macro contact_people(people) -%}
+{% for p in people %}
+<div class="ct-person">
+  <div class="ct-who">{{ p.title }}</div>
+  {% if p.actions %}<div class="ct-actions">
+    {% for a in p.actions %}<a class="btn {{ 'primary' if a.kind == 'phone' else 'ghost' }} small ct-{{ a.kind }}" href="{{ a.href }}"
+       {%- if a.href.startswith('https:') %} target="_blank" rel="noopener noreferrer"{% endif %}>
+      {%- if a.kind == 'phone' %}{{ icon('call') }}{% elif a.kind != 'other' %}{{ icon('message') }}{% else %}{{ icon('link') }}{% endif %}{{ a.label }}</a>{% endfor %}
+  </div>{% endif %}
+  {% for n in p.notes %}<div class="muted small">{{ n }}</div>{% endfor %}
+</div>
+{% endfor %}
+{%- endmacro %}
+
+{% macro contact_button(ids, label="Зв'язатися", cls='btn ghost small') -%}
+<button type="button" class="{{ cls }}" data-contact="{{ ids|join(',') }}" title="Зв'язатися з учнем або батьками"
+  {%- if not label %} aria-label="Зв'язатися з учнем або батьками"{% endif %}>{{ icon('message') }}{{ label }}</button>
+{%- endmacro %}
+
+{#- One dialog per page; every child's contacts once, in a <template> (a button copies the ones it needs). -#}
+{% macro contact_sheet(book) -%}
+{% for cid, e in book.items() %}<template id="ct-{{ cid }}"><section class="ct-child"><h4>{{ e.name }}</h4>{{ contact_people(e.people) }}</section></template>
+{% endfor %}
+<dialog id="contact-sheet" aria-labelledby="contact-sheet-title">
+  <form method="dialog">
+    <h3 id="contact-sheet-title">Зв'язатися</h3>
+    <div id="contact-sheet-body" class="ct-body"></div>
+    <div class="dialog-actions"><button class="btn ghost" value="close">Закрити</button></div>
+  </form>
+</dialog>
+{%- endmacro %}
+
+{#- One contact in the profile form. Fields are saved together as the list (app.js, data-ct). -#}
+{% macro contact_editor(ct, editable, who_options) -%}
+{% set dis = '' if editable else 'disabled' %}
+<div class="ct-edit" data-contact-card>
+  <div class="row">
+    <label class="field">Хто<select data-ct="who" {{ dis }}>
+      {% for w in who_options %}<option {{ 'selected' if w == (ct.who or 'Мама') }}>{{ w }}</option>{% endfor %}
+      {% if ct.who and ct.who not in who_options %}<option selected>{{ ct.who }}</option>{% endif %}
+    </select></label>
+    <label class="field grow">Ім'я<input data-ct="name" value="{{ ct.name }}" placeholder="напр. Олена" {{ dis }}></label>
+  </div>
+  <label class="field">Телефон<input type="tel" data-ct="phone" value="{{ ct.phone }}" placeholder="050 123 45 67" {{ dis }}></label>
+  <div class="ct-grid">
+    <label class="field">Viber<input type="tel" data-ct="viber" value="{{ ct.viber }}" placeholder="номер" {{ dis }}></label>
+    <label class="field">Telegram<input data-ct="telegram" value="{{ ct.telegram }}" placeholder="@нік або номер" autocapitalize="off" {{ dis }}></label>
+    <label class="field">WhatsApp<input type="tel" data-ct="whatsapp" value="{{ ct.whatsapp }}" placeholder="номер" {{ dis }}></label>
+    <label class="field">Signal<input data-ct="signal" value="{{ ct.signal }}" placeholder="номер або посилання" autocapitalize="off" {{ dis }}></label>
+    <label class="field">Instagram<input data-ct="instagram" value="{{ ct.instagram }}" placeholder="@нік або посилання" autocapitalize="off" {{ dis }}></label>
+    <label class="field">Facebook / Messenger<input data-ct="facebook" value="{{ ct.facebook }}" placeholder="посилання на профіль" autocapitalize="off" {{ dis }}></label>
+    <label class="field wide">Інше посилання<input type="url" data-ct="other" value="{{ ct.other }}" placeholder="https://…" {{ dis }}></label>
+  </div>
+  {% if editable %}<button type="button" class="link small" data-contact-remove>прибрати контакт</button>{% endif %}
+</div>
 {%- endmacro %}

@@ -35,6 +35,21 @@ document.addEventListener("DOMContentLoaded", () => {
   if (note && (window.TelegramWebviewProxy || window.TelegramWebview)) note.hidden = false;
 });
 
+/* «Зв'язатися»: each child's contacts are on the page once, in <template id="ct-N"> (schedule, admin grid);
+   the button copies the ones it needs into the shared dialog. Links are built on the server (contacts.py). */
+document.addEventListener("click", (ev) => {
+  const btn = ev.target.closest?.("[data-contact]");
+  const dlg = document.getElementById("contact-sheet");
+  if (!btn || !dlg) return;
+  const parts = btn.dataset.contact.split(",").map((id) => document.getElementById("ct-" + id)).filter(Boolean);
+  document.getElementById("contact-sheet-body").replaceChildren(...parts.map((t) => t.content.cloneNode(true)));
+  dlg.showModal();
+});
+document.addEventListener("DOMContentLoaded", () => {
+  const dlg = document.getElementById("contact-sheet");
+  if (dlg) dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });   // a tap on the backdrop
+});
+
 /* ---------------- Offline queue ----------------
    Without internet, lesson marks are stored on the phone and sent as soon as
    the connection is back. Other changes (students, settings) need the network. */
@@ -586,7 +601,37 @@ function initStudents() {
       const cid = el.closest("[data-child-id]").dataset.childId;
       post(`/api/child/${cid}`, { [el.dataset.cfield]: el.value }, false);
     }
+    if (el.dataset.ct && el.closest("[data-contacts]")) saveContacts();
   });
+
+  /* Contacts in the profile: any change saves the whole list (the server drops empty contacts) */
+  const ctBox = document.querySelector("[data-contacts]");
+  function saveContacts() {
+    const cid = ctBox.closest("[data-child-id]").dataset.childId;
+    const list = [...ctBox.querySelectorAll("[data-contact-card]")].map((card) => {
+      const c = {};
+      card.querySelectorAll("[data-ct]").forEach((f) => { c[f.dataset.ct] = f.value.trim(); });
+      return c;
+    });
+    post(`/api/child/${cid}`, { contacts: list }, false);
+  }
+  if (ctBox) {
+    ctBox.addEventListener("click", (ev) => {
+      if (ev.target.closest("[data-contact-add]")) {
+        const card = document.getElementById("contact-new").content.firstElementChild.cloneNode(true);
+        ev.target.closest("[data-contact-add]").before(card);
+        card.querySelector('[data-ct="name"]').focus();
+        return;
+      }
+      const rm = ev.target.closest("[data-contact-remove]");
+      if (!rm) return;
+      const card = rm.closest("[data-contact-card]");
+      const filled = [...card.querySelectorAll("input[data-ct]")].some((f) => f.value.trim());
+      if (filled && !confirm("Прибрати цей контакт?")) return;
+      card.remove();
+      if (filled) saveContacts();
+    });
+  }
 
   document.addEventListener("click", (ev) => {
     const el = ev.target;
