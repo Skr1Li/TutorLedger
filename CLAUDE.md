@@ -29,13 +29,24 @@ children merged via `merge_children`). Visibility (decided): another teacher's s
 shared student — own lessons only, other subjects as chips (`other_teachers`). Migration links existing children
 with ПІБ once (when the column is added). Rules must stay generic — no tuning to one teacher's way of writing titles.
 
+## Contacts (contacts.py, 2026-12-02)
+Profile field `contacts` = JSON list [{who, name, phone, viber, telegram, whatsapp, signal, instagram, facebook, other}],
+part of `school.SHARED` (replaced parent_name/parent_phone; those columns stay only as the source of the one-time
+move into the first contact). Any teacher of the child sees and edits it; `school.merge`/`merge_children` join lists
+(`contacts.union`, same normalized phone = same contact). `contacts.py` is the ONLY place that builds hrefs (tel:,
+viber:, https: from parsed parts; unknown text stays a note, never a link); local numbers get `DEFAULT_CC` (+380).
+«Зв'язатися»: child page (inline), lesson card in the schedule and the admin month grid — each page renders
+`<template id="ct-N">` once per child (`app._contact_book`) and one `<dialog id="contact-sheet">`; the child's own
+contact («Учень») goes first. Messenger links can only be checked on a real phone (the pane opens none of them).
+
 ## Admin panel (stats.py + templates/admin*.html)
 - /admin: KPIs, "Потребує уваги" (`attention`: unmarked past lessons per teacher, students gone ≥14 days with no
   lessons ahead, ≥2 cancellations/absences in 30 days), teachers table + payroll CSV (/admin/payroll.csv, sums only,
   no bank details), "Коли зайнятий центр" heatmap (`heat_view`: lessons per WEEK, grid transposes on phones).
   A rooms/double-booking report existed and was removed at the user's request (2026-11-30) — see git history.
 - /admin/load: one teacher's month like the sheet tab (`teacher_grid`, same counting rules as sheets.build_desired)
-  + their heatmap. Wide container (`main.wide`). Colors --s1/--s2 (validated blue/orange).
+  + their heatmap. Column «Батьки, грн» = what the parents pay (parent price × hours, `ChildMonth.revenue`), card
+  «Оплата батьків» with the school's share; teachers never see parent sums. Wide container (`main.wide`). Colors --s1/--s2 (validated blue/orange).
 - /admin/log: `mark_log` written by `save_mark` only when something actually changed (fields listed in `what`).
 - Built for ~30+ teachers: `teacher_select` macro (pill + native select + ‹ › + "5 з 30") instead of chips; teachers
   table has search (client-side) + `?sort=` (stats.TEACHER_SORTS), shows 10 rows then "Показати всіх"; attention
