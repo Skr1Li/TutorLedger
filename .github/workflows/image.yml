@@ -1,6 +1,8 @@
 # Builds the server image (linux/amd64) on GitHub and pushes it to GitHub Container Registry, so the
 # flash-drive server only pulls the changed layers instead of building on its slow disk (~20 min per build).
 # Pull requests: build only, nothing is pushed. Pushes to main: push :latest and :sha-<short commit>.
+# Every pull request builds (no paths filter): `build` is a required check on main, and a PR whose check never
+# runs could not be merged. Docs-only PRs are cheap: *.md is in .dockerignore, so every layer comes from cache.
 # The layer cache (type=gha) keeps the pip layer byte-identical between builds, so a code-only change
 # makes the server download well under 1 MB.
 name: image
@@ -15,12 +17,6 @@ on:
       - tutorledger/**
       - .github/workflows/image.yml
   pull_request:
-    paths:
-      - Dockerfile
-      - .dockerignore
-      - requirements.lock
-      - tutorledger/**
-      - .github/workflows/image.yml
   workflow_dispatch:
 
 permissions:

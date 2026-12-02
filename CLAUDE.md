@@ -87,7 +87,9 @@ e.g. Telegram — those sessions never came back on the server). Logins in one t
   `deploy/tailscale-serve.json`, app in its netns on 127.0.0.1:8000, scheduler). Secrets: `.env`, `tailscale.env`.
   The image is built by GitHub Actions (`.github/workflows/image.yml`: linux/amd64, gha layer cache so the pip layer
   stays byte-identical, PRs build only) → `ghcr.io/skr1li/tutorledger:latest` + `:sha-<short>`; the server only pulls
-  (package must be public). Base image pinned by digest in the Dockerfile — bump it deliberately (a new base = the
+  (package must be public). `main` is protected by the ruleset «main» (2026-12-02): no force push or deletion, linear
+  history, check `build` required — so every PR builds (no paths filter on `pull_request`) and changes reach `main`
+  only through a PR; admins may bypass only when merging a PR. Base image pinned by digest in the Dockerfile — bump it deliberately (a new base = the
   flash downloads ~120 MB). `JOURNAL_IMAGE` in `.env` overrides the tag (rollback); `build: .` stays as a fallback.
   Image installs `requirements.lock` (pip, hashes) — after changing deps regenerate it:
   `uv export --frozen --no-dev --no-emit-project --format requirements-txt -o requirements.lock`.
