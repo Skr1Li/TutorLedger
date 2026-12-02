@@ -43,6 +43,8 @@ contact («Учень») goes first. Messenger links can only be checked on a re
 - /admin: KPIs, "Потребує уваги" (`attention`: unmarked past lessons per teacher, students gone ≥14 days with no
   lessons ahead, ≥2 cancellations/absences in 30 days), teachers table + payroll CSV (/admin/payroll.csv, sums only,
   no bank details), "Коли зайнятий центр" heatmap (`heat_view`: lessons per WEEK, grid transposes on phones).
+  Every CSV (payroll, /month/export) writes text cells through `app._csv_text`: text starting with = + - @ gets a
+  leading ' so Excel shows it as text (CSV formula injection; found in the 2026-12-02 security audit).
   A rooms/double-booking report existed and was removed at the user's request (2026-11-30) — see git history.
 - /admin/load: one teacher's month like the sheet tab (`teacher_grid`, same counting rules as sheets.build_desired)
   + their heatmap. Column «Батьки, грн» = what the parents pay (parent price × hours, `ChildMonth.revenue`), card
