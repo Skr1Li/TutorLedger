@@ -137,7 +137,8 @@ def test_lesson_fields_and_late_cancel(client):
 
 
 def test_trial_status(client):
-    r = client.post("/api/child/1", json={"status": "trial", "parent_phone": "050 000 0000", "goals": "НМТ"})
+    r = client.post("/api/child/1", json={"status": "trial", "contacts": [{"who": "Мама", "phone": "050 000 0000"}],
+                                          "goals": "НМТ"})
     assert r.status_code == 200
     page = client.get("/students/child/1").text
     assert "Став постійним учнем" in page and "050 000 0000" in page
@@ -630,3 +631,32 @@ def test_teacher_with_one_subject_sees_no_subject_controls(client):
     week = client.get("/?d=2026-11-03").text
     assert 'name="subject"' not in week and "chip subj" not in week
     assert 'data-field="subject"' not in client.get("/students").text
+
+
+def test_contacts_in_profile_schedule_and_admin_grid(client, tmp_path):
+    conn = connect(tmp_path / "tutorledger.sqlite3")
+    ids = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM children")}
+    anna, daryna = ids["Анна 8 клас"], ids["Дарина"]
+    r = client.post(f"/api/child/{anna}", json={"contacts": [
+        {"who": "Мама", "name": "Олена", "phone": "050 000 00 02", "viber": "050 000 00 02", "evil": "x"},
+        {"who": "Учень", "telegram": "@anna_demo", "other": "javascript:alert(1)"},
+        {"who": "Тато"}]})                                       # nothing but «who» — dropped
+    assert r.status_code == 200
+    saved = json.loads(conn.execute("SELECT contacts FROM children WHERE id=?", (anna,)).fetchone()[0])
+    assert [c["who"] for c in saved] == ["Мама", "Учень"] and "evil" not in saved[0]
+    page = client.get(f"/students/child/{anna}").text
+    assert 'href="tel:+380500000002"' in page and 'href="viber://chat?number=%2B380500000002"' in page
+    assert 'href="https://t.me/anna_demo"' in page and 'href="javascript' not in page
+    assert "Інше посилання: javascript:alert(1)" in page            # kept as text, never as a link
+    assert page.index("Учень") < page.index("Мама · Олена")       # the child's own contact first
+    assert 'data-ct="telegram" value="@anna_demo"' in page and 'id="contact-new"' in page
+    assert "Контакти не вказано" in client.get(f"/students/child/{daryna}").text
+    # schedule: the card has the button, the contacts are on the page once
+    week = client.get("/?d=2026-11-03").text
+    assert f'data-contact="{anna}"' in week and week.count(f'id="ct-{anna}"') == 1
+    assert f'id="ct-{daryna}"' not in week and 'id="contact-sheet"' in week
+    # admin grid: an icon next to the child's name
+    client.post("/api/mark", json={"event_id": "e1", "status": "done"})
+    login_as(client, 1)
+    grid = client.get("/admin/load?uid=2&y=2026&m=11").text
+    assert f'data-contact="{anna}"' in grid and grid.count(f'id="ct-{anna}"') == 1

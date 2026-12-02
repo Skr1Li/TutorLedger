@@ -21,7 +21,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import calendars as cals_mod
-from . import crypto, google, jobs, matching, school, sessions, stats
+from . import contacts, crypto, google, jobs, matching, school, sessions, stats
 from .config import DEFAULT_RATE_GRP, DEFAULT_RATE_IND, KYIV, Settings, load_settings
 from .db import connect, init_db, keep_wal, tx
 from .ledger import (
@@ -382,7 +382,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             last_report = conn.execute(
                 "SELECT * FROM sync_log WHERE user_id=? AND kind='sheet' ORDER BY id DESC LIMIT 1", (c.owner["id"],)
             ).fetchone()
-            return render(request, "schedule.html", c, view=view, days=days, label=label,
+            book = _contact_book(conn, (m.child_id for l in lessons + todays for m in l.members))
+            return render(request, "schedule.html", c, view=view, days=days, label=label, book=book,
                           subjects=teacher_subjects(conn, c.owner["id"]),
                           prev_d=prev_d, next_d=next_d, first=first, warning=warning, now=now,
                           anchor=anchor, last_report=_report(last_report),
@@ -565,13 +566,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 fields = {}
                 if "goals" in body:
                     fields["goals"] = str(body["goals"]).strip()[:2000]
-                for f in ("full_name", "grade", "name", "school", "parent_name", "parent_phone", "level"):
+                for f in ("full_name", "grade", "name", "school", "level"):
                     if f in body:
                         val = " ".join(str(body[f]).split())[:200]
                         if f == "name" and not val:
                             continue
                         fields[f] = val
-                # full name, grade, school and parents are the school student's — every teacher sees the change
+                if "contacts" in body:
+                    fields["contacts"] = contacts.dumps(contacts.clean(body["contacts"]))
+                # full name, grade, school and contacts are the school student's — every teacher sees the change
                 school.update_child(conn, child_id, fields)
             return {"ok": True}
         finally:
@@ -719,7 +722,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 past = [(l, m) for l, m in past if (l.day.year, l.day.month) == sel]
             summary = stats.child_summary(past)
             sid = school.resolve(conn, ch["student_id"]) if ch["student_id"] else None
+            cts = contacts.load(ch["contacts"])
             return render(request, "child.html", c, child=ch, upcoming=upcoming, past=past, student_id=sid,
+                          contacts_list=contacts.ordered(cts), people=contacts.people(cts), WHO=contacts.WHO,
                           others=school.other_teachers(conn, sid, c.owner["id"]),
                           months=[(f"{y}-{mo:02d}", f"{MONTHS[mo - 1]} {y}") for y, mo in months],
                           period=f"{sel[0]}-{sel[1]:02d}" if sel else "", summary=summary)
@@ -962,7 +967,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 lessons = load_lessons(conn, t, start, end)
                 grid = stats.teacher_grid(lessons, y, m, jobs.kyiv_now().date())
                 hv = stats.heat_view(stats.heat_counts(lessons), y, m)
-            return render(request, "admin_load.html", c, teachers=teachers, t=t, grid=grid, hv=hv, y=y, m=m,
+            book = _contact_book(conn, (r["child_id"] for r in grid["rows"])) if grid else {}
+            return render(request, "admin_load.html", c, teachers=teachers, t=t, grid=grid, hv=hv, y=y, m=m, book=book,
                           prev=add_months(y, m, -1), nxt=add_months(y, m, 1))
         finally:
             conn.close()
@@ -1394,3 +1400,17 @@ def _lesson_json(l) -> dict:
                  "next_plan": prev.next_plan,
                  "reports": [{"name": m.name, "report": m.report} for m in prev.reports]} if prev else None,
     }
+
+
+def _contact_book(conn: sqlite3.Connection, child_ids) -> dict[int, dict]:
+    """{child_id: {"name", "people"}} for the children that have contacts — for the «Зв'язатися» sheet."""
+    ids = sorted({int(i) for i in child_ids})
+    book = {}
+    for i in range(0, len(ids), 500):
+        part = ids[i:i + 500]
+        for r in conn.execute(f"SELECT id, name, full_name, contacts FROM children WHERE id IN ({','.join('?' * len(part))})"
+                              " AND contacts<>'[]'", part):
+            people = contacts.people(contacts.load(r["contacts"]))
+            if people:
+                book[r["id"]] = {"name": r["full_name"] or r["name"], "people": people}
+    return book

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "_macros.html" import lesson_card, report_box %}
+{% from "_macros.html" import lesson_card, report_box, contact_sheet %}
 {% block content %}
 {% if warning %}<div class="banner warn">{{ warning }}</div>{% endif %}
 {% if not c.owner.calendar_id %}
@@ -10,7 +10,7 @@
 <section class="first">
   <div class="first-label">Сьогодні першим</div>
   {% if first %}
-    {{ lesson_card(first, c, now, prep=True) }}
+    {{ lesson_card(first, c, now, prep=True, book=book) }}
   {% else %}
     <p class="muted">На сьогодні уроків більше немає.</p>
   {% endif %}
@@ -41,12 +41,13 @@
       {%- set off = items|length - active|length %}
       <span class="muted small">{{ active|sum(attribute='display_hours')|hours }} год, {{ active|length }} ур.
         {%- if off %} · {{ off }} скас.{% endif %}</span>{% endif %}</h3>
-    {% for l in items %}{{ lesson_card(l, c, now) }}{% else %}<p class="muted small empty">Без уроків</p>{% endfor %}
+    {% for l in items %}{{ lesson_card(l, c, now, book=book) }}{% else %}<p class="muted small empty">Без уроків</p>{% endfor %}
   </section>
   {% endif %}
 {% endfor %}
 </div>
 
+{{ contact_sheet(book) }}
 <dialog id="mark">
   <form method="dialog" id="mark-form">
     <h3 id="mark-title"></h3>

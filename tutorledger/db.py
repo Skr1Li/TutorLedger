@@ -236,7 +236,20 @@ COLUMNS = [
     ("titles", "subject_id", "INTEGER"),            # NULL — the teacher's main subject
     ("marks", "subject_id", "INTEGER"),             # NULL — the title's subject
     ("children", "student_id", "INTEGER"),          # the school student (school.py); NULL — not identified yet
+    # JSON list of how to reach the child and the family (contacts.py); replaces parent_name/parent_phone, which
+    # are kept only as the source of the one-time move below
+    ("children", "contacts", "TEXT NOT NULL DEFAULT '[]'"),
+    ("students", "contacts", "TEXT NOT NULL DEFAULT '[]'"),
 ]
+
+
+def _move_parent_fields(conn: sqlite3.Connection, table: str) -> None:
+    """Once: the old «ПІБ батьків» / «Телефон батьків» become the first contact."""
+    from .contacts import dumps
+    for r in conn.execute(f"SELECT id, parent_name, parent_phone FROM {table} "
+                          "WHERE parent_name<>'' OR parent_phone<>''").fetchall():
+        c = {"who": "Батьки", "name": r["parent_name"].strip(), "phone": r["parent_phone"].strip()}
+        conn.execute(f"UPDATE {table} SET contacts=? WHERE id=?", (dumps([c]), r["id"]))
 
 
 def migrate(conn: sqlite3.Connection) -> None:
@@ -251,6 +264,15 @@ def migrate(conn: sqlite3.Connection) -> None:
                 # the web server and the scheduler start together — the other process may have just added the column
                 if "duplicate column" not in str(e):
                     raise
+    for table in ("children", "students"):
+        if (table, "contacts") in added:
+            conn.execute("BEGIN")
+            try:
+                _move_parent_fields(conn, table)
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
+            conn.execute("COMMIT")
     if ("children", "student_id") in added:
         # once, in the process that added the column: children that already have a full name become school
         # students; the same full name at different teachers becomes one student

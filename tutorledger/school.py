@@ -15,9 +15,14 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass, field
 
+from . import contacts
 from .titles import normalize
 
-SHARED = ("full_name", "grade", "school", "parent_name", "parent_phone")
+SHARED = ("full_name", "grade", "school", "contacts")    # contacts: JSON list (contacts.py)
+
+
+def _empty(value) -> bool:
+    return not value or value == "[]"
 
 
 def _student(conn: sqlite3.Connection, student_id: int | None) -> sqlite3.Row | None:
@@ -58,7 +63,7 @@ def _fill_from_child(conn: sqlite3.Connection, student_id: int, ch: sqlite3.Row)
     """Fields the student does not have yet are taken from the child (nothing is overwritten)."""
     s = conn.execute("SELECT * FROM students WHERE id=?", (student_id,)).fetchone()
     for f in SHARED:
-        if not s[f] and ch[f]:
+        if _empty(s[f]) and not _empty(ch[f]):
             conn.execute(f"UPDATE students SET {f}=? WHERE id=?", (ch[f], student_id))
     if not s["name"] and ch["name"]:
         conn.execute("UPDATE students SET name=? WHERE id=?", (ch["name"], student_id))
@@ -121,6 +126,17 @@ def update_child(conn: sqlite3.Connection, child_id: int, fields: dict[str, str]
         link(conn, child_id)
 
 
+def add_contacts(conn: sqlite3.Connection, student_id: int, items: list[dict]) -> None:
+    """Adds contacts the student does not have yet (and copies them to every teacher's child)."""
+    student_id = resolve(conn, student_id)
+    if not student_id:
+        return
+    s = conn.execute("SELECT contacts FROM students WHERE id=?", (student_id,)).fetchone()
+    conn.execute("UPDATE students SET contacts=? WHERE id=?",
+                 (contacts.dumps(contacts.union(contacts.load(s["contacts"]), items)), student_id))
+    pull(conn, student_id)
+
+
 def child_for(conn: sqlite3.Connection, user_id: int, student_id: int) -> int:
     """This teacher's child for a school student; created (linked) if the teacher has none yet."""
     student_id = resolve(conn, student_id)
@@ -137,7 +153,8 @@ def child_for(conn: sqlite3.Connection, user_id: int, student_id: int) -> int:
 
 def merge(conn: sqlite3.Connection, keep_id: int, drop_id: int) -> None:
     """The admin found that two students are one child: `drop` joins `keep`. Its empty fields are filled from
-    `drop`, every teacher's child points to `keep`, and a teacher who had both gets them merged into one."""
+    `drop`, contacts are joined, every teacher's child points to `keep`, and a teacher who had both gets them
+    merged into one."""
     from .ledger import merge_children
 
     keep_id, drop_id = resolve(conn, keep_id), resolve(conn, drop_id)
@@ -146,8 +163,10 @@ def merge(conn: sqlite3.Connection, keep_id: int, drop_id: int) -> None:
     keep = conn.execute("SELECT * FROM students WHERE id=?", (keep_id,)).fetchone()
     drop = conn.execute("SELECT * FROM students WHERE id=?", (drop_id,)).fetchone()
     for f in (*SHARED, "name"):
-        if not keep[f] and drop[f]:
+        if _empty(keep[f]) and not _empty(drop[f]):
             conn.execute(f"UPDATE students SET {f}=? WHERE id=?", (drop[f], keep_id))
+    both = contacts.union(contacts.load(keep["contacts"]), contacts.load(drop["contacts"]))
+    conn.execute("UPDATE students SET contacts=? WHERE id=?", (contacts.dumps(both), keep_id))
     conn.execute("UPDATE children SET student_id=? WHERE student_id=?", (keep_id, drop_id))
     conn.execute("UPDATE students SET merged_into=? WHERE id=? OR merged_into=?", (keep_id, drop_id, drop_id))
     for r in conn.execute("""SELECT user_id, GROUP_CONCAT(id) AS ids FROM children WHERE student_id=?

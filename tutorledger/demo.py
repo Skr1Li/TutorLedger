@@ -5,6 +5,7 @@ All names, phone numbers and payout details here are made up.
 """
 from __future__ import annotations
 
+import json
 import random
 import sqlite3
 from datetime import date, datetime, time, timedelta, timezone
@@ -151,8 +152,9 @@ def seed(conn: sqlite3.Connection, today: date, secret: str, teachers: int = 2) 
     t2 = conn.execute("SELECT id FROM users WHERE email=?", (TUTOR2_EMAIL,)).fetchone()["id"]
     # Ліза became a regular student after her trial — for the conversion stats
     conn.execute("UPDATE children SET status='regular', goals='Підтягнути алгебру' WHERE name='Ліза'")
-    conn.execute("UPDATE children SET level='Слабка база з дробів', goals='Не відставати від класу', "
-                 "parent_name='Бондар Ірина', parent_phone='050 000 00 01' WHERE name='Олег'")
+    conn.execute("UPDATE children SET level='Слабка база з дробів', goals='Не відставати від класу', contacts=? "
+                 "WHERE name='Олег'", (json.dumps([{"who": "Мама", "name": "Ірина", "phone": "050 000 00 01",
+                                                   "viber": "050 000 00 01"}], ensure_ascii=False),))
     # Payouts for the previous month: the first teacher in full, the second in part
     py, pm = add_months(today.year, today.month, -1)
     from .stats import payroll
@@ -274,12 +276,21 @@ def _add_extra_teacher(conn: sqlite3.Connection, i: int, today: date) -> None:
     _mark_past(conn, user["id"], today)
 
 
+DEMO_CONTACTS = [
+    {"who": "Мама", "name": "Олена", "phone": "050 000 00 02", "viber": "050 000 00 02", "telegram": "@demo_olena"},
+    {"who": "Тато", "name": "Ігор", "phone": "067 000 00 03", "whatsapp": "067 000 00 03",
+     "facebook": "https://www.facebook.com/profile.php?id=100000000000003"},
+    {"who": "Учень", "telegram": "@demo_daryna", "instagram": "@demo.daryna"},
+]
+
+
 def _fill_children(conn: sqlite3.Connection, user_id: int) -> None:
     for name, (pib, grade) in PIB.items():
         conn.execute("UPDATE children SET full_name=?, grade=? WHERE user_id=? AND name=?",
                      (pib, grade, user_id, name))
-    conn.execute("UPDATE children SET school='Ліцей №1', parent_name='Петренко Олена', parent_phone='050 000 00 02' "
-                 "WHERE user_id=? AND name='Дарина'", (user_id,))
+    # fictional contacts: the child herself and both parents, with different messengers
+    conn.execute("UPDATE children SET school='Ліцей №1', contacts=? WHERE user_id=? AND name='Дарина'",
+                 (json.dumps(DEMO_CONTACTS, ensure_ascii=False), user_id))
 
 
 def _mark_past(conn: sqlite3.Connection, user_id: int, today: date) -> None:

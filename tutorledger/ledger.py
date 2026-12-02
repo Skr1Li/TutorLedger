@@ -114,12 +114,18 @@ def merge_children(conn: sqlite3.Connection, user_id: int, source_id: int, targe
     dst = conn.execute("SELECT * FROM children WHERE id=? AND user_id=?", (target_id, user_id)).fetchone()
     if not src or not dst:
         return
-    # Do not lose the full name and grade: if the target has none, take them from the source.
+    from . import contacts, school
+
+    # Do not lose the full name, grade and contacts: if the target has none, take them from the source.
+    both = contacts.union(contacts.load(dst["contacts"]), contacts.load(src["contacts"]))
+    student_id = dst["student_id"] or src["student_id"]
     conn.execute(
-        "UPDATE children SET full_name=?, grade=?, student_id=? WHERE id=?",
-        (dst["full_name"] or src["full_name"], dst["grade"] or src["grade"],
-         dst["student_id"] or src["student_id"], target_id),
+        "UPDATE children SET full_name=?, grade=?, student_id=?, contacts=? WHERE id=?",
+        (dst["full_name"] or src["full_name"], dst["grade"] or src["grade"], student_id, contacts.dumps(both),
+         target_id),
     )
+    if student_id and both:
+        school.add_contacts(conn, student_id, both)
     for r in conn.execute("SELECT title_id, hours, position FROM title_members WHERE child_id=?", (source_id,)).fetchall():
         conn.execute(
             "INSERT OR IGNORE INTO title_members(title_id, child_id, hours, position) VALUES (?,?,?,?)",

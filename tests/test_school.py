@@ -20,13 +20,14 @@ def add_teacher(conn, email="t2@example.com", name="Олег"):
 
 def test_same_full_name_at_two_teachers_is_one_student(client):
     conn = db(client)
-    client.post("/api/child/1", json={"full_name": "Демченко Анна Петрівна", "parent_phone": "050 000 00 00"})
+    client.post("/api/child/1", json={"full_name": "Демченко Анна Петрівна",
+                                      "contacts": [{"who": "Мама", "phone": "050 000 00 00"}]})
     t2 = add_teacher(conn)
     other = conn.execute("INSERT INTO children(user_id, name) VALUES (?, 'Аня')", (t2,)).lastrowid
     school.update_child(conn, other, {"full_name": "демченко  анна петрівна"})
     a, b = (conn.execute("SELECT * FROM children WHERE id=?", (i,)).fetchone() for i in (1, other))
     assert a["student_id"] and a["student_id"] == b["student_id"]
-    assert b["parent_phone"] == "050 000 00 00"           # the shared profile reaches the other teacher's copy
+    assert json.loads(b["contacts"])[0]["phone"] == "050 000 00 00"   # the shared profile reaches the other copy
     # grade changed by one teacher — the other sees it too
     school.update_child(conn, other, {"grade": "9"})
     assert conn.execute("SELECT grade FROM children WHERE id=1").fetchone()[0] == "9"
@@ -76,7 +77,10 @@ def test_admin_merges_duplicates_from_two_teachers(client):
     client.post("/api/child/1", json={"full_name": "Демченко Анна Петрівна", "grade": "8"})
     t2 = add_teacher(conn)
     other = conn.execute("INSERT INTO children(user_id, name) VALUES (?, 'Аня Д.')", (t2,)).lastrowid
-    school.update_child(conn, other, {"full_name": "Демченко Анна", "parent_phone": "067 111 11 11"})
+    school.update_child(conn, other, {"full_name": "Демченко Анна",
+                                      "contacts": json.dumps([{"who": "Тато", "phone": "067 111 11 11"}])})
+    client.post("/api/child/1", json={"contacts": [{"who": "Мама", "phone": "050 000 00 00"},
+                                                   {"who": "Тато", "phone": "+380 67 111 1111"}]})
     keep = conn.execute("SELECT student_id FROM children WHERE id=1").fetchone()[0]
     drop = conn.execute("SELECT student_id FROM children WHERE id=?", (other,)).fetchone()[0]
     assert keep != drop
@@ -89,7 +93,9 @@ def test_admin_merges_duplicates_from_two_teachers(client):
                     follow_redirects=False)
     assert r.status_code == 303
     assert {r["student_id"] for r in conn.execute("SELECT student_id FROM children WHERE id IN (1, ?)", (other,))} == {keep}
-    assert conn.execute("SELECT parent_phone FROM children WHERE id=1").fetchone()[0] == "067 111 11 11"
+    # contacts of both records are joined; the same number written differently is one contact
+    kept = json.loads(conn.execute("SELECT contacts FROM children WHERE id=?", (other,)).fetchone()[0])
+    assert [c["who"] for c in kept] == ["Мама", "Тато"]
     assert conn.execute("SELECT merged_into FROM students WHERE id=?", (drop,)).fetchone()[0] == keep
     assert "Схоже на одну дитину" not in client.get("/admin/students").text
     assert school.resolve(conn, drop) == keep                   # old id still leads to the kept student

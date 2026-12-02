@@ -586,3 +586,25 @@ table.teachers tr[hidden] { display: none !important; }   /* search hides rows o
 .dup-group { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0 10px; margin: 8px 0; }
 .dup-group .dup-row:last-child, .student-row:last-child { border-bottom: 0; }
 .student-line .chip { margin: 2px 2px 0 0; }
+
+/* Contacts: buttons (child page, «Зв'язатися» sheet) and the editor in the profile */
+.ct-top { margin: 4px 0 12px; }
+.ct-person { padding: 6px 0; }
+.ct-person + .ct-person { border-top: 1px solid var(--line); }
+.ct-who { font-weight: 700; font-size: .9rem; margin-bottom: 6px; }
+.ct-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ct-body { display: flex; flex-direction: column; gap: 10px; }
+.ct-child h4 { margin: 0 0 2px; font-size: .95rem; color: var(--muted); }
+.ct-child + .ct-child { border-top: 1px solid var(--line); padding-top: 10px; }
+.lgrid .nm .ct-mini { width: 26px; min-height: 26px; height: 26px; margin: 0 6px 0 -4px; vertical-align: middle; border-radius: 8px; }
+.lgrid .nm .ct-mini .ic { width: 15px; height: 15px; }
+.lgrid .nm .ct-gap { display: inline-block; width: 26px; margin: 0 6px 0 -4px; }   /* names stay aligned */
+.ct-list { border: 0; padding: 0; margin: 4px 0 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ct-list legend { font-weight: 700; padding: 0; margin-bottom: 2px; }
+.ct-edit { border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px;
+  background: var(--surface-2); }
+.ct-edit select { min-width: 110px; }
+.ct-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ct-grid .wide { grid-column: 1 / -1; }
+.ct-edit [data-contact-remove] { align-self: flex-start; }
+@media (max-width: 420px) { .ct-grid { grid-template-columns: 1fr; } }

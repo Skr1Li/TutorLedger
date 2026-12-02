@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "_macros.html" import heat_map, teacher_select, admin_nav %}
+{% from "_macros.html" import heat_map, teacher_select, admin_nav, contact_button, contact_sheet %}
 {% block main_attrs %} class="wide"{% endblock %}
 {% block content %}
 {{ admin_nav('load', stats_qs='?y=%s&m=%s'|format(y, m)) }}
@@ -43,7 +43,7 @@
   <tbody>
   {% for r in grid.rows %}
     <tr>
-      <th class="nm" scope="row"><a href="/students/child/{{ r.child_id }}" title="{{ r.name }}">{{ r.name }}</a>{% if r.grade %} <span class="muted">{{ r.grade }} кл.</span>{% endif %}
+      <th class="nm" scope="row">{% if r.child_id in book %}{{ contact_button([r.child_id], '', 'btn ghost icon ct-mini') }}{% elif book %}<span class="ct-gap" aria-hidden="true"></span>{% endif %}<a href="/students/child/{{ r.child_id }}" title="{{ r.name }}">{{ r.name }}</a>{% if r.grade %} <span class="muted">{{ r.grade }} кл.</span>{% endif %}
         {% if r.no_pib %}<span class="warn-text small" title="Дитину не зіставлено з рядком таблиці"> · без ПІБ</span>{% endif %}</th>
       {% for c in r.cells %}<td class="dc{{ ' we' if grid.days[loop.index0].weekend }}">{% if c %}<span class="c {{ c.cls }}" tabindex="0" data-tip="{{ c.tip }}" aria-label="{{ c.tip }}">{{ c.label }}</span>{% endif %}</td>{% endfor %}
       <td class="tot">{{ r.hours|hours }}{% if r.planned_hours %}<small class="planned">+{{ r.planned_hours|hours }}</small>{% endif %}</td>
@@ -74,6 +74,7 @@
 {{ heat_map(hv, 'Уроки вчителя на тиждень за днем і годиною, ' ~ MONTHS[m - 1]|lower ~ ' ' ~ y) }}
 {% endif %}
 <div id="lg-tip" class="lg-tip" role="tooltip" hidden></div>
+{{ contact_sheet(book) }}
 {% endblock %}
 {% block scripts %}
 <script>

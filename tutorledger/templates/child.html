@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
+{% from "_macros.html" import contact_people, contact_editor %}
 {% block content %}
 <p><a href="/students" class="back">{{ icon('chevron-left') }}Учні</a></p>
 <h1>{{ child.name }}
@@ -11,6 +12,16 @@
 {% else %}
 <p class="muted small">Ще не в списку учнів школи — з'явиться, щойно буде вказано ПІБ.</p>
 {% endif %}
+
+<section class="ct-top" aria-label="Контакти">
+  {% if people %}
+    {{ contact_people(people[:1]) }}
+    {% if people|length > 1 %}<details class="more"><summary class="btn ghost small"><span class="if-closed">Ще контакти ({{ people|length - 1 }})</span><span class="if-open">Згорнути</span></summary>
+      {{ contact_people(people[1:]) }}</details>{% endif %}
+  {% else %}
+    <p class="muted small">Контакти не вказано{% if c.can_edit %} — додайте їх в анкеті нижче{% endif %}.</p>
+  {% endif %}
+</section>
 
 {% if child.status != 'regular' and c.can_edit %}
 <div class="row">
@@ -27,10 +38,13 @@
       <label class="field">Клас<input class="num" data-cfield="grade" value="{{ child.grade }}" {{ 'disabled' if not c.can_edit }}></label>
     </div>
     <label class="field">Навчальний заклад<input data-cfield="school" value="{{ child.school }}" {{ 'disabled' if not c.can_edit }}></label>
-    <div class="row">
-      <label class="field grow">ПІБ батьків<input data-cfield="parent_name" value="{{ child.parent_name }}" {{ 'disabled' if not c.can_edit }}></label>
-      <label class="field grow">Телефон батьків<input type="tel" data-cfield="parent_phone" value="{{ child.parent_phone }}" {{ 'disabled' if not c.can_edit }}></label>
-    </div>
+    <fieldset class="ct-list" data-contacts>
+      <legend>Контакти учня й батьків</legend>
+      <p class="muted small">Номер, @нік або посилання — у полі тієї мережі, де людина відповідає. Порожні поля можна лишити.</p>
+      {% for ct in contacts_list %}{{ contact_editor(ct, c.can_edit, WHO) }}{% endfor %}
+      {% if c.can_edit %}<button type="button" class="btn ghost small" data-contact-add>+ Додати контакт</button>
+      <template id="contact-new">{{ contact_editor({}, True, WHO) }}</template>{% endif %}
+    </fieldset>
     <label class="field">Рівень<input data-cfield="level" value="{{ child.level }}" placeholder="напр. слабка база з алгебри, впевнено з геометрії" {{ 'disabled' if not c.can_edit }}></label>
     <label class="field">Цілі<textarea data-cfield="goals" rows="2" placeholder="напр. НМТ на 170+, підтягнути оцінки" {{ 'disabled' if not c.can_edit }}>{{ child.goals }}</textarea></label>
     {% if child.status == 'regular' and c.can_edit %}
