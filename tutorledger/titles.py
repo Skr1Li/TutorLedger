@@ -83,7 +83,11 @@ def _parse_member(part: str) -> Member:
     return Member(name=name, hours=hours)
 
 
+MAX_TITLE = 300   # a title is a few names; anything longer is cut, so a huge one cannot slow every page down
+
+
 def parse_title(title: str) -> list[Member]:
+    title = title[:MAX_TITLE]
     text = _TRIAL.sub("", title, count=1).strip()
     if not text:
         return [Member(name=title.strip())]

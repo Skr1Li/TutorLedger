@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import html
 import io
 import json
 import logging
@@ -46,6 +47,47 @@ class Forbidden(Exception):
     pass
 
 
+class BadRequest(Exception):
+    pass
+
+
+LOGIN_ERRORS = {"denied", "denied_google", "cancelled", "state", "google", "email"}
+MAX_BODY = 1_000_000   # bytes; the biggest real form (match page of a large teacher) is a few KB
+
+
+class _TooLarge(Exception):
+    pass
+
+
+class BodyLimit:
+    """Refuses request bodies over `limit` before anything reads them: a single huge POST must not fill the
+    server's memory (Starlette reads a JSON or form body whole). A declared size over the limit gets 413 at
+    once; a chunked body without a size is cut off when it passes the limit."""
+
+    def __init__(self, app, limit: int):
+        self.app, self.limit = app, limit
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        size = dict(scope["headers"]).get(b"content-length")
+        if size is not None and (not size.isdigit() or int(size) > self.limit):
+            await JSONResponse({"error": "Завеликий запит"}, status_code=413)(scope, receive, send)
+            return
+        seen = 0
+
+        async def limited():
+            nonlocal seen
+            message = await receive()
+            if message["type"] == "http.request":
+                seen += len(message.get("body", b""))
+                if seen > self.limit:
+                    raise _TooLarge()
+            return message
+
+        await self.app(scope, limited, send)
+
+
 @dataclass
 class Ctx:
     viewer: sqlite3.Row
@@ -86,6 +128,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Pages and assets go out compressed: the students page is ~240 KB of HTML, ~10× less gzipped,
     # which matters on phones and on the slow server uplink behind Tailscale Funnel.
     app.add_middleware(GZipMiddleware, minimum_size=1024)
+    app.add_middleware(BodyLimit, limit=MAX_BODY)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     # On the production server templates are read once: otherwise during an update a new template
@@ -159,7 +202,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         msg = str(exc) or "Недостатньо прав"
         if request.url.path.startswith("/api/"):
             return JSONResponse({"error": msg}, status_code=403)
-        return HTMLResponse(f"<p>{msg}</p><p><a href='/'>На головну</a></p>", status_code=403)
+        return HTMLResponse(f"<p>{html.escape(msg)}</p><p><a href='/'>На головну</a></p>", status_code=403)
+
+    @app.exception_handler(BadRequest)
+    async def _bad_request(request: Request, exc: BadRequest):
+        msg = str(exc) or "Невірний запит"
+        if request.url.path.startswith("/api/"):
+            return JSONResponse({"error": msg}, status_code=400)
+        return HTMLResponse(f"<p>{html.escape(msg)}</p><p><a href='/'>На головну</a></p>", status_code=400)
+
+    @app.exception_handler(_TooLarge)
+    async def _too_large(request: Request, exc: _TooLarge):
+        return JSONResponse({"error": "Завеликий запит"}, status_code=413)
+
+    @app.exception_handler(OverflowError)
+    async def _overflow(request: Request, exc: OverflowError):
+        # an id too big for SQLite (/students/child/99999999999999999999) cannot exist
+        if request.url.path.startswith("/api/"):
+            return JSONResponse({"error": "Не знайдено"}, status_code=404)
+        return HTMLResponse("<p>Не знайдено</p><p><a href='/'>На головну</a></p>", status_code=404)
 
     def ctx(request: Request, conn: sqlite3.Connection) -> Ctx:
         uid = request.session.get("uid")
@@ -229,6 +290,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return ""
 
     def render(request: Request, name: str, c: Ctx | None, **kw) -> HTMLResponse:
+        if "msg" not in kw:
+            kw["msg"] = _pop_flash(request)
         return templates.TemplateResponse(request, name, {"c": c, "today": jobs.kyiv_now().date(),
                                                           "notice": current_notice(),
                                                           "csp_nonce": getattr(request.state, "csp_nonce", ""), **kw})
@@ -255,6 +318,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # --- sign-in -------------------------------------------------------------------
     @app.get("/login", response_class=HTMLResponse)
     def login(request: Request, error: str = ""):
+        # only our own codes are shown: a link must not be able to put its own words on the sign-in page
+        error = error if error in LOGIN_ERRORS else ("other" if error else "")
         return render(request, "login.html", None, error=error,
                       google_ready=bool(settings.google_client_id and settings.google_client_secret),
                       in_app=sessions.in_app_browser(request.headers.get("user-agent", "")))
@@ -268,7 +333,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/auth/callback")
     def auth_callback(request: Request, code: str = "", state: str = "", error: str = ""):
         if error or not code:
-            return RedirectResponse("/login?error=" + (error or "cancelled"), status_code=303)
+            return RedirectResponse("/login?error=" + ("denied_google" if error == "access_denied" else "cancelled"),
+                                    status_code=303)
         if not state or state != request.session.pop("oauth_state", None):
             return RedirectResponse("/login?error=state", status_code=303)
         try:
@@ -326,14 +392,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # --- devices (sign-in sessions) ------------------------------------------------------
     @app.get("/sessions", response_class=HTMLResponse)
-    def sessions_page(request: Request, msg: str = ""):
+    def sessions_page(request: Request):
         conn = db()
         try:
             c = ctx(request, conn)
             items = sessions.devices(conn, c.viewer["id"], c.session_id)
         finally:
             conn.close()
-        return render(request, "sessions.html", c, items=items, when=sessions.when, msg=msg)
+        return render(request, "sessions.html", c, items=items, when=sessions.when)
 
     @app.post("/sessions/end")
     async def sessions_end(request: Request):
@@ -351,7 +417,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 msg = "Щоб вийти на цьому пристрої, натисніть «Вийти» вгорі"
         finally:
             conn.close()
-        return RedirectResponse("/sessions?msg=" + _q(msg), status_code=303)
+        return _flash(request, "/sessions", msg)
 
     # --- schedule ------------------------------------------------------------------
     @app.get("/", response_class=HTMLResponse)
@@ -401,19 +467,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/mark")
     async def api_mark(request: Request):
-        body = await request.json()
         conn = db()
         try:
             c = ctx(request, conn)
+            body = await _json_body(request)
+            event_id = str(body.get("event_id", ""))
             exists = conn.execute("SELECT 1 FROM events WHERE user_id=? AND event_id=?",
-                                  (c.owner["id"], body.get("event_id", ""))).fetchone()
+                                  (c.owner["id"], event_id)).fetchone()
             if not exists:
                 return JSONResponse({"error": "Урок не знайдено"}, status_code=404)
             status = body.get("status") or None
             editable(c)   # an admin in a teacher's journal can do the same; changed_by shows who made the change
             try:
                 with tx(conn):
-                    save_mark(conn, c.owner["id"], body["event_id"], status=status,
+                    save_mark(conn, c.owner["id"], event_id, status=status,
                               cancelled_by=body.get("cancelled_by"), late=bool(body.get("late")),
                               trial=bool(body.get("trial")), topic=str(body.get("topic", ""))[:500],
                               note=str(body.get("note", ""))[:2000],
@@ -426,7 +493,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                               child_reports=_reports(body.get("reports")),
                               subject_id=_subject(body["subject"]) if "subject" in body else KEEP,
                               changed_by=c.viewer["email"])
-            except ValueError as e:
+            except (ValueError, TypeError) as e:
                 return JSONResponse({"error": str(e)}, status_code=400)
             return {"ok": True}
         finally:
@@ -474,10 +541,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/title/{title_id}")
     async def api_title(request: Request, title_id: int):
-        body = await request.json()
         conn = db()
         try:
             c = ctx(request, conn)
+            body = await _json_body(request)
             if "price" in body and not c.is_admin:
                 raise Forbidden("Оплату за учня задає адміністратор")
             editable(c)
@@ -488,7 +555,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             with tx(conn):
                 if "merge_into" in body and body["merge_into"]:
                     target = conn.execute("SELECT id FROM titles WHERE id=? AND user_id=?",
-                                          (int(body["merge_into"]), uid)).fetchone()
+                                          (_int(body["merge_into"]), uid)).fetchone()
                     if not target:
                         return JSONResponse({"error": "Не знайдено"}, status_code=404)
                     merge_titles(conn, uid, title_id, target["id"])
@@ -553,10 +620,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/child/{child_id}")
     async def api_child(request: Request, child_id: int):
-        body = await request.json()
         conn = db()
         try:
             c = ctx(request, conn)
+            body = await _json_body(request)
             editable(c)
             uid = c.owner["id"]
             ch = conn.execute("SELECT * FROM children WHERE id=? AND user_id=?", (child_id, uid)).fetchone()
@@ -564,7 +631,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return JSONResponse({"error": "Не знайдено"}, status_code=404)
             with tx(conn):
                 if body.get("merge_into"):
-                    merge_children(conn, uid, child_id, int(body["merge_into"]))
+                    target = _int(body["merge_into"])
+                    if not conn.execute("SELECT 1 FROM children WHERE id=? AND user_id=?", (target, uid)).fetchone():
+                        return JSONResponse({"error": "Не знайдено"}, status_code=404)
+                    merge_children(conn, uid, child_id, target)
                     return {"ok": True}
                 if "status" in body:
                     if body["status"] not in ("regular", "trial", "declined"):
@@ -605,7 +675,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return rows
 
     @app.get("/students/match", response_class=HTMLResponse)
-    def match_page(request: Request, refresh: int = 0, msg: str = ""):
+    def match_page(request: Request, refresh: int = 0):
         conn = db()
         try:
             c = ctx(request, conn)
@@ -631,7 +701,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                           and not (r["sug"] and r["sug"].candidates) and not grade_from(r["ch"]["name"])]
             sus_ids = {r["ch"]["id"] for r in suspicious}
             rows = [r for r in rows if r["ch"]["id"] not in sus_ids]
-            return render(request, "match.html", c, rows=rows, roster=roster, error=error, msg=msg,
+            return render(request, "match.html", c, rows=rows, roster=roster, error=error,
                           suspicious=suspicious,
                           todo=sum(1 for r in rows if r["state"] == "todo"),
                           auto=sum(1 for r in rows if r["state"] == "auto"))
@@ -686,7 +756,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                 "приберіть зайве ім'я з групи в «Учні».")
         finally:
             conn.close()
-        return RedirectResponse("/students/match?msg=" + _q(msg), status_code=303)
+        return _flash(request, "/students/match", msg)
 
     def _hide_non_lesson(conn: sqlite3.Connection, uid: int, child_id: int, confirmed: set[int]) -> tuple[list, list]:
         """Hides calendar titles containing this "child" if no real student is next to it.
@@ -772,6 +842,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         conn = db()
         try:
             c = ctx(request, conn)
+            if not (1 <= m <= 12 and 2000 < y < 3000):
+                raise BadRequest("Такого місяця немає")
             start, end = month_bounds(y, m)
             rows = export_rows(load_lessons(conn, c.owner, start, end), y, m)
         finally:
@@ -790,7 +862,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # --- sheet ---------------------------------------------------------------------
     @app.get("/sheet", response_class=HTMLResponse)
-    def sheet_page(request: Request, msg: str = ""):
+    def sheet_page(request: Request):
         conn = db()
         try:
             c = ctx(request, conn)
@@ -801,7 +873,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             today = jobs.kyiv_now().date()
             months = [add_months(today.year, today.month, d) for d in (-1, 0, 1)]
             return render(request, "sheet.html", c, logs=[_report(r) for r in logs], logs_total=total,
-                          logs_shown=LOG_SHOWN, months=months, msg=msg)
+                          logs_shown=LOG_SHOWN, months=months)
         finally:
             conn.close()
 
@@ -816,7 +888,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             months = []
             for v in form.getlist("month"):
                 y, _, m = str(v).partition("-")
-                if y.isdigit() and m.isdigit():
+                if y.isdigit() and m.isdigit() and 1 <= int(m) <= 12 and 2000 < int(y) < 3000:
                     months.append((int(y), int(m)))
             jobs.update_sheet(conn, settings, c.owner["id"], trigger="manual", months=months or None,
                               force=form.get("force") == "1")
@@ -839,7 +911,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return [{"id": i, "name": str(form.get("calendar_name_" + i, ""))[:200]} for i in dict.fromkeys(ids)]
 
     @app.get("/setup", response_class=HTMLResponse)
-    def setup_page(request: Request, error: str = ""):
+    def setup_page(request: Request):
         conn = db()
         try:
             c = ctx(request, conn)
@@ -847,7 +919,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             school, other, suggested, err = _list_calendars(c.viewer)
             selected = {x["id"] for x in cals_mod.user_calendars(c.viewer)}
             return render(request, "setup.html", c, school=school, other=other, suggested=suggested,
-                          selected=selected, error=error or err)
+                          selected=selected, error=_pop_flash(request) or err)
         finally:
             conn.close()
 
@@ -859,7 +931,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             c = ctx(request, conn)
             chosen = _chosen(form)
             if not chosen:
-                return RedirectResponse("/setup?error=" + _q("Виберіть хоча б один календар з уроками"), status_code=303)
+                return _flash(request, "/setup", "Виберіть хоча б один календар з уроками")
             with tx(conn):
                 cals_mod.save_user_calendars(conn, c.viewer["id"], chosen)
                 sid = jobs.parse_sheet_id(str(form.get("sheet_url", "")))
@@ -872,7 +944,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # --- settings ------------------------------------------------------------------
     @app.get("/settings", response_class=HTMLResponse)
-    def settings_page(request: Request, warn: str = "", msg: str = ""):
+    def settings_page(request: Request, warn: str = ""):
         conn = db()
         try:
             c = ctx(request, conn)
@@ -880,7 +952,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             chosen = cals_mod.user_calendars(c.owner)
             device_count = conn.execute("SELECT COUNT(*) FROM sessions WHERE user_id=?", (c.viewer["id"],)).fetchone()[0]
             return render(request, "settings.html", c, school=school, other=other, suggested=suggested,
-                          chosen=chosen, selected={x["id"] for x in chosen}, cal_error=cal_error, warn=warn, msg=msg,
+                          chosen=chosen, selected={x["id"] for x in chosen}, cal_error=cal_error, warn=warn,
                           device_count=max(device_count, 1))
         finally:
             conn.close()
@@ -923,7 +995,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     msg = f"Календар збережено, але не синхронізовано: {e}"
         finally:
             conn.close()
-        return RedirectResponse("/settings?msg=" + _q(msg), status_code=303)
+        return _flash(request, "/settings", msg)
 
     # --- administration ------------------------------------------------------------
     def require_admin(request: Request, conn: sqlite3.Connection) -> Ctx:
@@ -937,7 +1009,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return (y, m) if 1 <= m <= 12 and y > 2000 else (today.year, today.month)
 
     @app.get("/admin", response_class=HTMLResponse)
-    def admin(request: Request, y: int = 0, m: int = 0, msg: str = "", sort: str = "name"):
+    def admin(request: Request, y: int = 0, m: int = 0, sort: str = "name"):
         conn = db()
         try:
             c = require_admin(request, conn)
@@ -949,7 +1021,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 r["user_id"]: _report(r) for r in conn.execute(
                     "SELECT * FROM sync_log WHERE id IN (SELECT MAX(id) FROM sync_log WHERE kind='sheet' GROUP BY user_id)")
             }
-            return render(request, "admin.html", c, st=st, y=y, m=m, msg=msg, last_sync=last_sync,
+            return render(request, "admin.html", c, st=st, y=y, m=m, last_sync=last_sync,
                           hv=stats.heat_view(st.heat, y, m), at=stats.attention(conn, jobs.kyiv_now()),
                           sort=sort, SORTS={k: v[0] for k, v in stats.TEACHER_SORTS.items()},
                           prev=add_months(y, m, -1), nxt=add_months(y, m, 1), HEAT_HOURS=stats.HEAT_HOURS,
@@ -1041,7 +1113,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             conn.close()
 
     @app.get("/admin/teacher/{uid}", response_class=HTMLResponse)
-    def admin_teacher(request: Request, uid: int, y: int = 0, m: int = 0, msg: str = ""):
+    def admin_teacher(request: Request, uid: int, y: int = 0, m: int = 0):
         conn = db()
         try:
             c = require_admin(request, conn)
@@ -1058,13 +1130,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return render(request, "admin_teacher.html", c, u=u, y=y, m=m, pays=pays, details=details,
                           all_subjects=conn.execute("SELECT * FROM subjects ORDER BY name COLLATE NOCASE").fetchall(),
                           mine=teacher_subjects(conn, uid),
-                          DETAIL_FIELDS=stats.DETAIL_FIELDS, STATUS_LABELS=stats.STATUS_LABELS, msg=msg,
+                          DETAIL_FIELDS=stats.DETAIL_FIELDS, STATUS_LABELS=stats.STATUS_LABELS,
                           titles=titles, today_iso=jobs.kyiv_now().date().isoformat())
         finally:
             conn.close()
 
     @app.get("/admin/subjects", response_class=HTMLResponse)
-    def admin_subjects(request: Request, msg: str = ""):
+    def admin_subjects(request: Request):
         conn = db()
         try:
             c = require_admin(request, conn)
@@ -1079,28 +1151,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                    WHERE (role='tutor' OR calendar_id IS NOT NULL)
                      AND NOT EXISTS (SELECT 1 FROM teacher_subjects ts WHERE ts.user_id=u.id)
                    ORDER BY name COLLATE NOCASE, email""").fetchall()
-            return render(request, "admin_subjects.html", c, subjects=subjects, without=without, msg=msg)
+            return render(request, "admin_subjects.html", c, subjects=subjects, without=without)
         finally:
             conn.close()
 
     @app.get("/admin/students", response_class=HTMLResponse)
-    def admin_students(request: Request, msg: str = ""):
+    def admin_students(request: Request):
         conn = db()
         try:
             c = require_admin(request, conn)
             entries = school.registry(conn)
-            return render(request, "admin_students.html", c, entries=entries, msg=msg,
+            return render(request, "admin_students.html", c, entries=entries,
                           dups=school.possible_duplicates(entries))
         finally:
             conn.close()
 
     @app.get("/admin/access", response_class=HTMLResponse)
-    def admin_access(request: Request, msg: str = ""):
+    def admin_access(request: Request):
         conn = db()
         try:
             c = require_admin(request, conn)
             allow = conn.execute("SELECT * FROM allowlist ORDER BY email").fetchall()
-            return render(request, "admin_access.html", c, allow=allow, msg=msg,
+            return render(request, "admin_access.html", c, allow=allow,
                           env_admins=sorted(settings.admin_emails))
         finally:
             conn.close()
@@ -1206,17 +1278,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     msg = "Виплату видалено"
         finally:
             conn.close()
-        sep = "&" if "?" in back else "?"
-        return RedirectResponse(back + sep + "msg=" + _q(msg), status_code=303)
+        return _flash(request, back, msg)
 
     @app.post("/api/admin/title-price")
     async def admin_title_price(request: Request):
-        body = await request.json()
         conn = db()
         try:
             require_admin(request, conn)
+            body = await _json_body(request)
             t = conn.execute("SELECT id FROM titles WHERE id=? AND user_id=?",
-                             (int(body.get("title_id", 0)), int(body.get("user_id", 0)))).fetchone()
+                             (_int(body.get("title_id", 0)), _int(body.get("user_id", 0)))).fetchone()
             if not t:
                 return JSONResponse({"error": "Не знайдено"}, status_code=404)
             with tx(conn):
@@ -1338,9 +1409,36 @@ def _num(v) -> float | None:
     return x if x >= 0 else None
 
 
-def _q(s: str) -> str:
-    from urllib.parse import quote
-    return quote(s)
+async def _json_body(request: Request) -> dict:
+    """The JSON object a page sent. Broken JSON, a list or a number is a bad request (400), not a crash."""
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        raise BadRequest("Невірний запит")
+    return body
+
+
+def _int(value) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        raise BadRequest("Невірний номер") from None
+
+
+def _flash(request: Request, url: str, msg: str) -> RedirectResponse:
+    """Redirect with a one-time message kept in the session cookie. Not in the address: a link could then put
+    any words of its own on our page («?msg=Ваш акаунт заблоковано, пишіть …»)."""
+    if msg:
+        request.session["flash"] = str(msg)[:500]
+    return RedirectResponse(url, status_code=303)
+
+
+def _pop_flash(request: Request) -> str:
+    return request.session.pop("flash", "") if "flash" in request.session else ""
+
+
 
 
 FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
