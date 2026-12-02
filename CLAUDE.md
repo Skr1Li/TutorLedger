@@ -108,6 +108,12 @@ e.g. Telegram — those sessions never came back on the server). Logins in one t
   `data-filter`, `data-nav`) or a listener in app.js. Never put template values into JS code in an attribute.
   The service worker marks a saved copy with `<meta name="tl-saved">` (not a script) and keeps the cached CSP
   header, whose nonce matches the saved page. `test_templates_have_no_inline_handlers_and_nonce_every_script` guards it.
+- Requests (2026-12-02, second security round): messages after an action go through the session (`_flash(request,
+  url, msg)` → `render()` shows it once as `msg`), never `?msg=`/`?error=` in the URL — a link could put its own words
+  on our page; /login shows only codes from `LOGIN_ERRORS`. JSON APIs check the login first, then read the body with
+  `_json_body` (not an object → 400); `_int()` and `BadRequest` turn bad numbers into 400, too-big ids give 404.
+  `BodyLimit` refuses bodies over `MAX_BODY` (1 MB) before anything reads them (413, chunked ones too).
+  `titles.parse_title` reads only the first `MAX_TITLE` (300) chars — the old parser was quadratic on «((((…».
 - `deploy/`: systemd units, timer, `install.sh` (→ /opt/tutorledger), cloudflared sample. `DEPLOY.md`.
 
 ## Real sheet layout (decided with the user: keep the center's existing form, not the original spec)

@@ -203,8 +203,10 @@ def test_match_page(client, tmp_path):
     page = client.get("/students/match").text
     assert "Демченко Анна Петрівна" in page and "немає рядка" in page
     r = client.post("/students/match", data={"action": "auto"}, follow_redirects=False)
-    assert "Підібрано" in r.headers["location"] or "%D0%9F%D1%96%D0%B4" in r.headers["location"]
+    assert r.headers["location"] == "/students/match"      # the message travels in the session, not the URL
     page = client.get("/students/match").text
+    assert "Підібрано" in page
+    assert "Підібрано" not in client.get("/students/match").text   # shown once
     assert "авто — перевірте" in page                     # Анна 8 клас, Ірина, Дарина
     r = client.post("/students/match", data={"action": "save", "pib_3": "", "pibx_3": "Коваль Влада Ігорівна", "grade_3": "9"},
                     follow_redirects=False)
@@ -730,3 +732,61 @@ def test_templates_have_no_inline_handlers_and_nonce_every_script():
         assert not INLINE_HANDLER.search(text), (f.name, INLINE_HANDLER.search(text).group(0))
         for tag in re.findall(r"<script\b[^>]*>", text):
             assert 'nonce="{{ csp_nonce }}"' in tag, (f.name, tag)
+
+
+def test_messages_cannot_come_from_a_link(client):
+    """«?msg=…» / «?error=…» used to be shown as is: a link could put its own words on our page (phishing).
+    Messages now travel once in the session; the sign-in page shows only its own error codes."""
+    fake = "Акаунт заблоковано, пишіть @fake_support"
+    for path in ("/settings", "/sessions", "/students/match", "/sheet"):
+        assert fake not in client.get(path, params={"msg": fake}).text, path
+    assert fake not in client.get("/setup", params={"error": fake}).text
+    anon = TestClient(client.app)
+    assert fake not in anon.get("/login", params={"error": fake}).text
+    assert "(state)" in anon.get("/login?error=state").text
+    r = client.post("/sessions/end", data={"id": "others"}, follow_redirects=False)
+    assert r.headers["location"] == "/sessions"
+    banner = '<div class="banner info">Інших сеансів немає</div>'
+    assert banner in client.get("/sessions").text
+    assert banner not in client.get("/sessions").text      # shown once
+
+
+def test_bad_or_huge_requests_are_refused_not_crashed(client, tmp_path):
+    anon = TestClient(client.app)
+    assert anon.post("/api/mark", content=b"{broken", headers={"Content-Type": "application/json"}).status_code == 401
+    for body in (b"{broken", b"[]", b"null", b"7", b'{"event_id": ["x"]}', b'{"event_id": "e2", "status": "done", "absent": [null]}'):
+        r = client.post("/api/mark", content=body, headers={"Content-Type": "application/json"})
+        assert r.status_code in (400, 404), (body, r.status_code)
+    for path in ("/api/child/1", "/api/title/1"):
+        assert client.post(path, content=b"[]", headers={"Content-Type": "application/json"}).status_code == 400
+    assert client.post("/api/child/1", json={"merge_into": "abc"}).status_code == 400
+    assert client.get("/students/child/99999999999999999999999").status_code == 404
+    assert client.get("/month/export?y=2026&m=13").status_code == 400
+    # nobody reads a body over the limit: a declared size gets 413 at once, a chunked one is cut off
+    big = b'{"goals": "' + b"a" * 1_100_000 + b'"}'
+    assert anon.post("/api/mark", content=big, headers={"Content-Type": "application/json"}).status_code == 413
+
+    def chunks():
+        for _ in range(20):
+            yield b"a" * 65536
+    assert client.post("/api/child/1", content=chunks(), headers={"Content-Type": "application/json"}).status_code == 413
+    assert client.post("/api/child/1", json={"goals": "Дроби"}).status_code == 200
+
+
+def test_merging_into_another_teachers_child_is_not_found(client, tmp_path):
+    conn = connect(tmp_path / "tutorledger.sqlite3")
+    conn.execute("INSERT INTO children(id, user_id, name) VALUES (900, 1, 'Чужа дитина')")
+    mine = conn.execute("SELECT id FROM children WHERE user_id=2 LIMIT 1").fetchone()["id"]
+    r = client.post(f"/api/child/{mine}", json={"merge_into": 900})
+    assert r.status_code == 404
+    assert conn.execute("SELECT COUNT(*) FROM children WHERE id IN (?, 900)", (mine,)).fetchone()[0] == 2
+
+
+def test_a_huge_title_does_not_slow_parsing():
+    import time
+    from tutorledger.titles import parse_title
+    t = time.perf_counter()
+    for s in ("(" * 50000, "x (" * 30000, "а, " * 20000):
+        parse_title(s)
+    assert time.perf_counter() - t < 0.5
+    assert [m.name for m in parse_title("Давід, Поліна та Богдан (1,5 год)")] == ["Давід", "Поліна", "Богдан"]
