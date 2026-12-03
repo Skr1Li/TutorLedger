@@ -72,7 +72,7 @@ def test_teacher_adds_another_teachers_student_and_a_new_one(client):
     mine = conn.execute("SELECT * FROM children WHERE user_id=2 AND student_id=?", (sid,)).fetchone()
     assert mine["full_name"] == "Бондар Марко Ігорович"
     page = client.get(f"/students/child/{mine['id']}").text
-    assert f"Учень школи № {sid}" in page and "також навчається" in page and "Олег" in page
+    assert f"ID: {sid}" in page and "також навчається" in page and "Олег" in page
     # a brand-new child typed by the teacher becomes a school student at once
     client.post(f"/api/title/{title}", json={"add_member": "Тарас"})
     taras = conn.execute("SELECT student_id FROM children WHERE user_id=2 AND name='Тарас'").fetchone()[0]

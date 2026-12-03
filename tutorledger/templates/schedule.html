@@ -7,13 +7,15 @@
   <div class="banner info">Спершу <a href="{{ '/settings' if c.readonly else '/setup' }}">виберіть календар з уроками</a>.</div>
 {% endif %}
 
-<section class="first">
-  <div class="first-label">Сьогодні першим</div>
-  {% if first %}
-    {{ lesson_card(first, c, now, prep=True, book=book) }}
+<section class="first" aria-label="Сьогодні">
+  {% set t_active = todays|rejectattr('status', 'equalto', 'cancelled')|list %}
+  <div class="first-label">Сьогодні{% if todays %} <span class="first-sum">· {{ t_active|length }} ур., {{ t_active|sum(attribute='display_hours')|hours }} год
+    {%- if todays|length > t_active|length %} · {{ todays|length - t_active|length }} скас.{% endif %}</span>{% endif %}</div>
+  {% for l in todays %}
+    {{ lesson_card(l, c, now, prep=(l.event_id == next_id), book=book) }}
   {% else %}
-    <p class="muted">На сьогодні уроків більше немає.</p>
-  {% endif %}
+    <p class="muted">Сьогодні уроків немає.</p>
+  {% endfor %}
 </section>
 
 {% if last_report and not last_report.ok %}{{ report_box(last_report, compact=True) }}{% endif %}

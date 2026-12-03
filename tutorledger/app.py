@@ -451,14 +451,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             now = jobs.kyiv_now()
             todays = load_lessons(conn, c.owner, today, today + timedelta(days=1))
             attach_previous(conn, c.owner, todays)
-            first = next((l for l in todays if l.end > now and l.status != "cancelled"), None)
+            # the top block lists the whole day (phones: no scrolling to today); the next lesson opens its prep box
+            nxt = next((l for l in todays if l.end > now and l.status != "cancelled"), None)
             last_report = conn.execute(
                 "SELECT * FROM sync_log WHERE user_id=? AND kind='sheet' ORDER BY id DESC LIMIT 1", (c.owner["id"],)
             ).fetchone()
             book = _contact_book(conn, c.owner["id"], (m.child_id for l in lessons + todays for m in l.members))
             return render(request, "schedule.html", c, view=view, days=days, label=label, book=book,
                           subjects=teacher_subjects(conn, c.owner["id"]),
-                          prev_d=prev_d, next_d=next_d, first=first, warning=warning, now=now,
+                          prev_d=prev_d, next_d=next_d, todays=todays, next_id=nxt.event_id if nxt else None,
+                          warning=warning, now=now,
                           anchor=anchor, last_report=_report(last_report),
                           lessons_json=json.dumps({l.event_id: _lesson_json(l) for l in lessons + todays},
                                                   ensure_ascii=False).replace("</", "<\\/"))

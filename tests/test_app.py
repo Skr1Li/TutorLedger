@@ -592,6 +592,30 @@ def test_day_header_shows_hours_then_lessons(client):
     assert re.search(r"0 год, 0 ур\. · 1 скас\.</span>", client.get("/?d=2026-11-03").text)
 
 
+def test_today_block_lists_the_whole_day(client, tmp_path, monkeypatch):
+    # phones see today at the top on any week or month: every lesson of the day, the next one with its prep open
+    from datetime import datetime
+    from tutorledger import jobs
+    from tutorledger.config import KYIV
+    conn = connect(tmp_path / "tutorledger.sqlite3")
+    title = conn.execute("SELECT title FROM events WHERE event_id='e3'").fetchone()[0]   # 5 Nov, 17:00 Kyiv
+    for eid, start, end in (("t1", "08:00", "09:00"), ("t2", "17:00", "18:00")):     # 5 Nov, 10:00 and 19:00
+        conn.execute("INSERT INTO events(user_id, event_id, title, start_utc, end_utc) VALUES (2,?,?,?,?)",
+                     (eid, title, f"2026-11-05T{start}:00Z", f"2026-11-05T{end}:00Z"))
+    conn.close()
+    client.post("/api/mark", json={"event_id": "e3", "status": "done", "topic": "Дроби"})
+    monkeypatch.setattr(jobs, "kyiv_now", lambda: datetime(2026, 11, 5, 18, 30, tzinfo=KYIV))
+    page = client.get("/?view=month&d=2026-01-01").text          # another month: today is not in the list below
+    block = page.split('<section class="first"')[1].split("</section>")[0]
+    assert "3 ур., 4,5 год" in block
+    pos = [block.index(f'data-id="{e}"') for e in ("t1", "e3", "t2")]
+    assert pos == sorted(pos)
+    assert block.count('class="prep" open') == 1 and pos[2] < block.index('class="prep" open')
+    assert "Минулого разу, 05.11" in block
+    monkeypatch.setattr(jobs, "kyiv_now", lambda: datetime(2026, 11, 6, 9, 0, tzinfo=KYIV))
+    assert "Сьогодні уроків немає." in client.get("/").text
+
+
 def test_subjects_admin_and_lesson_subject(client):
     from tutorledger.db import connect as _connect
     login_as(client, 1)                                   # admin
