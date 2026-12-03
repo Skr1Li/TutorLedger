@@ -420,10 +420,11 @@ function initSchedule() {
   }
 
   function markCardOffline(id, status) {
-    const card = document.querySelector(`.lesson[data-id="${CSS.escape(id)}"]`);
-    if (!card) return;
-    card.classList.remove("todo", "done", "cancelled", "overdue");
-    card.classList.add(status || "todo", "queued");
+    // today's lessons are on the page twice: in the «Сьогодні» block and in the day list
+    for (const card of document.querySelectorAll(`.lesson[data-id="${CSS.escape(id)}"]`)) {
+      card.classList.remove("todo", "done", "cancelled", "overdue");
+      card.classList.add(status || "todo", "queued");
+    }
   }
 
   form.addEventListener("submit", async (ev) => {

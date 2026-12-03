@@ -7,7 +7,7 @@
   {% if child.status == 'trial' %}<span class="chip warn">пробний</span>{% elif child.status == 'declined' %}<span class="chip">не продовжив(ла)</span>{% endif %}</h1>
 <p class="muted">{{ child.full_name or 'ПІБ не вказано' }}{% if child.grade %} · {{ child.grade }} клас{% endif %}</p>
 {% if student_id %}
-<p class="small student-line"><span class="muted">Учень школи № {{ student_id }}</span>
+<p class="small student-line"><span class="muted" title="Номер учня в журналі школи">ID: {{ student_id }}</span>
   {% if others %}<span class="muted">· також навчається:</span> {% for o in others %}<span class="chip subj">{{ o }}</span> {% endfor %}{% endif %}</p>
 {% else %}
 <p class="muted small">Ще не в списку учнів школи — з'явиться, щойно буде вказано ПІБ.</p>
