@@ -228,7 +228,6 @@ details[open]:not(.more) > summary::before { transform: rotate(90deg); }
 .first { margin-top: 4px; }
 .first-label { font-weight: 700; color: var(--primary); font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
 .first-sum { color: var(--muted); font-weight: 600; text-transform: none; letter-spacing: 0; }
-@media (min-width: 761px) { .first { display: none; } }
 .day { margin: 18px 0; }
 .day h3 { display: flex; align-items: baseline; gap: 8px; font-size: .95rem; }
 .day.today h3 { color: var(--primary); }

@@ -172,8 +172,9 @@ committed — only test against it locally from a scratch copy. Never copy names
 - Payout details (IBAN/card) are admin-only, stored encrypted (`crypto.py`, key = SECRET_KEY), masked in UI.
 
 ## Teacher features
-Schedule (phones): the «Сьогодні» block on top lists the whole day whatever week/month is shown below (asked
-2026-12-03: finding today by scrolling at the end of a month was hard); the next lesson has «Минулого разу» open.
+Schedule: the «Сьогодні» block on top lists the whole day whatever week/month is shown below (asked 2026-12-03:
+finding today by scrolling at the end of a month was hard); the next lesson has «Минулого разу» open. It shows on
+every screen: the day list is one column at any width, and hiding it above 760 px left tablets without it (2026-12-05).
 Today's cards are on the page twice, so JS that changes a card must use querySelectorAll. The child page shows the
 school student number as «ID: N» — «Учень школи № N» read like school number N.
 Child page: next 3 lessons apart, history filtered by month (`?p=YYYY-MM`, `stats.child_summary` totals), last 5 +
