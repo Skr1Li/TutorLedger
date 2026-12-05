@@ -616,6 +616,14 @@ def test_today_block_lists_the_whole_day(client, tmp_path, monkeypatch):
     assert "Сьогодні уроків немає." in client.get("/").text
 
 
+def test_today_block_is_not_hidden_on_wide_screens():
+    # the day list is one column at any width: hiding the block above 760 px left tablets without it (2026-12-05)
+    from pathlib import Path
+    import tutorledger
+    css = (Path(tutorledger.__file__).parent / "static" / "app.css").read_text()
+    assert not re.search(r"\.first\s*\{[^}]*display:\s*none", css)
+
+
 def test_subjects_admin_and_lesson_subject(client):
     from tutorledger.db import connect as _connect
     login_as(client, 1)                                   # admin
