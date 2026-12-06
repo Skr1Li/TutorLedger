@@ -222,6 +222,7 @@ details[open]:not(.more) > summary::before { transform: rotate(90deg); }
 /* ---------- Schedule ---------- */
 .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 14px 0 6px; flex-wrap: wrap; }
 .toolbar .nav { display: flex; gap: 6px; }
+.toolbar .push { margin-left: auto; }   /* «+ Урок» sits by the arrows, not in the middle */
 .period { margin-top: 10px; display: flex; align-items: center; gap: 8px; }
 .icon-link { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--muted); }
 .icon-link:hover { background: var(--surface-2); color: var(--primary); }

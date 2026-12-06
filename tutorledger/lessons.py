@@ -184,6 +184,25 @@ def _members(conn: sqlite3.Connection, user_id: int, title: str) -> list[sqlite3
            WHERE tm.title_id=? ORDER BY tm.position, c.id""", (tid,)).fetchall()
 
 
+def _check_no_transfer(conn: sqlite3.Connection, user_id: int, event_id: str) -> None:
+    """A lesson given back to a teacher whose child is being handed over would go again at the next sync
+    (`apply_transfers`) — say so instead of letting it bounce."""
+    orig = conn.execute("SELECT title, start_utc FROM events WHERE user_id=? AND event_id=?",
+                        (user_id, event_id)).fetchone()
+    if orig is None:
+        return
+    kids = [m["id"] for m in _members(conn, user_id, orig["title"])]
+    if len(kids) != 1:
+        return                                  # group lessons are never handed over by a transfer
+    t = conn.execute("""SELECT t.since, c.name FROM transfers t JOIN children c ON c.id=t.child_id
+                        WHERE t.from_user=? AND t.child_id=?""", (user_id, kids[0])).fetchone()
+    if t is not None:
+        since = date.fromisoformat(t["since"])
+        if orig["start_utc"] >= _utc(datetime(since.year, since.month, since.day, tzinfo=KYIV)):
+            raise LessonError(f"Учня «{t['name']}» передано з {since:%d.%m} — цей урок перейшов би знову. "
+                              "Щоб лишити його тут, спершу зупиніть передачу на сторінці учня.")
+
+
 def move_lesson(conn: sqlite3.Connection, from_user: int, event_id: str, to_user: int, by: str) -> str:
     """Hands one unmarked lesson to another teacher. Returns the copy's event id."""
     if from_user == to_user:
@@ -196,6 +215,7 @@ def move_lesson(conn: sqlite3.Connection, from_user: int, event_id: str, to_user
     # a lesson handed on again keeps pointing at the original (a calendar or manual lesson)
     origin_user, origin_event = (e["origin_user"], e["origin_event"]) if e["source"] == "moved" else (from_user, event_id)
     if e["source"] == "moved" and origin_user == to_user:   # back to where it came from
+        _check_no_transfer(conn, origin_user, origin_event)
         conn.execute("DELETE FROM events WHERE user_id=? AND event_id=?", (from_user, event_id))
         conn.execute("UPDATE events SET removed=0 WHERE user_id=? AND event_id=?", (origin_user, origin_event))
         return origin_event
@@ -284,12 +304,26 @@ def transfer_child(conn: sqlite3.Connection, from_user: int, child_id: int, to_u
         src = conn.execute("SELECT * FROM children WHERE id=?", (child_id,)).fetchone()
     new_child = child_like(conn, to_user, src)
     conn.execute("DELETE FROM transfers WHERE from_user=? AND child_id=?", (from_user, child_id))
+    # handing the child back: the transfer the other way stops and its lessons from `since` on go back
+    returned = 0
+    back = conn.execute("SELECT id FROM transfers WHERE from_user=? AND child_id=? AND to_user=?",
+                        (to_user, new_child, from_user)).fetchone()
+    if back is not None:
+        conn.execute("DELETE FROM transfers WHERE id=?", (back["id"],))
+        since_utc = _utc(datetime(since.year, since.month, since.day, tzinfo=KYIV))
+        for c in conn.execute("""SELECT event_id, title FROM events WHERE user_id=? AND source='moved'
+                                 AND origin_user=? AND removed=0 AND start_utc>=?""",
+                              (from_user, to_user, since_utc)).fetchall():
+            if ([m["id"] for m in _members(conn, from_user, c["title"])] == [child_id]
+                    and not _marked(conn, from_user, c["event_id"])):
+                move_lesson(conn, from_user, c["event_id"], to_user, by)
+                returned += 1
     conn.execute("INSERT INTO transfers(from_user, child_id, to_user, since, created_by) VALUES (?,?,?,?,?)",
                  (from_user, child_id, to_user, since.isoformat(), by))
     solo, groups = _solo_lessons(conn, from_user, child_id, since)
     for eid in solo:
         move_lesson(conn, from_user, eid, to_user, by)
-    return {"moved": len(solo), "groups": groups, "child_id": new_child}
+    return {"moved": len(solo) + returned, "groups": groups, "child_id": new_child}
 
 
 def cancel_transfer(conn: sqlite3.Connection, from_user: int, child_id: int) -> None:

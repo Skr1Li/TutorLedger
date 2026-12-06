@@ -145,3 +145,30 @@ def test_admin_hands_a_child_over_from_a_date(client):
     # teachers cannot hand children over
     login_as(client, 2)
     assert client.post(f"/students/child/{kid}/transfer", data={"to_user": "1"}).status_code == 403
+
+
+def test_hidden_lessons_cannot_be_marked_and_a_child_can_be_handed_back(client):
+    conn = start(client)
+    kid = conn.execute("SELECT id FROM children WHERE user_id=2 AND name='Учень Г'").fetchone()["id"]
+    login_as(client, 1)
+    client.post("/admin/view", data={"user_id": "2", "next": "/"})
+    client.post(f"/students/child/{kid}/transfer", data={"to_user": "1", "since": "2026-11-01"})
+    assert events(conn, 2)["f3"]["removed"] == 2
+    # a page opened before the hand-over (or a phone's offline queue) cannot mark the hidden original
+    r = client.post("/api/mark", json={"event_id": "f3", "status": "done"})
+    assert r.status_code == 409 and "передано" in r.json()["error"]
+    client.post("/lessons/delete", data={"event_id": "f2", "next": "/"})     # (a calendar lesson: not deleted)
+    resync(conn, 2, [CAL[0], CAL[2]])                                        # f2 left the calendar
+    assert client.post("/api/mark", json={"event_id": "f2", "status": "done"}).status_code == 409
+    # giving one lesson back while the child is handed over would bounce at the next sync: refused with a reason
+    client.post("/admin/view", data={"user_id": "1", "next": "/"})
+    r = client.post("/lessons/return", data={"event_id": "mv:2:f3"})
+    assert "зупиніть передачу" in r.text and "mv:2:f3" in events(conn, 1)
+    # handing the child back stops the first transfer and brings its lessons back
+    new = conn.execute("SELECT id FROM children WHERE user_id=1 AND name='Учень Г'").fetchone()["id"]
+    r = client.post(f"/students/child/{new}/transfer", data={"to_user": "2", "since": "2026-11-01"})
+    assert "Передано уроків: 1" in r.text
+    assert events(conn, 2)["f3"]["removed"] == 0 and "mv:2:f3" not in events(conn, 1)
+    assert conn.execute("SELECT COUNT(*) FROM transfers WHERE from_user=2").fetchone()[0] == 0
+    resync(conn, 2, [CAL[0], CAL[2]])
+    assert events(conn, 2)["f3"]["removed"] == 0                              # stays with its teacher
