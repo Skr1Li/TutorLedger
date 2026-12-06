@@ -216,6 +216,9 @@ class Lesson:
     subject_override: int | None = None   # set on this lesson in the mark form
     title_subject: str = ""         # what the lesson would be without the override
     multi_subject: bool = False     # the teacher has several subjects — worth showing which one
+    source: str = "calendar"        # calendar | manual | moved (lessons.py)
+    series: str = ""                # manual weekly lessons added together
+    origin: str = ""                # moved: the teacher it was handed over from
 
     @property
     def is_group(self) -> bool:
@@ -349,6 +352,7 @@ def load_lessons(
     subject_names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM subjects")}
 
     share = float(user["share_pct"] if "share_pct" in user.keys() else 50) / 100
+    teacher_names: dict[int, str] = {}
     lessons: list[Lesson] = []
     # Everything that depends only on the title text is computed once per title: a weekly lesson repeats dozens of times.
     per_title: dict[str, tuple] = {}
@@ -417,9 +421,19 @@ def load_lessons(
                 title_subject=subject_names.get(title_subject_id, ""),
                 subject_override=e["mark_subject"] if e["mark_subject"] in subject_names else None,
                 multi_subject=len(mine) > 1,
+                source=e["source"], series=e["series"] or "", origin=_teacher_name(conn, teacher_names, e["origin_user"]),
             )
         )
     return lessons
+
+
+def _teacher_name(conn: sqlite3.Connection, cache: dict[int, str], uid: int | None) -> str:
+    if not uid:
+        return ""
+    if uid not in cache:
+        r = conn.execute("SELECT name, email FROM users WHERE id=?", (uid,)).fetchone()
+        cache[uid] = (r["name"] or r["email"]) if r else ""
+    return cache[uid]
 
 
 def attach_previous(conn: sqlite3.Connection, user: sqlite3.Row, lessons: list[Lesson], days: int = 180) -> None:

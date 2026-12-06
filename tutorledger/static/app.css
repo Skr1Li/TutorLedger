@@ -625,3 +625,15 @@ table.teachers tr[hidden] { display: none !important; }   /* search hides rows o
 .ct-grid .wide { grid-column: 1 / -1; }
 .ct-edit [data-contact-remove] { align-self: flex-start; }
 @media (max-width: 420px) { .ct-grid { grid-template-columns: 1fr; } }
+
+/* Lessons without the calendar (lessons.py): the «+ Урок» form and the lesson's own actions */
+.al-kids { max-height: 240px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 4px 10px; margin: 4px 0 10px; }
+.al-kids .check { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.al-kids .check[hidden] { display: none; }
+.al-search { width: 100%; margin-bottom: 4px; }
+.lesson-manage { border-top: 1px solid var(--line); margin: 4px 18px 18px; padding-top: 12px; display: grid; gap: 8px; }
+.lesson-manage[hidden], .lesson-manage form[hidden], .lesson-manage button[hidden] { display: none; }
+.lesson-manage form { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; padding: 0; }
+.lesson-manage select { flex: 1 1 200px; }
+.card.transfer form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.card.transfer select { flex: 1 1 200px; }

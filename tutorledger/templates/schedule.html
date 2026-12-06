@@ -2,6 +2,7 @@
 {% from "_icons.html" import icon %}
 {% from "_macros.html" import lesson_card, report_box, contact_sheet %}
 {% block content %}
+{% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
 {% if warning %}<div class="banner warn">{{ warning }}</div>{% endif %}
 {% if not c.owner.calendar_id %}
   <div class="banner info">Спершу <a href="{{ '/settings' if c.readonly else '/setup' }}">виберіть календар з уроками</a>.</div>
@@ -25,6 +26,7 @@
     <a href="/?view=week&d={{ anchor }}" class="{{ 'on' if view == 'week' }}">Тиждень</a>
     <a href="/?view=month&d={{ anchor }}" class="{{ 'on' if view == 'month' }}">Місяць</a>
   </div>
+  {% if c.can_edit %}<button type="button" class="btn primary small" data-dialog="add-lesson">+ Урок</button>{% endif %}
   <div class="nav">
     <a class="btn ghost icon" href="/?view={{ view }}&d={{ prev_d }}" aria-label="Назад">{{ icon('chevron-left') }}</a>
     <a class="btn ghost small" href="/?view={{ view }}">Сьогодні</a>
@@ -50,6 +52,41 @@
 </div>
 
 {{ contact_sheet(book) }}
+{% if c.can_edit %}
+<dialog id="add-lesson">
+  {% if c.is_admin and all_teachers %}
+  <form method="post" action="/admin/view" id="al-journal" hidden><input type="hidden" name="next" value="/?add=1"></form>
+  {% endif %}
+  <form method="post" action="/lessons/add" data-busy="Додаю…">
+    <h3>Новий урок</h3>
+    {% if c.is_admin and all_teachers %}
+    <label class="field">Журнал вчителя
+      <select name="user_id" form="al-journal" data-autosubmit>
+        {% for t in all_teachers %}<option value="{{ t.id }}" {{ 'selected' if t.id == c.owner.id }}>{{ t.name or t.email }}</option>{% endfor %}
+      </select></label>
+    {% endif %}
+    <div class="row">
+      <label class="field grow">Дата<input type="date" name="date" required value="{{ (anchor if anchor > today else today).isoformat() }}"></label>
+      <label class="field">Час<input type="time" name="time" required value="16:00" step="300"></label>
+      <label class="field">Хвилин<input type="number" name="minutes" value="60" min="15" max="360" step="5" inputmode="numeric" class="num"></label>
+    </div>
+    <p class="label">Діти</p>
+    {% if kids|length > 8 %}<input type="search" class="al-search" placeholder="Пошук" data-filter=".al-kid" aria-label="Пошук дитини">{% endif %}
+    <div class="al-kids">
+      {% for k in kids %}<label class="check al-kid" data-key="{{ (k.name ~ ' ' ~ k.full_name)|lower }}"><input type="checkbox" name="child" value="{{ k.id }}"> {{ k.name }}{% if k.full_name %} <span class="muted small">· {{ k.full_name }}</span>{% endif %}</label>
+      {% else %}<p class="muted small">У журналі ще немає дітей — впишіть нових нижче.</p>{% endfor %}
+    </div>
+    <label class="field">Нові діти<input name="new" maxlength="500" autocomplete="off" placeholder="Ім'я, кілька — через кому"></label>
+    <label class="check"><input type="checkbox" name="weekly" value="1"> Повторювати щотижня до</label>
+    <label class="field"><input type="date" name="until" aria-label="До якої дати повторювати"></label>
+    <p class="muted small">Урок рахується в ЗП і таблиці так само, як урок з календаря. Кілька дітей — це пара чи група.</p>
+    <div class="dialog-actions">
+      <button type="button" class="btn ghost" data-close>Закрити</button>
+      <button class="btn primary">Додати</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
 <dialog id="mark">
   <form method="dialog" id="mark-form">
     <h3 id="mark-title"></h3>
@@ -94,6 +131,28 @@
       <button value="save" class="btn primary" id="mark-save">Зберегти</button>
     </div>
   </form>
+  {% if c.can_edit %}
+  <div id="lesson-manage" class="lesson-manage" hidden>
+    <form method="post" action="/lessons/delete" id="lm-delete" data-confirm="Видалити урок?">
+      <input type="hidden" name="event_id"><input type="hidden" name="next">
+      <button class="btn ghost small danger">Видалити урок</button>
+      <button class="btn ghost small danger" name="following" value="1" id="lm-following">Видалити цей і наступні</button>
+    </form>
+    {% if move_to %}
+    <form method="post" action="/lessons/move" id="lm-move" class="lm-row" data-require="to_user"
+          data-confirm="Передати урок іншому вчителю? Він зникне з цього журналу, оплата піде новому вчителю.">
+      <input type="hidden" name="event_id"><input type="hidden" name="next">
+      <select name="to_user" aria-label="Кому передати урок"><option value="">Передати іншому вчителю…</option>
+        {% for t in move_to %}<option value="{{ t.id }}">{{ t.name or t.email }}</option>{% endfor %}</select>
+      <button class="btn ghost small">Передати</button>
+    </form>
+    <form method="post" action="/lessons/return" id="lm-return">
+      <input type="hidden" name="event_id"><input type="hidden" name="next">
+      <button class="btn ghost small" id="lm-return-btn">Повернути</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
 </dialog>
 {% endblock %}
 {% block scripts %}

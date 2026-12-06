@@ -9,6 +9,7 @@ from datetime import date, datetime, timezone
 from .calendars import user_calendars
 from .db import tx
 from .google import GoogleClient
+from . import lessons
 from .ledger import add_months, ensure_title, kyiv_range_utc, month_bounds, tidy_children
 
 
@@ -71,7 +72,8 @@ def sync_calendar(conn: sqlite3.Connection, user: sqlite3.Row, client: GoogleCli
         existing = {
             r["event_id"]: r
             for r in conn.execute(
-                "SELECT * FROM events WHERE user_id=? AND start_utc>=? AND start_utc<?", (user["id"], a, b)
+                "SELECT * FROM events WHERE user_id=? AND start_utc>=? AND start_utc<? AND source='calendar'",
+                (user["id"], a, b)
             )
         }
         for ev in items:
@@ -90,7 +92,7 @@ def sync_calendar(conn: sqlite3.Connection, user: sqlite3.Row, client: GoogleCli
             if old is None:
                 added += 1
             elif (old["title"], old["start_utc"], old["end_utc"], old["meet_url"], old["board_url"],
-                  old["location"], old["removed"]) != (*row, 0):
+                  old["location"], old["removed"] == 1) != (*row, False):
                 changed += 1
             else:
                 continue
@@ -99,15 +101,19 @@ def sync_calendar(conn: sqlite3.Connection, user: sqlite3.Row, client: GoogleCli
                    VALUES (?,?,?,?,?,?,?,?,0)
                    ON CONFLICT(user_id, event_id) DO UPDATE SET title=excluded.title,
                      start_utc=excluded.start_utc, end_utc=excluded.end_utc, meet_url=excluded.meet_url,
-                     board_url=excluded.board_url, location=excluded.location, removed=0""",
+                     board_url=excluded.board_url, location=excluded.location,
+                     removed=CASE WHEN events.removed=2 THEN 2 ELSE 0 END""",   # 2: handed over, stays hidden
                 (user["id"], eid, *row),
             )
             ensure_title(conn, user["id"], title)
-        removed = [eid for eid, r in existing.items() if eid not in seen and not r["removed"]]
+        removed = [eid for eid, r in existing.items() if eid not in seen and r["removed"] != 1]
         for eid in removed:
             # Marks are not deleted: if the event comes back, they are restored.
             conn.execute("UPDATE events SET removed=1 WHERE user_id=? AND event_id=?", (user["id"], eid))
         tidy_children(conn, user["id"])
+        # handed-over lessons follow the calendar; new lessons of handed-over children go to their new teacher
+        lessons.follow_calendar(conn, user["id"])
+        lessons.apply_transfers(conn, user["id"])
         conn.execute(
             "UPDATE users SET last_cal_sync=datetime('now') WHERE id=?", (user["id"],)
         )

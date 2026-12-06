@@ -1,0 +1,147 @@
+"""Lessons without the calendar, handing lessons and children over (lessons.py)."""
+from datetime import date
+
+from test_app import client, login_as  # noqa: F401  (the fixture)
+from test_sheets import ev
+from tutorledger.calendar_sync import sync_calendar
+from tutorledger.db import connect
+from tutorledger.fake_google import FakeSheets
+
+
+def db(client):
+    return connect(client.app.state.wal_keeper.execute("PRAGMA database_list").fetchone()[2])
+
+
+def events(conn, uid):
+    return {r["event_id"]: r for r in conn.execute("SELECT * FROM events WHERE user_id=?", (uid,))}
+
+
+def resync(conn, uid, items):
+    g = FakeSheets()
+    g.event_list = items
+    sync_calendar(conn, conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone(), g, date(2026, 11, 28))
+
+
+# fictional lessons of their own; the first sync replaces the fixture calendar (e1..e3 go away)
+CAL = [ev("f1", "Учень А 8 клас", 3, 15), ev("f2", "Учень Б та Учень В", 4, 16, 90), ev("f3", "Учень Г (1,5 год)", 5, 17)]
+
+
+def start(client):
+    conn = db(client)
+    resync(conn, 2, CAL)
+    return conn
+
+
+def test_teacher_adds_weekly_lesson_with_a_new_child_and_deletes_the_rest(client):
+    conn = start(client)
+    kid = conn.execute("SELECT id FROM children WHERE user_id=2 AND name='Учень Г'").fetchone()["id"]
+    r = client.post("/lessons/add", data={"date": "2026-11-09", "time": "18:30", "minutes": "90", "child": [str(kid)],
+                                          "new": "Учень Д 7 клас", "weekly": "1", "until": "2026-11-30"},
+                    follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/?d=2026-11-09"
+    mine = [e for e in events(conn, 2).values() if e["source"] == "manual"]
+    assert len(mine) == 4 and {e["title"] for e in mine} == {"Учень Г та Учень Д 7 клас"}
+    assert sorted(e["start_utc"] for e in mine)[0] == "2026-11-09T16:30:00Z" and len({e["series"] for e in mine}) == 1
+    page = client.get("/?d=2026-11-09").text
+    assert "без календаря" in page and "Додано 4 уроки" in page and 'id="add-lesson"' in page
+    assert conn.execute("SELECT grade FROM children WHERE user_id=2 AND name='Учень Д 7 клас'").fetchone()["grade"] == "7"
+    # a calendar sync does not take lessons added by hand for deleted calendar events
+    resync(conn, 2, CAL)
+    assert all(e["removed"] == 0 for e in events(conn, 2).values() if e["source"] == "manual")
+    first, second, *_ = sorted(mine, key=lambda e: e["start_utc"])
+    client.post("/api/mark", json={"event_id": first["event_id"], "status": "done"})
+    r = client.post("/lessons/delete", data={"event_id": first["event_id"], "next": "/"})
+    assert "уже позначено" in r.text
+    client.post("/lessons/delete", data={"event_id": second["event_id"], "following": "1", "next": "/"})
+    left = [e for e in events(conn, 2).values() if e["source"] == "manual" and not e["removed"]]
+    assert [e["event_id"] for e in left] == [first["event_id"]]
+    # a calendar lesson cannot be deleted here
+    client.post("/lessons/delete", data={"event_id": "f1", "next": "/"})
+    assert events(conn, 2)["f1"]["removed"] == 0
+
+
+def test_bad_lesson_form_says_what_is_wrong(client):
+    r = client.post("/lessons/add", data={"date": "2026-11-09", "time": "18:30"}, follow_redirects=False)
+    assert r.headers["location"] == "/?add=1"
+    assert "хоча б одну дитину" in client.get("/").text
+    r = client.post("/lessons/add", data={"date": "2026-11-09", "time": "18:30", "new": "Учень Е та Учень Є"})
+    assert "не підходить" in r.text
+
+
+def test_admin_adds_a_lesson_in_any_teachers_journal(client):
+    login_as(client, 1)
+    client.post("/admin/view", data={"user_id": "2", "next": "/?add=1"})
+    page = client.get("/").text
+    assert 'action="/admin/view"' in page and "Журнал вчителя" in page
+    client.post("/lessons/add", data={"date": "2026-11-10", "time": "10:00", "new": "Остап"})
+    conn = db(client)
+    e = [e for e in events(conn, 2).values() if e["source"] == "manual"][0]
+    assert e["title"] == "Остап" and e["created_by"] == "boss@example.com"
+
+
+def test_new_student_without_calendar(client):
+    r = client.post("/students/new", data={"name": "Соломія", "grade": "6"}, follow_redirects=False)
+    conn = db(client)
+    cid = conn.execute("SELECT id, grade FROM children WHERE user_id=2 AND name='Соломія'").fetchone()
+    assert r.headers["location"] == f"/students/child/{cid['id']}" and cid["grade"] == "6"
+    assert "«+ Урок»" in client.get(f"/students/child/{cid['id']}").text
+    assert "Соломія" in client.get("/students").text
+    client.post("/students/new", data={"name": "Соломія"})
+    assert conn.execute("SELECT COUNT(*) FROM children WHERE user_id=2 AND name='Соломія'").fetchone()[0] == 1
+
+
+def test_admin_hands_a_lesson_over_and_back(client):
+    conn = start(client)
+    assert client.post("/lessons/move", data={"event_id": "f1", "to_user": "1"}).status_code == 403   # teachers cannot
+    login_as(client, 1)
+    client.post("/admin/view", data={"user_id": "2", "next": "/"})
+    client.post("/lessons/move", data={"event_id": "f1", "to_user": "1", "next": "/?d=2026-11-03"})
+    assert events(conn, 2)["f1"]["removed"] == 2
+    copy = events(conn, 1)["mv:2:f1"]
+    assert copy["source"] == "moved" and copy["title"] == "Учень А 8 клас"
+    # the calendar moves the lesson: the copy follows, the original stays hidden
+    moved = [ev("f1", "Учень А 8 клас", 3, 17), *CAL[1:]]
+    resync(conn, 2, moved)
+    assert events(conn, 2)["f1"]["removed"] == 2 and events(conn, 1)["mv:2:f1"]["start_utc"] == events(conn, 2)["f1"]["start_utc"]
+    client.post("/admin/view", data={"user_id": "1", "next": "/"})
+    page = client.get("/?d=2026-11-03").text
+    assert "заміна · від Людмила" in page
+    # the admin's journal pays for it now
+    client.post("/api/mark", json={"event_id": "mv:2:f1", "status": "done"})
+    assert conn.execute("SELECT status FROM marks WHERE user_id=1 AND event_id='mv:2:f1'").fetchone()["status"] == "done"
+    r = client.post("/lessons/return", data={"event_id": "mv:2:f1"})
+    assert "уже позначено" in r.text                            # a marked lesson stays where it was given
+    client.post("/api/mark", json={"event_id": "mv:2:f1", "status": ""})
+    client.post("/lessons/return", data={"event_id": "mv:2:f1"})
+    assert "mv:2:f1" not in events(conn, 1) and events(conn, 2)["f1"]["removed"] == 0
+    # the calendar removes a handed-over lesson: its copy goes too
+    client.post("/admin/view", data={"user_id": "2", "next": "/"})
+    client.post("/lessons/move", data={"event_id": "f1", "to_user": "1"})
+    resync(conn, 2, CAL[1:])
+    assert events(conn, 2)["f1"]["removed"] == 1 and events(conn, 1)["mv:2:f1"]["removed"] == 1
+
+
+def test_admin_hands_a_child_over_from_a_date(client):
+    conn = start(client)
+    kid = conn.execute("SELECT id FROM children WHERE user_id=2 AND name='Учень Г'").fetchone()["id"]
+    client.post("/api/child/%d" % kid, json={"full_name": "Тестенко Учень Гамма"})
+    login_as(client, 1)
+    client.post("/admin/view", data={"user_id": "2", "next": "/"})
+    page = client.get(f"/students/child/{kid}").text
+    assert "Передати іншому вчителю" in page
+    page = client.post(f"/students/child/{kid}/transfer", data={"to_user": "1", "since": "2026-11-01"}).text
+    assert "Передано уроків: 1" in page and "Зупинити передачу" in page
+    assert events(conn, 2)["f3"]["removed"] == 2 and "mv:2:f3" in events(conn, 1)
+    # the new teacher's child is the same school student
+    sid = conn.execute("SELECT student_id FROM children WHERE id=?", (kid,)).fetchone()["student_id"]
+    new = conn.execute("SELECT * FROM children WHERE user_id=1 AND student_id=?", (sid,)).fetchone()
+    assert new is not None and new["full_name"] == "Тестенко Учень Гамма"
+    # a lesson the calendar adds later goes over by itself
+    resync(conn, 2, [*CAL, ev("f9", "Учень Г (1,5 год)", 12, 17)])
+    assert events(conn, 2)["f9"]["removed"] == 2 and "mv:2:f9" in events(conn, 1)
+    client.post(f"/students/child/{kid}/transfer/cancel")
+    resync(conn, 2, [*CAL, ev("f9", "Учень Г (1,5 год)", 12, 17), ev("f10", "Учень Г (1,5 год)", 19, 17)])
+    assert events(conn, 2)["f10"]["removed"] == 0
+    # teachers cannot hand children over
+    login_as(client, 2)
+    assert client.post(f"/students/child/{kid}/transfer", data={"to_user": "1"}).status_code == 403

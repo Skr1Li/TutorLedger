@@ -5,6 +5,8 @@
   <div class="time">{{ l.start.strftime('%H:%M') }}<small>{{ l.end.strftime('%H:%M') }}</small></div>
   <div class="body">
     <div class="name">{{ l.display_title }}{% if l.trial %} <span class="chip">пробне</span>{% endif %}
+      {% if l.source == 'moved' %}<span class="chip" title="Урок передано з журналу іншого вчителя">заміна{% if l.origin %} · від {{ l.origin }}{% endif %}</span>
+      {% elif l.source == 'manual' %}<span class="chip" title="Урок додано в журналі, не з календаря">без календаря</span>{% endif %}
       {% if l.format %}<span class="chip fmt {{ l.format }}">{{ FORMATS[l.format] }}</span>{% endif %}
       {% if l.multi_subject and l.subject %}<span class="chip subj">{{ l.subject }}</span>{% endif %}</div>
     {% if l.is_group %}<div class="members">

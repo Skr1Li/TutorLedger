@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+{% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
 <h1>Учні та групи</h1>
 <div class="card month-kids">
   <b>Цього місяця ({{ month_label }}): {{ month_real }} {{ month_real|plural('дитина', 'дитини', 'дітей') }}</b>
@@ -10,6 +11,7 @@
 <p class="muted small">Список складається з назв подій календаря. Тут можна об'єднати дві назви однієї дитини,
   задати колір, свою ціну, сховати назву (наприклад, не урок) і вказати учасників групи.</p>
 <div class="toolbar">
+  {% if c.can_edit %}<button type="button" class="btn primary small" data-dialog="new-student">+ Учень</button>{% endif %}
   <a class="btn ghost small" href="/students{{ '' if show_hidden else '?hidden=1' }}">{{ 'Сховати приховані' if show_hidden else 'Показати приховані' }}</a>
 </div>
 
@@ -118,5 +120,21 @@
 </div>
 {% endfor %}
 </div>
+{% if c.can_edit %}
+<dialog id="new-student">
+  <form method="post" action="/students/new" data-busy="Додаю…">
+    <h3>Новий учень</h3>
+    <p class="muted small">Для дитини, якої немає в календарі. Уроки їй додаються в розкладі кнопкою «+ Урок».</p>
+    <div class="row">
+      <label class="field grow">Ім'я<input name="name" required maxlength="80" autocomplete="off" placeholder="Як у розкладі, напр. Аня"></label>
+      <label class="field">Клас<input name="grade" maxlength="20" class="num" inputmode="numeric"></label>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" class="btn ghost" data-close>Закрити</button>
+      <button class="btn primary">Додати</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
 {% endblock %}
 {% block scripts %}<script nonce="{{ csp_nonce }}">initStudents();</script>{% endblock %}

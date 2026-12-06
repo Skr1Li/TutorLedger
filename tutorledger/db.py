@@ -41,12 +41,24 @@ CREATE TABLE IF NOT EXISTS events (
     title      TEXT NOT NULL,
     start_utc  TEXT NOT NULL,
     end_utc    TEXT NOT NULL,
-    removed    INTEGER NOT NULL DEFAULT 0,   -- видалено з календаря
+    removed    INTEGER NOT NULL DEFAULT 0,   -- 1: gone from the calendar or deleted; 2: handed over (lessons.py)
     PRIMARY KEY (user_id, event_id)
 );
 CREATE INDEX IF NOT EXISTS events_by_time ON events(user_id, start_utc);
 
 -- Позначки журналу: живуть окремо від подій і не зникають при синхронізації.
+-- A child handed over to another teacher (lessons.transfer_child): from `since` on, that child's own lessons in
+-- from_user's calendar go to to_user's journal, also the ones the calendar adds later. History stays where it was.
+CREATE TABLE IF NOT EXISTS transfers (
+    id          INTEGER PRIMARY KEY,
+    from_user   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    child_id    INTEGER NOT NULL REFERENCES children(id) ON DELETE CASCADE,
+    to_user     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    since       TEXT NOT NULL,                  -- YYYY-MM-DD, Kyiv
+    created_by  TEXT,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS marks (
     user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     event_id      TEXT NOT NULL,
@@ -241,6 +253,12 @@ COLUMNS = [
     # are kept only as the source of the one-time move below
     ("children", "contacts", "TEXT NOT NULL DEFAULT '[]'"),
     ("students", "contacts", "TEXT NOT NULL DEFAULT '[]'"),
+    # lessons.py: calendar (Google) | manual (added in the journal) | moved (a copy of another teacher's lesson)
+    ("events", "source", "TEXT NOT NULL DEFAULT 'calendar'"),
+    ("events", "series", "TEXT"),                   # manual weekly lessons added together share it
+    ("events", "origin_user", "INTEGER"),           # moved: whose lesson it was ...
+    ("events", "origin_event", "TEXT"),             # ... and its event_id there (hidden there with removed=2)
+    ("events", "created_by", "TEXT"),               # manual / moved: who did it (email)
 ]
 
 
