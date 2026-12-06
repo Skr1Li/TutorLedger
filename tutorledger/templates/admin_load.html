@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "_macros.html" import heat_map, teacher_select, admin_nav, contact_button, contact_sheet %}
-{% block main_attrs %} class="wide"{% endblock %}
+{% block main_attrs %} class="wide fit"{% endblock %}
 {% block content %}
 {{ admin_nav('load', stats_qs='?y=%s&m=%s'|format(y, m)) }}
 {% set q = '&uid=' ~ t.id if t else '' %}
@@ -104,6 +104,37 @@
       if (now && wrap.scrollWidth > wrap.clientWidth) wrap.scrollLeft = Math.max(0, now.offsetLeft - nm.offsetWidth - 3 * now.offsetWidth);
     }
     addEventListener("scroll", hide, { passive: true });
+
+    /* Big screens: when the whole month fits, the wrap stops scrolling sideways, so the date row can stick under the
+       top bar while the page scrolls. Hover anywhere in the grid lights up that day's column and its date. */
+    var grid = document.querySelector(".lgrid");
+    if (!wrap || !grid) return;
+    var top = document.querySelector(".top");
+    function fit() {
+      wrap.classList.remove("fits");
+      if (wrap.scrollWidth <= wrap.clientWidth + 1) {
+        wrap.classList.add("fits");
+        wrap.style.setProperty("--lg-top", (top ? top.offsetHeight : 0) + "px");
+      }
+    }
+    fit();
+    addEventListener("resize", fit);
+    var col = -1;
+    function mark(i) {
+      if (i === col) return;
+      grid.querySelectorAll(".hcol").forEach(function (el) { el.classList.remove("hcol"); });
+      col = i;
+      if (i < 1) return;
+      for (var r = 0; r < grid.rows.length; r++) {
+        var cell = grid.rows[r].cells[i];
+        if (cell && cell.classList.contains("dc")) cell.classList.add("hcol");
+      }
+    }
+    grid.addEventListener("pointerover", function (e) {
+      var cell = e.target.closest("td, th");
+      mark(cell && cell.classList.contains("dc") ? cell.cellIndex : -1);
+    });
+    grid.addEventListener("pointerleave", function () { mark(-1); });
   })();
 </script>
 {% endblock %}
