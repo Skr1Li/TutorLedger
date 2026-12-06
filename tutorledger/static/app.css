@@ -445,6 +445,10 @@ table.lgrid { border-collapse: separate; border-spacing: 0; font-size: .8rem; fo
 .log-row { display: flex; gap: 12px; padding: 10px 14px; background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--radius-sm); margin: 6px 0; }
 .log-time { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--muted); min-width: 44px; }
+.log-from { display: block; font-size: .75rem; font-weight: 600; }
+.log-more > summary { margin: 8px 0 2px; }
+.log-more[open] > summary { margin-bottom: 4px; }
+.log-sub { display: flex; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
 
 /* Large center: teacher picker, search and folding of long lists */
 .tsel { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 12px; }

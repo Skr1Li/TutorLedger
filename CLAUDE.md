@@ -50,6 +50,8 @@ contact («Учень») goes first. Messenger links can only be checked on a re
   + their heatmap. Column «Батьки, грн» = what the parents pay (parent price × hours, `ChildMonth.revenue`), card
   «Оплата батьків» with the school's share; teachers never see parent sums. Wide container (`main.wide`). Colors --s1/--s2 (validated blue/orange).
 - /admin/log: `mark_log` written by `save_mark` only when something actually changed (fields listed in `what`).
+  The page folds one person's changes in a row (same day and journal, ≤30 min apart — `stats.log_batches`) into
+  one card with status counts and «Показати всі (N)» (asked 2026-12-06: marking a week at once buried the page).
 - Built for ~30+ teachers: `teacher_select` macro (pill + native select + ‹ › + "5 з 30") instead of chips; teachers
   table has search (client-side) + `?sort=` (stats.TEACHER_SORTS), shows 10 rows then "Показати всіх"; attention
   lists show 5 then a <details>. `tutorledger demo --reset --teachers 30` seeds fictional teachers

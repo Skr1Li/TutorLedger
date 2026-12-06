@@ -533,6 +533,20 @@ def test_group_lesson_reports_per_child(client):
     assert "звіти" in log
 
 
+def test_change_log_folds_a_sitting_behind_a_button(client):
+    for eid in ("e1", "e2", "e3"):
+        client.post("/api/mark", json={"event_id": eid, "status": "done"})
+    login_as(client, 1)
+    log = client.get("/admin/log").text
+    assert log.count('class="log-row log-batch"') == 1 and "3 зміни" in log and "Проведено · 3" in log
+    assert "Показати всі (3)" in log and log.count('class="log-sub"') == 3
+    client.post("/admin/view", data={"user_id": "2", "next": "/"})        # the admin opens the teacher's journal
+    client.post("/api/mark", json={"event_id": "e1", "status": "cancelled", "cancelled_by": "student"})
+    log = client.get("/admin/log").text   # the admin's change in that journal is a card of its own
+    assert log.count('class="log-row log-batch"') == 1 and log.count('class="log-row"') == 1
+    assert '<span class="chip">адмін</span>' in log
+
+
 def test_update_notice_and_wal_kept_between_requests(client, tmp_path):
     (tmp_path / "notice.txt").write_text("Йде оновлення журналу.", encoding="utf-8")
     assert "Йде оновлення журналу." in client.get("/").text

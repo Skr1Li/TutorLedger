@@ -1,26 +1,59 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% from "_macros.html" import teacher_select, admin_nav %}
+{% macro status_chip(x) -%}
+  {% if x.status == 'done' %}<span class="chip ok">{{ icon('check') }}Проведено</span>
+  {%- elif x.status == 'cancelled' %}<span class="chip bad">Скасовано{% if x.cancelled_by %} · {{ CANCELLED_BY.get(x.cancelled_by, '') }}{% endif %}{% if x.late %}, пізно{% endif %}</span>
+  {%- else %}<span class="chip">Не позначено</span>{% endif %}
+{%- endmacro %}
+{% macro lesson_line(x) -%}
+  {{ x.title }}{% if x.start %} · {{ WEEKDAYS[x.start.weekday()]|lower }} {{ x.start.strftime('%d.%m, %H:%M') }}{% endif %}
+{%- endmacro %}
 {% block content %}
 {{ admin_nav('log') }}
 <h1>Журнал змін</h1>
-<p class="muted small">Хто, коли і що змінив у позначках уроків. Зміни адміністратора в журналі вчителя позначено окремо.</p>
+<p class="muted small">Хто, коли і що змінив у позначках уроків. Зміни адміністратора в журналі вчителя позначено окремо.
+  Кілька змін підряд від однієї людини зібрано в одну картку — усі видно за кнопкою.</p>
 {{ teacher_select(teachers, current, '/admin/log', '', 'Усі вчителі') }}
 {% set ns = namespace(day=None) %}
-{% for x in items %}
-  {% if x.when.date() != ns.day %}{% set ns.day = x.when.date() %}
+{% for b in batches %}
+  {% if b.last.date() != ns.day %}{% set ns.day = b.last.date() %}
   <h3 class="log-day">{{ WEEKDAYS[ns.day.weekday()] }}, {{ ns.day.day }} {{ MONTHS_GEN[ns.day.month - 1] }}</h3>{% endif %}
+  {% if b["items"]|length == 1 %}{% set x = b["items"][0] %}
   <div class="log-row">
     <span class="log-time">{{ x.when.strftime('%H:%M') }}</span>
     <div class="grow">
       <div><b>{{ x.who }}</b>{% if x.by_admin %} <span class="chip">адмін</span>{% endif %}
-        → {% if x.status == 'done' %}<span class="chip ok">{{ icon('check') }}Проведено</span>
-        {% elif x.status == 'cancelled' %}<span class="chip bad">Скасовано{% if x.cancelled_by %} · {{ CANCELLED_BY.get(x.cancelled_by, '') }}{% endif %}{% if x.late %}, пізно{% endif %}</span>
-        {% else %}<span class="chip">Не позначено</span>{% endif %}
+        → {{ status_chip(x) }}
         <span class="muted small">змінено: {{ x.what }}</span></div>
-      <div class="muted small">{{ x.title }}{% if x.start %} · {{ WEEKDAYS[x.start.weekday()]|lower }} {{ x.start.strftime('%d.%m, %H:%M') }}{% endif %} · журнал {{ x.owner }}</div>
+      <div class="muted small">{{ lesson_line(x) }} · журнал {{ x.owner }}</div>
     </div>
   </div>
+  {% else %}{% set n = b["items"]|length %}
+  <div class="log-row log-batch">
+    <span class="log-time">{{ b.last.strftime('%H:%M') }}
+      {%- if b.first.strftime('%H:%M') != b.last.strftime('%H:%M') %}<span class="log-from">з {{ b.first.strftime('%H:%M') }}</span>{% endif %}</span>
+    <div class="grow">
+      <div><b>{{ b.who }}</b>{% if b.by_admin %} <span class="chip">адмін</span>{% endif %}
+        → {{ n }} {{ n|plural('зміна', 'зміни', 'змін') }}:
+        {% if b.done %}<span class="chip ok">{{ icon('check') }}Проведено{% if b.done > 1 %} · {{ b.done }}{% endif %}</span>{% endif %}
+        {% if b.cancelled %}<span class="chip bad">Скасовано{% if b.cancelled > 1 %} · {{ b.cancelled }}{% endif %}</span>{% endif %}
+        {% if b.unmarked %}<span class="chip">Не позначено{% if b.unmarked > 1 %} · {{ b.unmarked }}{% endif %}</span>{% endif %}</div>
+      <div class="muted small">{{ b.titles[:3]|join(', ') }}{% if b.titles|length > 3 %} і ще {{ b.titles|length - 3 }}{% endif %} · журнал {{ b.owner }}</div>
+      <details class="more log-more"><summary class="btn ghost small"><span class="if-closed">Показати всі ({{ n }})</span><span class="if-open">Згорнути</span></summary>
+        {% for x in b["items"] %}
+        <div class="log-sub">
+          <span class="log-time">{{ x.when.strftime('%H:%M') }}</span>
+          <div class="grow">
+            <div>{{ status_chip(x) }} <span class="muted small">змінено: {{ x.what }}</span></div>
+            <div class="muted small">{{ lesson_line(x) }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      </details>
+    </div>
+  </div>
+  {% endif %}
 {% else %}
   <p class="muted">Змін ще не було.</p>
 {% endfor %}

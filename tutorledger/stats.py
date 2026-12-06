@@ -512,3 +512,31 @@ def child_summary(items) -> ChildSummary:
             s.unmarked += 1
     s.hours = round(s.hours, 2)
     return s
+
+
+LOG_GAP = timedelta(minutes=30)   # changes further apart than this are separate sittings
+
+
+def log_batches(items: list[dict], gap: timedelta = LOG_GAP) -> list[dict]:
+    """Groups the change log (newest first) into sittings: one person's changes in one teacher's journal, one after
+    another on the same day, no more than `gap` apart. A teacher marking the whole week at 22:00 becomes one card
+    with a button instead of a screenful of identical rows."""
+    batches: list[dict] = []
+    for x in items:
+        b = batches[-1] if batches else None
+        key = (x["when"].date(), x["who"], x["by_admin"], x["owner"])
+        if b and b["key"] == key and b["items"][-1]["when"] - x["when"] <= gap:
+            b["items"].append(x)
+        else:
+            batches.append({"key": key, "items": [x]})
+    for b in batches:
+        its = b["items"]
+        titles: list[str] = []
+        for x in its:
+            if x["title"] not in titles:
+                titles.append(x["title"])
+        b.update(first=its[-1]["when"], last=its[0]["when"], who=its[0]["who"], by_admin=its[0]["by_admin"],
+                 owner=its[0]["owner"], titles=titles,
+                 done=sum(x["status"] == "done" for x in its), cancelled=sum(x["status"] == "cancelled" for x in its))
+        b["unmarked"] = len(its) - b["done"] - b["cancelled"]
+    return batches
