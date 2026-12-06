@@ -1,6 +1,6 @@
 # Розгортання
 
-Сервер: Debian на флешці (USB 2.0), доступ по SSH. Застосунок легкий: Python + SQLite, один процес,
+Сервер: Debian на SSD (до грудня 2026 — на флешці USB 2.0), доступ по SSH. Застосунок легкий: Python + SQLite, один процес,
 пише на диск лише тоді, коли щось змінюється.
 
 ## 1. Google Cloud (один раз, ~15 хв)
@@ -58,7 +58,13 @@ cp .env.example .env && nano .env     # BASE_URL=https://journal.<tailnet>.ts.ne
 cp deploy/tailscale.env.example tailscale.env && nano tailscale.env
 docker compose up -d                  # образ журналу завантажиться з GitHub Container Registry
 docker compose logs -f                # адреса і помилки
+# запуск після перезавантаження сервера в правильному порядку (спершу tailscale, потім журнал)
+sed "s#@JOURNAL_DIR@#$HOME/journal#" deploy/journal-up.service | sudo tee /etc/systemd/system/journal-up.service
+sudo systemctl daemon-reload && sudo systemctl enable journal-up.service
 ```
+Журнал працює в мережі контейнера tailscale. Після перезавантаження Docker запускає контейнери одночасно, і якщо
+журнал стартує раніше за tailscale, він падає («cannot join network of a non running container») і сам більше не
+пробує. Служба `journal-up` після старту Docker запускає весь стек через `docker compose` — у правильному порядку.
 
 ### Образ журналу збирає GitHub
 На флешці збирання образу триває ~20 хв навіть для дрібної правки, тому сервер нічого не збирає.
@@ -80,7 +86,7 @@ cd ~/journal && sh deploy/update.sh
 ```
 Скрипт на весь час оновлення показує на всіх сторінках плашку «Йде оновлення журналу…» (файл `data/notice.txt`),
 забирає код і новий образ, перезапускає спершу журнал, а планувальник — лише коли журнал уже відповідає
-(разом вони довше ділять повільну флешку), і прибирає плашку. Поки журнал перезапускається (на флешці — кілька
+(разом вони довше ділять диск), і прибирає плашку. Поки журнал перезапускається (на флешці це тривало кілька
 хвилин), телефони показують збережену версію сторінки з поясненням, позначки чекають у телефоні й надсилаються
 самі, а сторінка оновлюється, щойно журнал запрацює. Своє повідомлення можна показати так само:
 `echo "текст" > data/notice.txt` (прибрати — `rm data/notice.txt`).
@@ -157,12 +163,12 @@ sudo bash deploy/install.sh                       # ще раз — запуск
 Ручне оновлення таблиці: `sudo -u tutorledger /opt/tutorledger/.venv/bin/tutorledger sync-now пошта@gmail.com`
 (з теки `/opt/tutorledger`, щоб підхопився `.env`).
 
-## 5. Флешка
+## 5. Дані і диск
 
 - Дані: `/opt/tutorledger/data/tutorledger.sqlite3` (+ `-wal`). Резервна копія:
   `sqlite3 /opt/tutorledger/data/tutorledger.sqlite3 ".backup /куди/backup.sqlite3"`.
-- Щоб менше зношувати флешку: у `/etc/systemd/journald.conf` поставити `Storage=volatile`
-  і монтувати корінь з `noatime`.
+- Якщо система на флешці, щоб менше її зношувати: у `/etc/systemd/journald.conf` поставити `Storage=volatile`
+  і монтувати корінь з `noatime`. На SSD це не потрібно (`noatime` можна лишити).
 
 ## 6. Перший вхід
 
