@@ -21,8 +21,8 @@ ssh -o ConnectTimeout=10 <user>@<host> 'date +%H:%M:%S; head -1 /proc/pressure/i
 ```
 
 How to read it:
-- `some avg10` in /proc/pressure/io: the flash drive is busy. Above ~60% pages get slow; 90%+ means writes
-  queue for seconds (a pull, a container recreate, a big sync).
+- `some avg10` in /proc/pressure/io: the disk is busy. On the SSD (since 2026-12-06) it stays near 0; a long
+  stretch above ~30% means something heavy runs (on the old flash drive 60–90% was normal and pages got slow).
 - App image Id equal to `latest` Id = the newest pulled image runs. A different Id = pulled but not recreated.
 - Container logs start at the last recreate; older logs are gone. The access log is off.
 - No `tutorledger.sqlite3-wal` in `~/journal/data` while the app runs means the WAL keeper is missing

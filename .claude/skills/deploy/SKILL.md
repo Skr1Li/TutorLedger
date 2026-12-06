@@ -5,8 +5,9 @@ description: Update the journal on the server after changes are merged to main �
 
 # Deploy the journal to the server
 
-The server boots from a slow USB 2.0 flash drive: recreating containers costs minutes of downtime (502 from
-Tailscale Funnel), and heavy disk work slows the journal for everyone. Treat every deploy as user-visible.
+The server ran from a slow USB 2.0 flash drive until 2026-12-06 (now a SATA SSD); there recreating containers
+cost minutes of downtime (502 from Tailscale Funnel). Even on the SSD the journal is down while the app container
+is recreated. Treat every deploy as user-visible.
 
 ## Before
 
@@ -24,7 +25,7 @@ Tailscale Funnel), and heavy disk work slows the journal for everyone. Treat eve
 
 ## Deploy
 
-Run it in the background (10–20 min on the flash) and keep the output:
+Run it in the background (it took 15–25 min on the flash; expect much less on the SSD) and keep the output:
 ```bash
 ssh -o ServerAliveInterval=30 <user>@<host> 'cd ~/journal && git pull --ff-only && sh deploy/update.sh'
 ```

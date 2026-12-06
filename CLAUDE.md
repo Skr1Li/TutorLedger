@@ -70,8 +70,8 @@ New sessions start `used=0` and become 1 on the first request with the cookie; u
 e.g. Telegram — those sessions never came back on the server). Logins in one transaction.
 
 ## Stack / layout
-- Python 3.13, FastAPI + Jinja templates + vanilla JS, SQLite (WAL, synchronous=NORMAL — runs from a
-  USB flash drive on Debian). No ORM, no Google SDK (httpx REST in `tutorledger/google.py`).
+- Python 3.13, FastAPI + Jinja templates + vanilla JS, SQLite (WAL, synchronous=NORMAL — built for a
+  USB flash drive on Debian; the server runs from a SATA SSD since 2026-12-06, the write-saving choices stay). No ORM, no Google SDK (httpx REST in `tutorledger/google.py`).
 - `ledger.py` domain: titles → children, merge, `load_lessons`, pay rules, month report, export rows.
 - `titles.py` parses event titles ("Давід, Поліна та Богдан", "Ірина (1,5 год)", "Пробне: …"); a comma part that
   starts lowercase is a note, not a child ("Пані Марія, день народження" → one member).
@@ -92,10 +92,11 @@ e.g. Telegram — those sessions never came back on the server). Logins in one t
   (package must be public). `main` is protected by the ruleset «main» (2026-12-02): no force push or deletion, linear
   history, check `build` required — so every PR builds (no paths filter on `pull_request`) and changes reach `main`
   only through a PR; admins may bypass only when merging a PR. Base image pinned by digest in the Dockerfile — bump it deliberately (a new base = the
-  flash downloads ~120 MB). `JOURNAL_IMAGE` in `.env` overrides the tag (rollback); `build: .` stays as a fallback.
+  server downloads ~120 MB). `JOURNAL_IMAGE` in `.env` overrides the tag (rollback); `build: .` stays as a fallback.
   Image installs `requirements.lock` (pip, hashes) — after changing deps regenerate it:
   `uv export --frozen --no-dev --no-emit-project --format requirements-txt -o requirements.lock`.
-  Server disk is a slow USB 2.0 stick (writes ~1–3 s each, IO pressure ~50% idle) — keep the image small.
+  Server disk: a SATA SSD since 2026-12-06. Before that a USB 2.0 stick (writes ~1–3 s each, IO pressure ~50% idle,
+  deploys 15–25 min with ~5 min of 502) — the timings and flash notes below are from that era. Keep the image small.
   Each process holds one idle connection (`db.keep_wal`): without it the last connection closing after every
   request checkpointed with fsync and deleted the WAL — Google sign-in took 25–65 s on the flash (2026-12-01).
   SQLite busy timeout is 30 s (`db.BUSY_TIMEOUT`); a still-locked DB shows `busy.html` (503, retry in 10 s; on
@@ -153,8 +154,11 @@ committed — only test against it locally from a scratch copy. Never copy names
   ~20 min for a code-only change (COPY 228 s, compileall 474 s, export 431 s), once dying with DeadlineExceeded.
   tailscaled needed 3 starts on first boot (socket timeout).
 - Weak spot: app uses `network_mode: service:tailscale`; if the tailscale container restarts, the app is left in a
-  dead netns (502) until `docker compose up -d --force-recreate app`. Candidate fix: separate networks with
-  serve proxy to `http://app:8000` (unverified that serve accepts a non-localhost target).
+  dead netns (502) until `docker compose up -d --force-recreate app`. On boot dockerd may start the app before
+  tailscale («cannot join network of a non running container», never retried — happened on the first SSD boot,
+  2026-12-06): `deploy/journal-up.service` (installed on the server, see DEPLOY.md) runs `docker compose up -d
+  --no-build` after docker.service. Candidate full fix: separate networks with serve proxy to `http://app:8000`
+  (unverified that serve accepts a non-localhost target).
 - Google OAuth app must be published "In production" (Testing mode kills refresh tokens after 7 days).
 - Not verified against live Google APIs yet (formula syntax en_US via API, date pattern "dd.mm, ddd").
 
