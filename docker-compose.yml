@@ -62,7 +62,7 @@ services:
     command: ["tutorledger", "scheduler"]
 
   backup:
-    # nightly copies from data/backups (made by the scheduler at 03:00) → Google Drive, kept there for KEEP_DAYS days
+    # nightly copies from data/backups (made by the scheduler just after midnight) → Google Drive, kept there for KEEP_DAYS days
     image: rclone/rclone:1.76.0
     container_name: journal-backup
     profiles: [backup]

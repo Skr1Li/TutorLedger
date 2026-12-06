@@ -50,7 +50,7 @@ def auto_run_due(now: datetime, last_run: str | None) -> bool:
     return is_report_day(now.date()) and now.hour >= 22 and last_run != now.date().isoformat()
 
 
-BACKUP_HOUR = 3      # every night at 03:00 Kyiv time
+BACKUP_HOUR = 0      # every night right after midnight Kyiv time — before the night power-off (deploy/night-off.*)
 BACKUP_KEEP = 30     # nightly copies kept on the server (7 in the flash-drive era); Google Drive keeps its own 30 days
 
 

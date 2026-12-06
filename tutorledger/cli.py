@@ -88,7 +88,7 @@ def run_scheduler(settings, every: int) -> int:
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     keeper = keep_wal(settings.db_path)   # see db.keep_wal: no checkpoint + WAL delete after every job
     marker = settings.data_dir / "last-auto-run"
-    logging.info("Планувальник: копія бази щоночі о 03:00; таблиці — 15 числа і в останній день місяця після 22:00")
+    logging.info("Планувальник: копія бази щоночі о 00:00; таблиці — 15 числа і в останній день місяця після 22:00")
     while not stop.is_set():
         now = jobs.kyiv_now()
         if jobs.backup_due(settings, now):
@@ -122,9 +122,11 @@ def run_demo(port: int, reset: bool, teachers: int = 2) -> int:
 
     import uvicorn
 
+    import os
+
     from . import demo
     from .app import create_app
-    from .config import Settings
+    from .config import Settings, _night_off
     from .jobs import kyiv_now
 
     data_dir = Path("data-demo")
@@ -137,7 +139,8 @@ def run_demo(port: int, reset: bool, teachers: int = 2) -> int:
     if not key_file.exists():
         key_file.write_text(secrets.token_urlsafe(32))
     settings = Settings(base_url=f"http://localhost:{port}", google_client_id="", google_client_secret="",
-                        secret_key=key_file.read_text().strip(), data_dir=data_dir, demo=True)
+                        secret_key=key_file.read_text().strip(), data_dir=data_dir, demo=True,
+                        night_off=_night_off(os.environ.get("NIGHT_OFF", "")))   # to preview the night banner
     init_db(settings.db_path)
     conn = connect(settings.db_path)
     try:

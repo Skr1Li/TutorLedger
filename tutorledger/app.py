@@ -160,6 +160,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         raise RuntimeError("SECRET_KEY не задано (.env)")
     init_db(settings.db_path)
     app = FastAPI(title="Журнал уроків", docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.settings = settings
     app.state.wal_keeper = keep_wal(settings.db_path)
     app.add_middleware(
         SessionMiddleware, secret_key=settings.secret_key, session_cookie="tl_session",
@@ -334,7 +335,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if "msg" not in kw:
             kw["msg"] = _pop_flash(request)
         return templates.TemplateResponse(request, name, {"c": c, "today": jobs.kyiv_now().date(),
-                                                          "notice": current_notice(),
+                                                          "notice": current_notice(), "night_off": settings.night_off,
                                                           "csp_nonce": getattr(request.state, "csp_nonce", ""), **kw})
 
     def maybe_refresh_calendar(conn: sqlite3.Connection, c: Ctx, force: bool = False) -> str | None:

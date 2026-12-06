@@ -35,8 +35,8 @@ def test_backup_db_makes_a_standalone_copy_and_keeps_last_n(tmp_path):
     conn = connect(settings.db_path)
     conn.execute("INSERT INTO allowlist(email) VALUES ('a@example.com')")
     conn.close()
-    assert backup_due(settings, kyiv(2026, 11, 29, 3, 1))
-    assert not backup_due(settings, kyiv(2026, 11, 29, 2, 59))
+    # right after midnight, before the server goes off for the night; a server that was off makes it on waking
+    assert backup_due(settings, kyiv(2026, 11, 29, 0, 1)) and backup_due(settings, kyiv(2026, 11, 29, 7, 1))
     for d in range(1, 6):
         path = backup_db(settings, date(2026, 11, d), keep=3)
     assert sorted(p.name for p in (tmp_path / "backups").iterdir()) == [
@@ -45,3 +45,15 @@ def test_backup_db_makes_a_standalone_copy_and_keeps_last_n(tmp_path):
     assert copy.execute("PRAGMA journal_mode").fetchone()[0] == "delete"
     assert copy.execute("SELECT email FROM allowlist").fetchone()[0] == "a@example.com"
     assert not backup_due(settings, kyiv(2026, 11, 5, 4))
+
+
+def test_night_off_window_is_read_from_the_environment(monkeypatch, tmp_path):
+    from tutorledger.config import load_settings
+
+    monkeypatch.setenv("TUTORLEDGER_ENV", str(tmp_path / "none.env"))
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("NIGHT_OFF", " 01:00 - 07:00 ")
+    assert load_settings().night_off == "01:00-07:00"
+    for bad in ("1:00-7:00", "25:00-07:00", "night", ""):
+        monkeypatch.setenv("NIGHT_OFF", bad)
+        assert load_settings().night_off == ""

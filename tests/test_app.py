@@ -857,3 +857,9 @@ def test_a_huge_title_does_not_slow_parsing():
         parse_title(s)
     assert time.perf_counter() - t < 0.5
     assert [m.name for m in parse_title("Давід, Поліна та Богдан (1,5 год)")] == ["Давід", "Поліна", "Богдан"]
+
+
+def test_pages_carry_the_night_off_window(client):
+    assert "data-night" not in client.get("/").text
+    client.app.state.settings.night_off = "01:00-07:00"
+    assert '<body data-night="01:00-07:00">' in client.get("/").text   # app.js words the "no answer" banner

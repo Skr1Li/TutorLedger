@@ -1,0 +1,18 @@
+# Switches the server off for the night and sets the RTC alarm that switches it on again in the morning
+# (owner's request 2026-12-06: less power at night). Started by night-off.timer; WAKE below is the morning time.
+# The app is told the same window through NIGHT_OFF=01:00-07:00 in .env, so pages say "off for the night"
+# instead of "an update is going on". The nightly database copy is made just after midnight, before this.
+#
+# Needs RTC wake from power-off (S5) — test it once before enabling the timer (DEPLOY.md):
+#   sudo rtcwake -m no -u -t $(( $(date +%s) + 180 )) && sudo systemctl poweroff    # back in ~3 min?
+# Install:
+#   sudo cp deploy/night-off.service deploy/night-off.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now night-off.timer
+[Unit]
+Description=Switch off for the night, wake up by the RTC alarm in the morning
+
+[Service]
+Type=oneshot
+Environment=WAKE=07:00 TZ=Europe/Kyiv
+# the next WAKE time from now (today, or tomorrow if the timer fired before midnight); the RTC keeps UTC (-u)
+ExecStart=/bin/sh -c 'w=$$(date -d "today $${WAKE}" +%%s); [ "$$w" -gt "$$(date +%%s)" ] || w=$$(date -d "tomorrow $${WAKE}" +%%s); /usr/sbin/rtcwake -m no -u -t "$$w" && /usr/bin/systemctl poweroff'

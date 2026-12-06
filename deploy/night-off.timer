@@ -1,0 +1,11 @@
+# Switches the server off at 01:00 Kyiv time (night-off.service wakes it at WAKE, 07:00).
+# Not Persistent on purpose: a server switched on by hand at night must not go off again right after booting.
+[Unit]
+Description=Switch the server off for the night at 01:00
+
+[Timer]
+OnCalendar=*-*-* 01:00:00 Europe/Kyiv
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target
