@@ -6,7 +6,12 @@ name: journal
 
 x-logging: &logging
   driver: json-file
-  options: { max-size: "10m", max-file: "5" }  # up to 50 MB per container, then the oldest file goes
+  options: { max-size: "5m", max-file: "2" }   # tailscale and backup: little to say
+# Changing tailscale's settings makes every update recreate it, and the app with it — keep its block apart.
+
+x-app-logging: &app-logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }  # app and scheduler (a line per request): up to 50 MB each
 
 x-app: &app
   # The image is built by GitHub Actions (.github/workflows/image.yml) — the server only pulls it, because building
@@ -26,7 +31,7 @@ x-app: &app
   tmpfs: [/tmp]
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
-  logging: *logging
+  logging: *app-logging
 
 services:
   tailscale:
