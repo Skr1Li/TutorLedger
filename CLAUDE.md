@@ -75,7 +75,8 @@ e.g. Telegram — those sessions never came back on the server). Logins in one t
 - Access log (2026-12-06, the owner chose «with IP»): `app.AccessLog` writes one line per request to the container
   log — IP (X-Forwarded-For from Funnel, trusted only from 127.0.0.1), method, path WITHOUT the query string (Google's
   sign-in code), status, ms; /static/, /healthz, /sw.js skipped. uvicorn's access log stays off. Docker keeps
-  10 MB × 5 per container; /privacy mentions the log.
+  10 MB × 5 for app/scheduler (`x-app-logging`; tailscale's block stays as is — changing it recreates
+  tailscale and the app on the next update); /privacy mentions the log.
 - `ledger.py` domain: titles → children, merge, `load_lessons`, pay rules, month report, export rows.
 - `titles.py` parses event titles ("Давід, Поліна та Богдан", "Ірина (1,5 год)", "Пробне: …"); a comma part that
   starts lowercase is a note, not a child ("Пані Марія, день народження" → one member).
