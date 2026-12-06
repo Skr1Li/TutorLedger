@@ -146,6 +146,21 @@ function setServerDown(down) {
   }
 }
 
+/* The server may be switched off for the night (NIGHT_OFF, e.g. "01:00-07:00" in data-night on <body>):
+   inside that window, Kyiv time, say so instead of "an update is going on". Returns the end time or "". */
+function nightOffUntil() {
+  const m = /^(\d\d:\d\d)-(\d\d:\d\d)$/.exec(document.body?.dataset.night || "");
+  if (!m) return "";
+  let now;
+  try {
+    now = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Kyiv", hour: "2-digit", minute: "2-digit",
+                                             hourCycle: "h23" }).format(new Date());
+  } catch (e) { return ""; }
+  const [from, to] = [m[1], m[2]];
+  const inside = from <= to ? now >= from && now < to : now >= from || now < to;
+  return inside ? to : "";
+}
+
 function showQueueBanner() {
   const n = readQueue().length;
   let el = document.getElementById("offline-banner");
@@ -160,7 +175,9 @@ function showQueueBanner() {
   if (!navigator.onLine) {
     el.textContent = n ? "Немає інтернету." + waiting : "Немає інтернету — показано збережену версію сторінки.";
   } else if (serverDown) {
-    el.textContent = "Журнал зараз не відповідає — найімовірніше, йде оновлення (кілька хвилин). " +
+    const until = nightOffUntil();
+    el.textContent = (until ? "Журнал вимкнено на ніч, увімкнеться о " + until + ". "
+                            : "Журнал зараз не відповідає — найімовірніше, йде оновлення (кілька хвилин). ") +
       (window.TL_SAVED ? "Показано збережену версію сторінки, вона оновиться сама. " : "") +
       "Позначки збережуться в телефоні й надішлються, щойно журнал запрацює." + waiting;
   } else if (n) {

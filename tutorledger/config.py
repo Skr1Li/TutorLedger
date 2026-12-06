@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -33,6 +34,7 @@ class Settings:
     data_dir: Path = Path("data")
     demo: bool = False  # only for `tutorledger demo`: no Google, test data
     contact_email: str = ""  # for the /privacy page (optional)
+    night_off: str = ""  # "01:00-07:00": the server is off for the night (deploy/night-off.*), pages say so
 
     @property
     def db_path(self) -> Path:
@@ -41,6 +43,12 @@ class Settings:
     @property
     def redirect_uri(self) -> str:
         return self.base_url.rstrip("/") + "/auth/callback"
+
+
+def _night_off(raw: str) -> str:
+    """«01:00-07:00» or nothing (a wrong value is ignored, not fatal)."""
+    raw = raw.replace(" ", "")
+    return raw if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d", raw) else ""
 
 
 def load_settings() -> Settings:
@@ -57,4 +65,5 @@ def load_settings() -> Settings:
         },
         data_dir=data_dir,
         contact_email=os.environ.get("CONTACT_EMAIL", "").strip(),
+        night_off=_night_off(os.environ.get("NIGHT_OFF", "")),
     )

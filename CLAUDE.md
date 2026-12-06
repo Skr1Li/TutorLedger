@@ -91,8 +91,8 @@ e.g. Telegram — those sessions never came back on the server). Logins in one t
 - `demo.py` + `tutorledger demo`: local demo without Google (seeded lessons, in-memory sheet via
   `fake_google.py`, `/demo/login`, `/demo/sheet` preview). Only active with `Settings.demo`.
 - `cli.py`: `serve`, `demo`, `cron` (systemd timer 22:30 Europe/Kyiv), `scheduler` (Docker: loop every 5 min,
-  runs once per report day after 22:00, marker `data/last-auto-run`; nightly 03:00 SQLite backup to
-  `data/backups/`, keep 30 — 7 in the flash era), `sync-now EMAIL`. Compose profile `backup` = rclone → user's Google Drive (drive.file, 30 days).
+  runs once per report day after 22:00, marker `data/last-auto-run`; nightly SQLite backup just after 00:00
+  (before the night power-off; 03:00 until 2026-12-06) to `data/backups/`, keep 30 — 7 in the flash era), `sync-now EMAIL`. Compose profile `backup` = rclone → user's Google Drive (drive.file, 30 days).
 - Docker (main way): `Dockerfile`, `docker-compose.yml` (project `journal`: tailscale sidecar with Funnel via
   `deploy/tailscale-serve.json`, app in its netns on 127.0.0.1:8000, scheduler). Secrets: `.env`, `tailscale.env`.
   The image is built by GitHub Actions (`.github/workflows/image.yml`: linux/amd64, gha layer cache so the pip layer
@@ -167,6 +167,11 @@ committed — only test against it locally from a scratch copy. Never copy names
   2026-12-06): `deploy/journal-up.service` (installed on the server, see DEPLOY.md) runs `docker compose up -d
   --no-build` after docker.service. Candidate full fix: separate networks with serve proxy to `http://app:8000`
   (unverified that serve accepts a non-localhost target).
+- Night power-off (owner's request 2026-12-06, to save power): `deploy/night-off.timer` at 01:00 Kyiv runs
+  `night-off.service` — RTC alarm for WAKE (07:00) via `rtcwake -m no -u`, then `systemctl poweroff`; the timer
+  is not Persistent (a server switched on by hand at night stays on). `NIGHT_OFF=01:00-07:00` in `.env` →
+  `<body data-night>` → app.js says «вимкнено на ніч, увімкнеться о 07:00» instead of «йде оновлення»; marks
+  queue in the phone as during an update. A power cut while off boots the server at once (AFTERG3, CLAUDE.local.md).
 - Google OAuth app must be published "In production" (Testing mode kills refresh tokens after 7 days).
 - Not verified against live Google APIs yet (formula syntax en_US via API, date pattern "dd.mm, ddd").
 

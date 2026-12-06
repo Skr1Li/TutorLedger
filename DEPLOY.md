@@ -99,7 +99,7 @@ cd ~/journal && sh deploy/update.sh
 Резервна копія: `sqlite3 data/tutorledger.sqlite3 ".backup ../journal-backup.sqlite3"` (або зупинити і скопіювати `data/`).
 
 ### Резервні копії на Google Диск
-Планувальник щоночі о 03:00 кладе цілісну копію бази в `data/backups/` (на сервері — 30 останніх).
+Планувальник щоночі одразу після 00:00 кладе цілісну копію бази в `data/backups/` (на сервері — 30 останніх).
 Сервіс `backup` (rclone) кожні 6 годин відправляє їх у теку «TutorLedger backups» на Google Диску
 і тримає там 30 днів. Доступ rclone — `drive.file`: він бачить лише файли, які сам створив.
 
@@ -117,6 +117,23 @@ docker compose logs backup            # «копії на Google Диску он
 Відновлення: зупинити журнал, покласти потрібну копію як `data/tutorledger.sqlite3`, запустити.
 Токени Google і реквізити в копії зашифровані `SECRET_KEY` з `.env` — збережіть його окремо
 (менеджер паролів), інакше реквізити з копії не прочитати (Google-входи просто доведеться повторити).
+
+### Вимкнення на ніч (економія світла)
+Таймер `night-off` о 01:00 ставить будильник годинника (RTC) на 07:00 і вимикає сервер; о 07:00 він
+вмикається сам, журнал піднімає `journal-up`. Копія бази робиться до вимкнення (одразу після 00:00).
+Спершу один раз перевірити, що будильник вмикає саме цей комп'ютер (журнал буде недоступний ~3–4 хв):
+```bash
+sudo rtcwake -m no -u -t $(( $(date +%s) + 180 )) && sudo systemctl poweroff   # має увімкнутися за ~3 хв
+```
+Якщо увімкнувся — встановити таймер і сказати журналу про нічну перерву:
+```bash
+sudo cp deploy/night-off.service deploy/night-off.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now night-off.timer
+echo NIGHT_OFF=01:00-07:00 >> .env && docker compose up -d --no-build app   # сторінки: «вимкнено на ніч»
+systemctl list-timers night-off.timer                                         # наступне вимкнення
+```
+Інші години: `OnCalendar` у `night-off.timer`, `WAKE` у `night-off.service` і `NIGHT_OFF` у `.env`.
+Вимкнути: `sudo systemctl disable --now night-off.timer` (і прибрати `NIGHT_OFF` з `.env`).
 
 ## 3. Без Docker: HTTPS-адреса без білої IP
 

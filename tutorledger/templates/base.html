@@ -24,7 +24,7 @@
 <meta name="apple-mobile-web-app-title" content="Журнал">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 </head>
-<body>
+<body{% if night_off %} data-night="{{ night_off }}"{% endif %}>
 {{ sprite() }}
 {% if c %}
 {% set p = request.url.path %}
@@ -82,7 +82,7 @@
   })();
 </script>
 {% endif %}
-<script nonce="{{ csp_nonce }}" src="/static/app.js?v=24"></script>
+<script nonce="{{ csp_nonce }}" src="/static/app.js?v=25"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>
