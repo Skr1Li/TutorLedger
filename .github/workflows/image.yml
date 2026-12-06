@@ -1,5 +1,5 @@
 # Builds the server image (linux/amd64) on GitHub and pushes it to GitHub Container Registry, so the
-# flash-drive server only pulls the changed layers instead of building on its slow disk (~20 min per build).
+# server only pulls the changed layers instead of building itself (~20 min per build on its old flash drive).
 # Pull requests: build only, nothing is pushed. Pushes to main: push :latest and :sha-<short commit>.
 # Every pull request builds (no paths filter): `build` is a required check on main, and a PR whose check never
 # runs could not be merged. Docs-only PRs are cheap: *.md is in .dockerignore, so every layer comes from cache.

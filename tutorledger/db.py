@@ -1,7 +1,8 @@
 """SQLite: schema and connections.
 
-The server runs from a USB flash drive, hence WAL + synchronous=NORMAL (fewer fsyncs), no ORM,
-and writes only when something actually changed.
+WAL + synchronous=FULL, no ORM, writes only when something actually changed. The server ran from a USB flash
+drive until 2026-12-06 (synchronous=NORMAL then, to save fsyncs); on the SSD a FULL commit costs ~1.5 ms, and a
+commit that returned is on disk even if the power goes.
 """
 from __future__ import annotations
 
@@ -291,11 +292,11 @@ BUSY_TIMEOUT = 30   # seconds to wait for another writer to release the database
 
 
 def connect(path: Path) -> sqlite3.Connection:
-    # The server's flash drive sometimes takes seconds per write: better to wait longer than to show an error.
+    # A long busy timeout: better to wait for another writer (the scheduler's sync) than to show an error.
     conn = sqlite3.connect(path, timeout=BUSY_TIMEOUT, isolation_level=None)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA synchronous=NORMAL")
+    conn.execute("PRAGMA synchronous=FULL")
     conn.execute("PRAGMA foreign_keys=ON")
     return conn
 
@@ -304,9 +305,9 @@ def keep_wal(path: Path) -> sqlite3.Connection:
     """A connection held open for the whole life of the process and never used.
 
     When the last connection to a WAL database closes, SQLite checkpoints it (with fsync) and deletes the -wal and
-    -shm files. With a connection per request that happened after every request — seconds each on the server's
-    flash drive, up to a minute when the disk is busy (a Google sign-in took 25–65 s). While this one is open,
-    the WAL stays and is checkpointed only every ~1000 pages."""
+    -shm files. With a connection per request that happened after every request — on the old flash drive seconds
+    each, up to a minute when the disk was busy (a Google sign-in took 25–65 s). While this one is open, the WAL
+    stays and is checkpointed only every ~1000 pages; still worth it on the SSD (no fsync + unlink per request)."""
     return connect(path)
 
 

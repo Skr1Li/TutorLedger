@@ -1,5 +1,6 @@
 import re
 import json
+import logging
 from base64 import b64encode
 from datetime import date
 
@@ -538,9 +539,29 @@ def test_update_notice_and_wal_kept_between_requests(client, tmp_path):
     assert "Йде оновлення журналу." in client.get("/login").text
     (tmp_path / "notice.txt").unlink()
     assert "update-notice" not in client.get("/").text
-    # the app holds a connection open, so a request does not checkpoint and delete the WAL (slow on a flash drive)
+    # the app holds a connection open, so a request does not checkpoint and delete the WAL (fsync + unlink each time)
     client.post("/api/mark", json={"event_id": "e1", "status": "done"})
     assert (tmp_path / "tutorledger.sqlite3-wal").exists()
+
+
+def test_sqlite_commits_are_durable(client):
+    # synchronous=FULL since the SSD: a commit that returned survives a power cut (NORMAL saved fsyncs on the flash)
+    assert client.app.state.wal_keeper.execute("PRAGMA synchronous").fetchone()[0] == 2
+
+
+def test_access_log_has_ip_and_path_without_query(client, caplog):
+    caplog.set_level(logging.INFO, logger="tutorledger.access")
+    client.get("/login?error=state&code=one-time-google-code")
+    client.get("/static/app.css")
+    client.get("/healthz")
+    client.get("/sw.js")
+    anon = TestClient(client.app)
+    assert anon.post("/api/mark", content=b"x" * 2_000_000,
+                     headers={"Content-Type": "application/json"}).status_code == 413
+    lines = [r.getMessage() for r in caplog.records if r.name == "tutorledger.access"]
+    assert len(lines) == 2, lines                       # assets, /healthz and /sw.js are not logged
+    assert re.fullmatch(r"testclient GET /login 200 \d+ ms", lines[0])   # the query (sign-in code) never is
+    assert re.fullmatch(r"testclient POST /api/mark 413 \d+ ms", lines[1])
 
 
 def test_students_page_sends_children_for_the_picker_once(client):

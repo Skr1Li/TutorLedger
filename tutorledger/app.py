@@ -9,6 +9,7 @@ import logging
 import re
 import secrets
 import sqlite3
+import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -88,6 +89,44 @@ class BodyLimit:
         await self.app(scope, limited, send)
 
 
+access_log = logging.getLogger("tutorledger.access")
+ACCESS_SKIP = ("/static/", "/healthz", "/sw.js")   # assets and health checks: many, and say nothing
+
+
+class AccessLog:
+    """One log line per request: client IP, method, path, status, time in ms.
+
+    The path is logged WITHOUT the query string: /auth/callback carries Google's one-time sign-in code there (that
+    is why uvicorn's own access log stays off). Behind Tailscale Funnel the IP is the visitor's, from
+    X-Forwarded-For — uvicorn trusts that header only from 127.0.0.1. Off while the server ran from a flash drive;
+    turned on, with IPs, on the SSD (2026-12-06). Docker keeps the log within the limits in docker-compose.yml."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        raw = scope.get("raw_path") or scope["path"].encode("utf-8")
+        path = raw.split(b"?", 1)[0].decode("ascii", "replace")[:200]   # percent-encoded: no spaces or newlines
+        if path.startswith(ACCESS_SKIP):
+            return await self.app(scope, receive, send)
+        start, status = time.perf_counter(), 500   # 500 stays if the app raises before answering
+
+        async def send_status(message):
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_status)
+        finally:
+            client = (scope.get("client") or ("-",))[0]
+            access_log.info("%s %s %s %s %.0f ms", client, scope["method"], path, status,
+                            (time.perf_counter() - start) * 1000)
+
+
 @dataclass
 class Ctx:
     viewer: sqlite3.Row
@@ -129,6 +168,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # which matters on phones and on the slow server uplink behind Tailscale Funnel.
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.add_middleware(BodyLimit, limit=MAX_BODY)
+    app.add_middleware(AccessLog)   # added last = outermost: also sees the 413s and the time of everything inside
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     # On the production server templates are read once: otherwise during an update a new template
@@ -354,7 +394,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             missing = [s for s in google.SCOPES[3:] if s not in granted]
             role_row = conn.execute("SELECT role FROM allowlist WHERE email=?", (email,)).fetchone()
             role = "admin" if email in settings.admin_emails else (role_row["role"] if role_row else "tutor")
-            # one transaction for everything: every commit costs on the server's flash drive
+            # one transaction for everything: one commit (one fsync) instead of several
             with tx(conn):
                 conn.execute(
                     """INSERT INTO users(email, name, role, rate_ind, rate_grp) VALUES (?,?,?,?,?)

@@ -57,7 +57,7 @@ cd ~/journal && mkdir -p data && chmod 700 data
 cp .env.example .env && nano .env     # BASE_URL=https://journal.<tailnet>.ts.net, GOOGLE_*, SECRET_KEY, ADMIN_EMAILS
 cp deploy/tailscale.env.example tailscale.env && nano tailscale.env
 docker compose up -d                  # образ журналу завантажиться з GitHub Container Registry
-docker compose logs -f                # адреса і помилки
+docker compose logs -f                # адреса, запити і помилки
 # запуск після перезавантаження сервера в правильному порядку (спершу tailscale, потім журнал)
 sed "s#@JOURNAL_DIR@#$HOME/journal#" deploy/journal-up.service | sudo tee /etc/systemd/system/journal-up.service
 sudo systemctl daemon-reload && sudo systemctl enable journal-up.service
@@ -99,7 +99,7 @@ cd ~/journal && sh deploy/update.sh
 Резервна копія: `sqlite3 data/tutorledger.sqlite3 ".backup ../journal-backup.sqlite3"` (або зупинити і скопіювати `data/`).
 
 ### Резервні копії на Google Диск
-Планувальник щоночі о 03:00 кладе цілісну копію бази в `data/backups/` (на сервері — 7 останніх).
+Планувальник щоночі о 03:00 кладе цілісну копію бази в `data/backups/` (на сервері — 30 останніх).
 Сервіс `backup` (rclone) кожні 6 годин відправляє їх у теку «TutorLedger backups» на Google Диску
 і тримає там 30 днів. Доступ rclone — `drive.file`: він бачить лише файли, які сам створив.
 

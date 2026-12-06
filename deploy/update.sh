@@ -4,7 +4,7 @@
 #
 # For the whole update every page shows a notice (data/notice.txt), so the teachers know why the journal is slow
 # or not answering. The app container is recreated first and the scheduler only after the journal answers again:
-# recreating both at once makes them compete for the slow flash drive and the journal stays down longer.
+# recreating both at once makes them compete for the disk and CPU, and the journal stays down longer.
 set -eu
 cd "$(dirname "$0")/.."
 

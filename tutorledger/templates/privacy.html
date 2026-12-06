@@ -24,6 +24,9 @@
   <p>Дані зберігаються на сервері центру: розклад, позначки уроків, теми, нотатки, ПІБ і клас учнів,
     ставки й виплати. Ключ доступу Google і платіжні реквізити зберігаються в зашифрованому вигляді.
     Сторонні сервіси аналітики чи реклами не використовуються.</p>
+  <p>Сервер також веде технічний журнал запитів: час, IP-адреса, адреса сторінки (без параметрів) і результат.
+    Він потрібен, щоб знаходити помилки, і старі записи з нього стираються автоматично.
+    Резервні копії бази зберігаються 30 днів.</p>
 
   <h2>Кому дані передаються</h2>
   <p>Нікому. Дані не продаються і не передаються третім особам. Їх бачать лише сам репетитор
@@ -42,7 +45,9 @@
   <p lang="en" class="small">“Журнал уроків” (Lesson Journal) is an internal tool of a math tutoring center, available only to
     tutors and admins on an allowlist. It reads events from the Google Calendars a tutor selects (read-only) to build a
     lesson schedule, and writes lesson hours into the tutor's own “Облік уроків” Google Sheet. Data is stored on the
-    center's server; Google tokens and payout details are encrypted. Data is never sold or shared with third parties.
+    center's server; Google tokens and payout details are encrypted. The server also keeps a technical request log
+    (time, IP address, page address without parameters, result) to find errors; old entries are deleted
+    automatically, and database backups are kept for 30 days. Data is never sold or shared with third parties.
     Use of information received from Google APIs adheres to the Google API Services User Data Policy, including the
     Limited Use requirements. Access can be revoked at myaccount.google.com/permissions; to delete your data contact
     {% if contact_email %}{{ contact_email }}{% else %}the center's administrator{% endif %}.</p>

@@ -135,7 +135,7 @@ def test_visit_extends_login_by_60_days(client, tmp_path):
     client.get("/")
     conn = open_db(tmp_path)
     r = client.get("/")
-    assert "set-cookie" not in r.headers                  # no frequent writes: the server runs from a flash drive
+    assert "set-cookie" not in r.headers                  # a visit within TOUCH_EVERY writes nothing
     conn.execute("UPDATE sessions SET last_seen=datetime('now', '-1 hour')")
     r = client.get("/")
     assert "Max-Age=5184000" in r.headers.get("set-cookie", "")   # the cookie is good for 60 days from this visit again

@@ -24,7 +24,9 @@ How to read it:
 - `some avg10` in /proc/pressure/io: the disk is busy. On the SSD (since 2026-12-06) it stays near 0; a long
   stretch above ~30% means something heavy runs (on the old flash drive 60–90% was normal and pages got slow).
 - App image Id equal to `latest` Id = the newest pulled image runs. A different Id = pulled but not recreated.
-- Container logs start at the last recreate; older logs are gone. The access log is off.
+- Container logs start at the last recreate; older logs are gone. Since 2026-12-06 the app log has a line per
+  request (`tutorledger.access`: IP, method, path without query, status, ms) — the IPs are personal data: quote
+  counts or a single line the user asks about, never dump them.
 - No `tutorledger.sqlite3-wal` in `~/journal/data` while the app runs means the WAL keeper is missing
   (every request checkpoints — slow); see `db.keep_wal`.
 
