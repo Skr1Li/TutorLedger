@@ -183,6 +183,17 @@ committed — only test against it locally from a scratch copy. Never copy names
   Late-paid lessons go into the sheet as normal (non-italic) day hours.
 - Payout details (IBAN/card) are admin-only, stored encrypted (`crypto.py`, key = SECRET_KEY), masked in UI.
 
+## Lessons without the calendar (lessons.py, decided with the owner 2026-12-06)
+Events have `source`: calendar | manual | moved. «+ Урок» (schedule; teacher in own journal, admin in any — the form's
+«Журнал вчителя» select switches via /admin/view and reopens with ?add=1): date, time, minutes, own children
+(checkboxes) + new names, optionally weekly until a date (`series`, max 26). Children are named in the title
+(`lessons.title_for`: «А, Б та В»), so pay/sheet/stats need nothing new. «+ Учень» on /students creates a child +
+title without lessons. Admin only: hand one unmarked lesson to another teacher (copy `mv:<uid>:<event>` with
+`origin_*`, original `removed=2`; sync keeps 2, copies follow the calendar's time, die with the original) and back;
+hand a child over from a date (`transfers`: solo lessons move now and after every sync, group lessons stay and are
+counted; the new teacher's child is linked to the same school student; history stays; `attention` skips it).
+Marked lessons are never moved or deleted. Sync's `existing` reads only source='calendar'.
+
 ## Teacher features
 Schedule: the «Сьогодні» block on top lists the whole day whatever week/month is shown below (asked 2026-12-03:
 finding today by scrolling at the end of a month was hard); the next lesson has «Минулого разу» open. It shows on

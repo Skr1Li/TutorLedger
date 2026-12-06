@@ -2,6 +2,7 @@
 {% from "_icons.html" import icon %}
 {% from "_macros.html" import contact_people, contact_editor %}
 {% block content %}
+{% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
 <p><a href="/students" class="back">{{ icon('chevron-left') }}Учні</a></p>
 <h1>{{ child.name }}
   {% if child.status == 'trial' %}<span class="chip warn">пробний</span>{% elif child.status == 'declined' %}<span class="chip">не продовжив(ла)</span>{% endif %}</h1>
@@ -71,6 +72,29 @@
   {% if l.note %}<div class="muted small pre">{{ l.note }}</div>{% endif %}
 </div>
 {%- endmacro %}
+
+{% if c.is_admin and (move_to or transfer) %}
+<details class="card transfer"{% if transfer %} open{% endif %}>
+  <summary>Передати іншому вчителю</summary>
+  {% if transfer %}
+  <p class="small">Передається вчителю <b>{{ transfer.to_name or transfer.to_email }}</b> з {{ transfer.since[8:10] }}.{{ transfer.since[5:7] }}.{{ transfer.since[:4] }}:
+    уроки цієї дитини з календаря цього вчителя переходять туди самі. Історія лишається тут.</p>
+  <form method="post" action="/students/child/{{ child.id }}/transfer/cancel" data-confirm="Зупинити передачу? Уже передані уроки лишаться в новому вчителя.">
+    <button class="btn ghost small">Зупинити передачу</button>
+  </form>
+  {% else %}
+  <p class="muted small">З вибраної дати індивідуальні уроки дитини переходять до іншого вчителя, також ті, що з'являться в календарі
+    пізніше. Проведені уроки й оплата лишаються тут; анкета й контакти — спільні. Групові уроки лишаються — їх передають окремо.</p>
+  <form method="post" action="/students/child/{{ child.id }}/transfer" class="row" data-require="to_user"
+        data-confirm="Передати учня іншому вчителю?">
+    <select name="to_user" aria-label="Кому передати"><option value="">Вчитель…</option>
+      {% for t in move_to %}<option value="{{ t.id }}">{{ t.name or t.email }}</option>{% endfor %}</select>
+    <label class="field">з<input type="date" name="since" value="{{ now_date }}"></label>
+    <button class="btn primary small">Передати</button>
+  </form>
+  {% endif %}
+</details>
+{% endif %}
 
 {% if upcoming %}
 <h2>Найближчі уроки</h2>

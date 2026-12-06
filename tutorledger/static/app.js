@@ -86,6 +86,23 @@ document.addEventListener("input", (ev) => {
   const q = el.value.toLowerCase();
   document.querySelectorAll(el.dataset.filter).forEach((r) => { r.hidden = !!q && !r.dataset.key.includes(q); });
 });
+/* data-dialog="id" — a button opens that <dialog>; data-close — closes the dialog it sits in.
+   ?add=1 / ?new=1 in the address (after switching the journal, or after an error) reopens the form. */
+document.addEventListener("click", (ev) => {
+  const open = ev.target.closest?.("[data-dialog]");
+  if (open) document.getElementById(open.dataset.dialog)?.showModal();
+  const close = ev.target.closest?.("[data-close]");
+  if (close) close.closest("dialog")?.close();
+});
+document.addEventListener("DOMContentLoaded", () => {
+  const q = new URLSearchParams(location.search);
+  const id = q.has("add") ? "add-lesson" : q.has("new") ? "new-student" : "";
+  const dlg = id && document.getElementById(id);
+  if (!dlg) return;
+  q.delete("add"); q.delete("new");
+  history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : ""));
+  dlg.showModal();
+});
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest?.("[data-nav]");
   if (b?.dataset.nav === "back") history.back();
@@ -351,10 +368,32 @@ function initSchedule() {
       box.append(item);
     }
     setStatus(preset !== undefined ? preset : lesson.status);
+    manage(lesson);
     dlg.showModal();
   }
 
   form.addEventListener("change", syncBoxes);
+
+  /* Under the mark form: delete a lesson added in the journal, hand an unmarked lesson to another teacher (admin),
+     give a handed-over lesson back. The server checks all of it again (lessons.py). */
+  function manage(lesson) {
+    const box = document.getElementById("lesson-manage");
+    if (!box) return;
+    const free = !lesson.status;
+    box.querySelectorAll('input[name="event_id"]').forEach((i) => { i.value = lesson.event_id; });
+    box.querySelectorAll('input[name="next"]').forEach((i) => { i.value = location.pathname + location.search; });
+    const del = document.getElementById("lm-delete");
+    const mv = document.getElementById("lm-move");
+    const rt = document.getElementById("lm-return");
+    del.hidden = !(free && lesson.source === "manual");
+    document.getElementById("lm-following").hidden = !lesson.series;
+    if (mv) { mv.hidden = !free; mv.querySelector("select").value = ""; }
+    if (rt) {
+      rt.hidden = !(free && lesson.source === "moved");
+      document.getElementById("lm-return-btn").textContent = "Повернути" + (lesson.origin ? ": " + lesson.origin : "");
+    }
+    box.hidden = del.hidden && (!mv || mv.hidden) && (!rt || rt.hidden);
+  }
 
   const adlg = document.getElementById("admin-cancel");
   let adLesson = null;

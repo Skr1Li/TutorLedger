@@ -24,6 +24,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from . import calendars as cals_mod
 from . import contacts, crypto, google, jobs, matching, school, sessions, stats
+from . import lessons as lesson_ops
 from .config import DEFAULT_RATE_GRP, DEFAULT_RATE_IND, KYIV, Settings, load_settings
 from .db import connect, init_db, keep_wal, tx
 from .ledger import (
@@ -499,6 +500,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             book = _contact_book(conn, c.owner["id"], (m.child_id for l in lessons + todays for m in l.members))
             return render(request, "schedule.html", c, view=view, days=days, label=label, book=book,
                           subjects=teacher_subjects(conn, c.owner["id"]),
+                          kids=_journal_kids(conn, c.owner["id"]) if c.can_edit else [],
+                          move_to=_other_teachers(conn, c.owner["id"]) if c.is_admin else [],
+                          all_teachers=_other_teachers(conn, 0) if c.is_admin else [],
                           prev_d=prev_d, next_d=next_d, todays=todays, next_id=nxt.event_id if nxt else None,
                           warning=warning, now=now,
                           anchor=anchor, last_report=_report(last_report),
@@ -506,6 +510,177 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                                   ensure_ascii=False).replace("</", "<\\/"))
         finally:
             conn.close()
+
+    # --- lessons without the calendar, handing lessons and children over (lessons.py) ----------------------
+    def _journal_kids(conn: sqlite3.Connection, uid: int) -> list[sqlite3.Row]:
+        """The journal's children for the «+ Урок» form: the ones in a visible title or linked to a school student
+        (not the people of a hidden non-lesson title)."""
+        return conn.execute(
+            """SELECT c.id, c.name, c.full_name, c.grade FROM children c WHERE c.user_id=? AND (c.student_id IS NOT NULL
+                 OR EXISTS (SELECT 1 FROM title_members tm JOIN titles t ON t.id=tm.title_id
+                            WHERE tm.child_id=c.id AND t.hidden=0))
+               ORDER BY c.name COLLATE NOCASE""", (uid,)).fetchall()
+
+    def _other_teachers(conn: sqlite3.Connection, uid: int) -> list[sqlite3.Row]:
+        return conn.execute("SELECT * FROM users WHERE id<>? AND (role='tutor' OR calendar_id IS NOT NULL) "
+                            "ORDER BY name COLLATE NOCASE, email", (uid,)).fetchall()
+
+    def _back(form, default: str = "/") -> str:
+        nxt = str(form.get("next", "") or default)
+        return nxt if nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt else default
+
+    @app.post("/lessons/add")
+    async def lessons_add(request: Request):
+        form = await request.form()
+        conn = db()
+        try:
+            c = ctx(request, conn)
+            editable(c)
+            day = _parse_date(str(form.get("date", "")))
+            tm = re.fullmatch(r"(\d{1,2}):(\d{2})", str(form.get("time", "")))
+            if not day or not tm or int(tm[1]) > 23 or int(tm[2]) > 59:
+                return _flash(request, "/?add=1", "Вкажіть дату й час уроку")
+            until = None
+            if form.get("weekly"):
+                until = _parse_date(str(form.get("until", "")))
+                if not until:
+                    return _flash(request, "/?add=1", "Вкажіть, до якої дати повторювати урок")
+            start = datetime(day.year, day.month, day.day, int(tm[1]), int(tm[2]), tzinfo=KYIV)
+            try:
+                with tx(conn):
+                    ids = lesson_ops.add_lessons(
+                        conn, c.owner["id"], [_int(v) for v in form.getlist("child")],
+                        str(form.get("new", ""))[:500].split(","), start, _int(form.get("minutes") or 60), until,
+                        c.viewer["email"])
+            except lesson_ops.LessonError as e:
+                return _flash(request, "/?add=1", str(e))
+        finally:
+            conn.close()
+        n = len(ids)
+        msg = "Урок додано" if n == 1 else f"Додано {n} {_plural(n, 'урок', 'уроки', 'уроків')} — щотижня до {until:%d.%m}"
+        return _flash(request, f"/?d={day.isoformat()}", msg)
+
+    @app.post("/lessons/delete")
+    async def lessons_delete(request: Request):
+        form = await request.form()
+        conn = db()
+        try:
+            c = ctx(request, conn)
+            editable(c)
+            try:
+                with tx(conn):
+                    n = lesson_ops.delete_lesson(conn, c.owner["id"], str(form.get("event_id", ""))[:200],
+                                              following=bool(form.get("following")))
+                msg = "Урок видалено" if n == 1 else f"Видалено {n} {_plural(n, 'урок', 'уроки', 'уроків')}"
+            except lesson_ops.LessonError as e:
+                msg = str(e)
+        finally:
+            conn.close()
+        return _flash(request, _back(form), msg)
+
+    @app.post("/lessons/move")
+    async def lessons_move(request: Request):
+        form = await request.form()
+        conn = db()
+        try:
+            c = ctx(request, conn)
+            if not c.is_admin:
+                raise Forbidden()
+            to = _int(form.get("to_user"))
+            try:
+                with tx(conn):
+                    lesson_ops.move_lesson(conn, c.owner["id"], str(form.get("event_id", ""))[:200], to, c.viewer["email"])
+                who = conn.execute("SELECT name, email FROM users WHERE id=?", (to,)).fetchone()
+                msg = f"Урок передано: {who['name'] or who['email']}. Оплата за нього — цьому вчителю."
+            except lesson_ops.LessonError as e:
+                msg = str(e)
+        finally:
+            conn.close()
+        return _flash(request, _back(form), msg)
+
+    @app.post("/lessons/return")
+    async def lessons_return(request: Request):
+        form = await request.form()
+        conn = db()
+        try:
+            c = ctx(request, conn)
+            if not c.is_admin:
+                raise Forbidden()
+            try:
+                with tx(conn):
+                    lesson_ops.return_lesson(conn, c.owner["id"], str(form.get("event_id", ""))[:200], c.viewer["email"])
+                msg = "Урок повернуто вчителю, від якого його передали"
+            except lesson_ops.LessonError as e:
+                msg = str(e)
+        finally:
+            conn.close()
+        return _flash(request, _back(form), msg)
+
+    @app.post("/students/new")
+    async def students_new(request: Request):
+        form = await request.form()
+        conn = db()
+        try:
+            c = ctx(request, conn)
+            editable(c)
+            name = " ".join(str(form.get("name", "")).split())[:80]
+            grade = " ".join(str(form.get("grade", "")).split())[:20]
+            try:
+                if not name:
+                    raise lesson_ops.LessonError("Вкажіть ім'я")
+                lesson_ops.check_names([name])
+            except lesson_ops.LessonError as e:
+                return _flash(request, "/students?new=1", str(e))
+            with tx(conn):
+                had = {r["id"] for r in conn.execute("SELECT id FROM children WHERE user_id=?", (c.owner["id"],))}
+                cid = find_or_create_child(conn, c.owner["id"], name)
+                if grade:
+                    conn.execute("UPDATE children SET grade=? WHERE id=? AND grade=''", (grade, cid))
+                lesson_ops.ensure_title(conn, c.owner["id"], name)
+        finally:
+            conn.close()
+        msg = ("Учня додано. Уроки — у розкладі, кнопка «+ Урок»." if cid not in had
+               else "Такий учень у журналі вже є — відкрито його сторінку.")
+        return _flash(request, f"/students/child/{cid}", msg)
+
+    @app.post("/students/child/{child_id}/transfer")
+    async def child_transfer(request: Request, child_id: int):
+        form = await request.form()
+        conn = db()
+        try:
+            c = ctx(request, conn)
+            if not c.is_admin:
+                raise Forbidden()
+            since = _parse_date(str(form.get("since", ""))) or jobs.kyiv_now().date()
+            to = _int(form.get("to_user"))
+            try:
+                with tx(conn):
+                    r = lesson_ops.transfer_child(conn, c.owner["id"], child_id, to, since, c.viewer["email"])
+                who = conn.execute("SELECT name, email FROM users WHERE id=?", (to,)).fetchone()
+                msg = (f"Учня передано: {who['name'] or who['email']} з {since:%d.%m}. Передано уроків: {r['moved']}; "
+                       "нові уроки з календаря цього вчителя переходитимуть самі.")
+                if r["groups"]:
+                    msg += (f" Групових уроків з цією дитиною: {r['groups']} — вони лишилися тут; передайте їх "
+                            "окремо (у вікні уроку) або змініть групу в календарі.")
+            except lesson_ops.LessonError as e:
+                msg = str(e)
+        finally:
+            conn.close()
+        return _flash(request, f"/students/child/{child_id}", msg)
+
+    @app.post("/students/child/{child_id}/transfer/cancel")
+    async def child_transfer_cancel(request: Request, child_id: int):
+        conn = db()
+        try:
+            c = ctx(request, conn)
+            if not c.is_admin:
+                raise Forbidden()
+            with tx(conn):
+                lesson_ops.cancel_transfer(conn, c.owner["id"], child_id)
+        finally:
+            conn.close()
+        return _flash(request, f"/students/child/{child_id}",
+                      "Передачу зупинено: нові уроки з календаря лишатимуться тут. Уже передані уроки — у новому вчителя.")
 
     @app.post("/api/mark")
     async def api_mark(request: Request):
@@ -843,6 +1018,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             sid = school.resolve(conn, ch["student_id"]) if ch["student_id"] else None
             cts = contacts.load(ch["contacts"])
             return render(request, "child.html", c, child=ch, upcoming=upcoming, past=past, student_id=sid,
+                          transfer=lesson_ops.transfer_of(conn, c.owner["id"], child_id),
+                          now_date=today.isoformat(),
+                          move_to=_other_teachers(conn, c.owner["id"]) if c.is_admin else [],
                           contacts_list=contacts.ordered(cts), people=contacts.people(cts), WHO=contacts.WHO,
                           others=school.other_teachers(conn, sid, c.owner["id"]),
                           months=[(f"{y}-{mo:02d}", f"{MONTHS[mo - 1]} {y}") for y, mo in months],
@@ -1554,6 +1732,7 @@ def _lesson_json(l) -> dict:
         "homework": l.homework, "next_plan": l.next_plan, "format": l.format_override or "",
         "subject": l.subject_override or "", "subject_name": l.subject, "title_subject": l.title_subject,
         "time": f"{l.start:%H:%M}–{l.end:%H:%M}", "date": f"{l.start:%d.%m}",
+        "source": l.source, "series": bool(l.series), "origin": l.origin,
         "members": [{"id": m.child_id, "name": m.name, "absent": m.absent, "absent_late": m.absent_late,
                      "report": m.report} for m in l.members],
         "prev": {"date": f"{prev.start:%d.%m}", "topic": prev.topic, "homework": prev.homework,
