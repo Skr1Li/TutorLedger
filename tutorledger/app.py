@@ -1150,7 +1150,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "status": r["status"], "cancelled_by": r["cancelled_by"], "late": r["late"], "what": r["what"],
                 })
             current = next((x for x in teachers if x["id"] == uid), None)
-            return render(request, "admin_log.html", c, items=items, teachers=teachers, uid=uid, current=current)
+            return render(request, "admin_log.html", c, batches=stats.log_batches(items), teachers=teachers, uid=uid,
+                          current=current)
         finally:
             conn.close()
 
