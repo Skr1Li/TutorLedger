@@ -192,7 +192,10 @@ title without lessons. Admin only: hand one unmarked lesson to another teacher (
 `origin_*`, original `removed=2`; sync keeps 2, copies follow the calendar's time, die with the original) and back;
 hand a child over from a date (`transfers`: solo lessons move now and after every sync, group lessons stay and are
 counted; the new teacher's child is linked to the same school student; history stays; `attention` skips it).
-Marked lessons are never moved or deleted. Sync's `existing` reads only source='calendar'.
+Marked lessons are never moved or deleted. Sync's `existing` reads only source='calendar'. `/api/mark` refuses
+hidden lessons (removed 1/2 → 409; stale pages, offline queues). Giving one lesson back while its child is handed
+over is refused (it would bounce at the next sync); handing the child back stops the transfer the other way and
+returns its unmarked lessons from that date.
 
 ## Teacher features
 Schedule: the «Сьогодні» block on top lists the whole day whatever week/month is shown below (asked 2026-12-03:

@@ -26,7 +26,7 @@
     <a href="/?view=week&d={{ anchor }}" class="{{ 'on' if view == 'week' }}">Тиждень</a>
     <a href="/?view=month&d={{ anchor }}" class="{{ 'on' if view == 'month' }}">Місяць</a>
   </div>
-  {% if c.can_edit %}<button type="button" class="btn primary small" data-dialog="add-lesson">+ Урок</button>{% endif %}
+  {% if c.can_edit %}<button type="button" class="btn primary small push" data-dialog="add-lesson">+ Урок</button>{% endif %}
   <div class="nav">
     <a class="btn ghost icon" href="/?view={{ view }}&d={{ prev_d }}" aria-label="Назад">{{ icon('chevron-left') }}</a>
     <a class="btn ghost small" href="/?view={{ view }}">Сьогодні</a>

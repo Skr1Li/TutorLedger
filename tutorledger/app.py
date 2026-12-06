@@ -689,10 +689,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             c = ctx(request, conn)
             body = await _json_body(request)
             event_id = str(body.get("event_id", ""))
-            exists = conn.execute("SELECT 1 FROM events WHERE user_id=? AND event_id=?",
+            exists = conn.execute("SELECT removed FROM events WHERE user_id=? AND event_id=?",
                                   (c.owner["id"], event_id)).fetchone()
             if not exists:
                 return JSONResponse({"error": "Урок не знайдено"}, status_code=404)
+            # a page or an offline queue from before the change: a mark on a hidden lesson would count nowhere
+            if exists["removed"] == 2:
+                return JSONResponse({"error": "Цей урок передано іншому вчителю — оновіть сторінку"}, status_code=409)
+            if exists["removed"]:
+                return JSONResponse({"error": "Урок прибрано з календаря або видалено — оновіть сторінку"},
+                                    status_code=409)
             status = body.get("status") or None
             editable(c)   # an admin in a teacher's journal can do the same; changed_by shows who made the change
             try:
