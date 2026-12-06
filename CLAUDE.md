@@ -48,7 +48,8 @@ contact («Учень») goes first. Messenger links can only be checked on a re
   A rooms/double-booking report existed and was removed at the user's request (2026-11-30) — see git history.
 - /admin/load: one teacher's month like the sheet tab (`teacher_grid`, same counting rules as sheets.build_desired)
   + their heatmap. Column «Батьки, грн» = what the parents pay (parent price × hours, `ChildMonth.revenue`), card
-  «Оплата батьків» with the school's share; teachers never see parent sums. Wide container (`main.wide`). Colors --s1/--s2 (validated blue/orange).
+  «Оплата батьків» with the school's share; teachers never see parent sums. Wide container (`main.wide fit`, up to 1680 px; from 1100 px tighter columns so a month fits 1280 px — then
+  `.lg-wrap.fits` drops the sideways scroll and the date row sticks under the top bar; hover lights up the day's column). Colors --s1/--s2 (validated blue/orange).
 - /admin/log: `mark_log` written by `save_mark` only when something actually changed (fields listed in `what`).
   The page folds one person's changes in a row (same day and journal, ≤30 min apart — `stats.log_batches`) into
   one card with status counts and «Показати всі (N)» (asked 2026-12-06: marking a week at once buried the page).

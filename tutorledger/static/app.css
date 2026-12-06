@@ -52,6 +52,7 @@ body { margin: 0; background: var(--bg); color: var(--text);
   padding-bottom: calc(var(--tabs-h) + 14px + env(safe-area-inset-bottom)); }
 main { max-width: 780px; margin: 0 auto; padding: 14px 16px 28px; }
 main.wide { max-width: 1280px; }   /* table pages spanning the whole month */
+main.fit { max-width: 1680px; }    /* the load grid: the whole month without scrolling on big screens */
 a { color: var(--primary); text-underline-offset: 2px; }
 h1 { font-size: 1.45rem; letter-spacing: -.01em; margin: .4em 0 .5em; }
 h2 { font-size: 1.12rem; letter-spacing: -.005em; margin: 1.3em 0 .5em; }
@@ -423,6 +424,18 @@ table.lgrid { border-collapse: separate; border-spacing: 0; font-size: .8rem; fo
 .c.planned { background: color-mix(in oklab, var(--k) 8%, var(--surface)); border: 1.5px dashed var(--k); font-style: italic; font-weight: 600; }
 .c.late { background-image: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in oklab, var(--k) 45%, transparent) 3px 5px); }
 .lgrid .c:hover, .lgrid .c:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+/* the whole month fits (set by admin_load.html): no sideways scroll, so the date row can stick under the top bar */
+.lg-wrap.fits { overflow: visible; }
+.lg-wrap.fits .lgrid thead th { position: sticky; top: var(--lg-top, 0px); z-index: 3; }
+.lg-wrap.fits .lgrid thead th:first-child { border-top-left-radius: var(--radius); }
+.lg-wrap.fits .lgrid thead th:last-child { border-top-right-radius: var(--radius); }
+@media (min-width: 1100px) {   /* tighter columns so a whole month fits a 1280-px screen */
+  .lgrid .dc { min-width: 27px; } .lgrid .c { width: 25px; } .lgrid .nm { min-width: 150px; max-width: 200px; } .lgrid .tot { padding: 0 6px; }
+}
+.lgrid .dc.hcol { background: color-mix(in oklab, var(--primary) 12%, var(--surface)); }
+.lgrid thead .dc.hcol { background: color-mix(in oklab, var(--primary) 28%, var(--surface-2)); color: var(--text); }
+.lgrid tfoot .dc.hcol { color: var(--text); }
+.lgrid tbody tr:hover > .nm { background: color-mix(in oklab, var(--primary) 10%, var(--surface)); }
 .lg-tip { position: fixed; z-index: 30; max-width: 280px; white-space: pre-line; background: var(--text); color: var(--bg);
   font-size: .8rem; line-height: 1.4; padding: 8px 11px; border-radius: 10px; box-shadow: var(--shadow-2); pointer-events: none; }
 @media (max-width: 600px) { .lgrid .nm { min-width: 128px; max-width: 150px; padding: 0 8px; } }
