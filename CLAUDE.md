@@ -59,7 +59,7 @@ contact («Учень») goes first. Messenger links can only be checked on a re
 `sessions.py` + table `sessions`: cookie holds `uid` + random `sid` token, DB stores only sha256(token).
 `ctx()` rejects a cookie whose session row is gone (ended from /sessions or logout) → login. Old cookies
 without `sid` are adopted (a row is created) instead of logging people out. `last_seen` is written at most
-every 15 min (flash drive); on that write ctx also touches the session so Starlette re-sends the cookie —
+every minute (`TOUCH_EVERY`; 15 min in the flash era); on that write ctx also touches the session so Starlette re-sends the cookie —
 installed Starlette only re-sends it when the session is modified, so without this the 60 days would count
 from login, not from the last visit. `/sessions` page lists the viewer's own devices (UA parsed in
 `describe`), "end" one / "end all others". Login, rejected cookies and ended sessions are logged at INFO.
@@ -70,8 +70,12 @@ New sessions start `used=0` and become 1 on the first request with the cookie; u
 e.g. Telegram — those sessions never came back on the server). Logins in one transaction.
 
 ## Stack / layout
-- Python 3.13, FastAPI + Jinja templates + vanilla JS, SQLite (WAL, synchronous=NORMAL — built for a
-  USB flash drive on Debian; the server runs from a SATA SSD since 2026-12-06, the write-saving choices stay). No ORM, no Google SDK (httpx REST in `tutorledger/google.py`).
+- Python 3.13, FastAPI + Jinja templates + vanilla JS, SQLite (WAL, synchronous=FULL since the move to a SATA SSD
+  on 2026-12-06; NORMAL in the USB flash era). No ORM, no Google SDK (httpx REST in `tutorledger/google.py`).
+- Access log (2026-12-06, the owner chose «with IP»): `app.AccessLog` writes one line per request to the container
+  log — IP (X-Forwarded-For from Funnel, trusted only from 127.0.0.1), method, path WITHOUT the query string (Google's
+  sign-in code), status, ms; /static/, /healthz, /sw.js skipped. uvicorn's access log stays off. Docker keeps
+  10 MB × 5 per container; /privacy mentions the log.
 - `ledger.py` domain: titles → children, merge, `load_lessons`, pay rules, month report, export rows.
 - `titles.py` parses event titles ("Давід, Поліна та Богдан", "Ірина (1,5 год)", "Пробне: …"); a comma part that
   starts lowercase is a note, not a child ("Пані Марія, день народження" → one member).
@@ -84,7 +88,7 @@ e.g. Telegram — those sessions never came back on the server). Logins in one t
   `fake_google.py`, `/demo/login`, `/demo/sheet` preview). Only active with `Settings.demo`.
 - `cli.py`: `serve`, `demo`, `cron` (systemd timer 22:30 Europe/Kyiv), `scheduler` (Docker: loop every 5 min,
   runs once per report day after 22:00, marker `data/last-auto-run`; nightly 03:00 SQLite backup to
-  `data/backups/`, keep 7), `sync-now EMAIL`. Compose profile `backup` = rclone → user's Google Drive (drive.file, 30 days).
+  `data/backups/`, keep 30 — 7 in the flash era), `sync-now EMAIL`. Compose profile `backup` = rclone → user's Google Drive (drive.file, 30 days).
 - Docker (main way): `Dockerfile`, `docker-compose.yml` (project `journal`: tailscale sidecar with Funnel via
   `deploy/tailscale-serve.json`, app in its netns on 127.0.0.1:8000, scheduler). Secrets: `.env`, `tailscale.env`.
   The image is built by GitHub Actions (`.github/workflows/image.yml`: linux/amd64, gha layer cache so the pip layer

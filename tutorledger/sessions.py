@@ -18,7 +18,7 @@ from .config import KYIV
 
 LIFETIME = timedelta(days=60)          # like the cookie's Max-Age: no visit for 60 days ends the session
 UNUSED_FOR = timedelta(hours=1)        # a session whose cookie never came back is dropped after this
-TOUCH_EVERY = timedelta(minutes=15)    # last_seen is written no more often: the server runs from a slow flash drive
+TOUCH_EVERY = timedelta(minutes=1)     # last_seen is written no more often (15 min in the flash-drive era)
 UA_MAX = 400
 
 

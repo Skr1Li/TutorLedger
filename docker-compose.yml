@@ -6,11 +6,11 @@ name: journal
 
 x-logging: &logging
   driver: json-file
-  options: { max-size: "5m", max-file: "2" }   # logs must not eat the flash drive
+  options: { max-size: "10m", max-file: "5" }  # up to 50 MB per container, then the oldest file goes
 
 x-app: &app
   # The image is built by GitHub Actions (.github/workflows/image.yml) — the server only pulls it, because building
-  # on its flash drive takes ~20 min. `build: .` is a fallback (docker compose up -d --build).
+  # on the server is slow (~20 min on the old flash drive). `build: .` is a fallback (docker compose up -d --build).
   # JOURNAL_IMAGE (in .env) pins another tag, e.g. ghcr.io/skr1li/tutorledger:sha-1a2b3c4 to roll back.
   build: .
   image: ${JOURNAL_IMAGE:-ghcr.io/skr1li/tutorledger:latest}

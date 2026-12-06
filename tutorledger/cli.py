@@ -41,6 +41,8 @@ def main(argv: list[str] | None = None) -> int:
 
         from .app import create_app
 
+        # uvicorn's access log would write whole URLs, with Google's sign-in code; the app logs requests itself
+        # (app.AccessLog, path without the query string)
         uvicorn.run(create_app(settings), host=args.host, port=args.port, proxy_headers=True,
                     forwarded_allow_ips="127.0.0.1", access_log=False, server_header=False)
         return 0

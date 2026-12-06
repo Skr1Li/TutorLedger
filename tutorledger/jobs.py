@@ -51,7 +51,7 @@ def auto_run_due(now: datetime, last_run: str | None) -> bool:
 
 
 BACKUP_HOUR = 3      # every night at 03:00 Kyiv time
-BACKUP_KEEP = 7      # copies kept on the server (Google Drive keeps them longer, see docker-compose.yml)
+BACKUP_KEEP = 30     # nightly copies kept on the server (7 in the flash-drive era); Google Drive keeps its own 30 days
 
 
 def backup_path(settings: Settings, day: date) -> Path:
