@@ -863,3 +863,17 @@ def test_pages_carry_the_night_off_window(client):
     assert "data-night" not in client.get("/").text
     client.app.state.settings.night_off = "01:00-07:00"
     assert '<body data-night="01:00-07:00">' in client.get("/").text   # app.js words the "no answer" banner
+
+
+def test_sheet_update_remembers_whether_to_write_planned_lessons(client):
+    conn = connect(client.app.state.settings.db_path)
+    conn.execute("UPDATE users SET sheet_id='sheet1' WHERE id=2")   # no Google here: the run logs a problem
+    page = client.get("/sheet").text
+    assert 'name="planned" value="1" checked' in page                     # on by default, as before
+    client.post("/sheet/update", data={"month": "2026-11"})               # the box unticked
+    assert conn.execute("SELECT sheet_planned FROM users WHERE id=2").fetchone()[0] == 0
+    page = client.get("/sheet").text
+    assert 'name="planned" value="1" >' in page and "в таблицю не пишуться" in page
+    assert "Без запланованих уроків" in page                              # the update log says how it was run
+    client.post("/sheet/update", data={"month": "2026-11", "planned": "1"})
+    assert conn.execute("SELECT sheet_planned FROM users WHERE id=2").fetchone()[0] == 1

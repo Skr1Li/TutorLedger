@@ -135,7 +135,9 @@ matched by normalized ПІБ (prefix match allowed: "… БО").
 
 Safety rules in `sync_month`: never delete rows/tabs; only overwrite a cell if empty or equal to what we
 wrote last time (`sheet_cells` table) unless `force`; never touch formulas/text; a row we saw and the
-user deleted is not re-added; planned (unmarked) lessons = blue italic.
+user deleted is not re-added; planned (unmarked) lessons = blue italic — or left out when the teacher unticks
+«Записувати й заплановані» on /sheet (asked 2026-12-07; `users.sheet_planned`, remembered for the automatic runs,
+shown in the update log): cells we wrote for them are cleared as ours, manual ones stay, «план» still counts the month.
 
 ## Project skills (.claude/skills)
 `deploy` (update the server with deploy/update.sh and verify the digest), `server-status` (read-only status and
