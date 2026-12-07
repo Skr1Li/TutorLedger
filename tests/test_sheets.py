@@ -192,3 +192,19 @@ def test_missing_pib_reported(env):
     rep = sync_month(conn, g, user, "sheet123", ls, 2026, 11)
     assert rep.missing_pib == ["Ірина"]
     assert "Шевченко Ірина" not in rep.inserted
+
+
+def test_planned_lessons_can_stay_out_of_the_sheet(env):
+    conn, g, ch = env
+    user, ls = lessons(conn)
+    sync_month(conn, g, user, "sheet123", ls, 2026, 11)                 # with planned lessons (the default)
+    row = find_row(g, next(x for x in ls if x.event_id == "e3").members[0].full_name)
+    assert g.value(TAB, f"AS{row}") == 1                                  # 20 November, planned
+    rep = sync_month(conn, g, user, "sheet123", ls, 2026, 11, planned=False)
+    assert g.value(TAB, f"AS{row}") is None and not g.cell(TAB, f"AS{row}").get("italic")   # ours → cleared
+    assert g.value(TAB, f"I{row}") == 1 and g.value(TAB, f"AA{row}") == 1   # done and paid late cancellations stay
+    assert g.value(TAB, f"C{row}") == 3                                   # the plan still counts the whole month
+    assert not rep.conflicts
+    g.set(TAB, f"AS{row}", 1)                                             # typed in by a person: left alone
+    sync_month(conn, g, user, "sheet123", ls, 2026, 11, planned=False)
+    assert g.value(TAB, f"AS{row}") == 1

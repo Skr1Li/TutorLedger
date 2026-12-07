@@ -225,6 +225,7 @@ COLUMNS = [
     ("users", "share_pct", "REAL NOT NULL DEFAULT 50"),
     ("users", "payout_details", "TEXT"),            # payout details, encrypted JSON (admin only)
     ("users", "calendar_ids", "TEXT"),              # JSON [{id, name}] — chosen calendars (several allowed)
+    ("users", "sheet_planned", "INTEGER NOT NULL DEFAULT 1"),   # 0: the sheet gets only marked lessons
     ("events", "meet_url", "TEXT NOT NULL DEFAULT ''"),
     ("events", "board_url", "TEXT NOT NULL DEFAULT ''"),
     ("events", "location", "TEXT NOT NULL DEFAULT ''"),

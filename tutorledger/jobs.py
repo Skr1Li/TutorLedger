@@ -109,11 +109,15 @@ def refresh_calendar(conn: sqlite3.Connection, settings: Settings, user: sqlite3
 def update_sheet(
     conn: sqlite3.Connection, settings: Settings, user_id: int, *, trigger: str,
     months: list[tuple[int, int]] | None = None, today: date | None = None, force: bool = False,
+    planned: bool | None = None,
 ) -> dict:
-    """Updates the month tabs and returns a short report (also stored in the update log)."""
+    """Updates the month tabs and returns a short report (also stored in the update log). `planned`: write
+    unmarked lessons too (blue italic); None = the teacher's saved choice (`users.sheet_planned`)."""
     today = today or kyiv_now().date()
     user = conn.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
-    summary: dict = {"date": today.isoformat(), "months": [], "problems": []}
+    if planned is None:
+        planned = bool(user["sheet_planned"])
+    summary: dict = {"date": today.isoformat(), "months": [], "problems": [], "planned": planned}
     ok = True
     try:
         if not user["sheet_id"]:
@@ -149,7 +153,7 @@ def update_sheet(
                 "first_half_planned": money.planned_first_half,
             }
             try:
-                rep = sync_month(conn, client, user, user["sheet_id"], lessons, y, m, force=force)
+                rep = sync_month(conn, client, user, user["sheet_id"], lessons, y, m, force=force, planned=planned)
                 item["sheet"] = rep.as_dict()
                 if rep.errors:
                     ok = False

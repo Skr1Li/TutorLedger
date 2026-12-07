@@ -218,7 +218,9 @@ class Desired:
     missing_pib: set[str] = field(default_factory=set)
 
 
-def build_desired(lessons: list[Lesson], year: int, month: int) -> Desired:
+def build_desired(lessons: list[Lesson], year: int, month: int, *, planned: bool = True) -> Desired:
+    """`planned=False`: unmarked lessons are left out of the day cells (the «план» columns still count the
+    whole month — it is the plan); cells we wrote for them before are cleared by sync_month as ours."""
     d = Desired()
     for lesson in lessons:
         if lesson.day.year != year or lesson.day.month != month:
@@ -237,7 +239,7 @@ def build_desired(lessons: list[Lesson], year: int, month: int) -> Desired:
             if not lesson.trial:
                 d.values[(key, f"plan_{kind}")] += m.hours
                 d.planned.setdefault((key, f"plan_{kind}"), False)
-            if m.child_id not in paid:
+            if m.child_id not in paid or (lesson.planned and not planned):
                 continue
             ck = (row_key, f"d{lesson.day.day}{kind}")
             d.values[ck] += m.hours
@@ -417,9 +419,10 @@ def sync_month(
     month: int,
     *,
     force: bool = False,
+    planned: bool = True,
 ) -> SheetReport:
     rep = SheetReport(year, month)
-    desired = build_desired(lessons, year, month)
+    desired = build_desired(lessons, year, month, planned=planned)
     rep.missing_pib = sorted(desired.missing_pib)
 
     tab, tabs = find_month_tab(client, spreadsheet_id, year, month)

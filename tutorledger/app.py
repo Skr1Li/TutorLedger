@@ -1117,8 +1117,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 y, _, m = str(v).partition("-")
                 if y.isdigit() and m.isdigit() and 1 <= int(m) <= 12 and 2000 < int(y) < 3000:
                     months.append((int(y), int(m)))
+            planned = form.get("planned") == "1"
+            with tx(conn):   # remembered: the automatic updates (15th, last day) do the same
+                conn.execute("UPDATE users SET sheet_planned=? WHERE id=?", (int(planned), c.owner["id"]))
             jobs.update_sheet(conn, settings, c.owner["id"], trigger="manual", months=months or None,
-                              force=form.get("force") == "1")
+                              force=form.get("force") == "1", planned=planned)
         finally:
             conn.close()
         return RedirectResponse("/sheet", status_code=303)

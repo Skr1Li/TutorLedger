@@ -65,6 +65,7 @@
     <span class="muted small">{{ r.when }} · {{ 'автоматично' if r.trigger == 'auto' else 'вручну' }}</span>
   </div>
   {% for p in r.problems %}<div class="err">{{ p }}</div>{% endfor %}
+  {% if r.planned is sameas false %}<div class="muted small">Без запланованих уроків — лише проведені.</div>{% endif %}
   {% for it in r.months %}
   <div class="report-month">
     <div><b>{{ it.month }}</b>: ЗП {{ it.total|money }} грн, з них заплановано {{ it.planned|money }} грн

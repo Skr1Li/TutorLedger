@@ -11,7 +11,8 @@
   <p><a class="btn ghost small" href="/students/match">{{ icon('users') }}Зіставити дітей з рядками таблиці</a></p>
   <p class="muted small">Автоматично оновлюється 15 числа і в останній день місяця після 22:00 (поточний і наступний місяць).
     Рядки, вкладки, формули, «ЗВІТИ», «Графік» і числа, вписані вручну, застосунок не видаляє й не змінює.
-    Заплановані уроки пишуться блакитним курсивом.</p>
+    {% if c.owner.sheet_planned %}Заплановані (ще не позначені) уроки пишуться блакитним курсивом.
+    {% else %}Заплановані (ще не позначені) уроки в таблицю не пишуться — лише проведені й пізно скасовані родиною.{% endif %}</p>
   {% if c.can_edit %}
   <form method="post" action="/sheet/update" class="card" data-busy="Оновлюю…">
     <p class="label">Оновити зараз</p>
@@ -20,6 +21,9 @@
       <label><input type="checkbox" name="month" value="{{ y }}-{{ m }}" {{ 'checked' if loop.index > 1 }}> {{ MONTHS[m - 1] }}</label>
     {% endfor %}
     </div>
+    <label class="check small"><input type="checkbox" name="planned" value="1" {{ 'checked' if c.owner.sheet_planned }}>
+      Записувати й заплановані уроки (блакитним курсивом). Без позначки — лише проведені; раніше записані
+      заплановані зникнуть. Вибір запам'ятовується і для автоматичних оновлень.</label>
     <label class="check small"><input type="checkbox" name="force" value="1"> Перезаписати й ручні значення в клітинках днів і плану</label>
     <button class="btn primary">{{ icon('refresh') }}Оновити таблицю</button>
   </form>
