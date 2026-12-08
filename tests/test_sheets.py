@@ -3,6 +3,7 @@ from datetime import date
 import pytest
 
 from tutorledger.fake_google import FakeSheets
+from tutorledger import rates
 from tutorledger.calendar_sync import sync_calendar
 from tutorledger.db import connect, init_db
 from tutorledger.ledger import load_lessons, month_bounds, month_report, save_mark
@@ -208,3 +209,32 @@ def test_planned_lessons_can_stay_out_of_the_sheet(env):
     g.set(TAB, f"AS{row}", 1)                                             # typed in by a person: left alone
     sync_month(conn, g, user, "sheet123", ls, 2026, 11, planned=False)
     assert g.value(TAB, f"AS{row}") == 1
+
+
+RATE_CELLS = ("BV5", "BW5", "BX5", "BY5")      # «Оплата заняття»: інд, груп for 1–15, then for 16–31
+
+
+def test_month_rates_go_into_the_sheet(env):
+    conn, g, _ = env
+    user = conn.execute("SELECT * FROM users").fetchone()
+    rates.change(conn, user, rates.Rates(300, 160, 50), date(2026, 11, 20), "admin@example.com")
+    user, ls = lessons(conn)
+    rep = sync_month(conn, g, user, "sheet123", ls, 2026, 11)
+    assert [g.value(TAB, a) for a in RATE_CELLS] == [300, 160, 300, 160]
+    assert rep.rate_changes == ["інд. 250 → 300", "груп. 150 → 160"]
+    assert not [w for w in rep.warnings if "ставка" in w]
+    assert sync_month(conn, g, user, "sheet123", ls, 2026, 11).rate_changes == []
+
+
+def test_rate_cell_with_a_formula_or_empty_is_left_alone(env):
+    conn, g, _ = env
+    g.tab(TAB)["cells"][(4, 75)] = {"f": "=BV5", "v": 250}          # BX5 copies the first half's rate
+    g.tab(TAB)["cells"][(4, 76)] = {}                                # BY5 empty
+    user = conn.execute("SELECT * FROM users").fetchone()
+    rates.change(conn, user, rates.Rates(300, 150, 50), date(2026, 11, 20), "admin@example.com")
+    user, ls = lessons(conn)
+    rep = sync_month(conn, g, user, "sheet123", ls, 2026, 11)
+    assert g.value(TAB, "BV5") == 300 and g.cell(TAB, "BX5").get("f") == "=BV5" and g.value(TAB, "BY5") is None
+    assert rep.rate_changes == ["інд. 250 → 300"]
+    # the fake does not evaluate formulas; the point is that the second half is checked too
+    assert [w for w in rep.warnings if "ставка" in w] == ["У таблиці ставка інд. (16–31) 0, у журналі 300"]

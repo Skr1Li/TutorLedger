@@ -76,6 +76,7 @@
       <div class="muted small">Вкладка «{{ s.tab }}»{% if s.created_tab %} (створено){% endif %} · записано клітинок: {{ s.written }}
         {% if s.sheet_total is not none and not DEMO %} · «Всього:» у таблиці {{ s.sheet_total|money }} грн{% endif %}</div>
       {% if s.inserted %}<div class="small">Додано учнів: {{ s.inserted|join(', ') }}</div>{% endif %}
+      {% if s.rate_changes %}<div class="small">Ставку в таблиці змінено: {{ s.rate_changes|join(', ') }}</div>{% endif %}
       {% for e in s.errors %}<div class="err small">Помилка: {{ e }}</div>{% endfor %}
       {% for w in s.warnings %}<div class="warn-text small">{{ w }}</div>{% endfor %}
       {% if s.skipped_deleted %}<div class="small muted">Рядки видалено вручну, не відновлюю: {{ s.skipped_deleted|join(', ') }}</div>{% endif %}

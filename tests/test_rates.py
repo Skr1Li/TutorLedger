@@ -102,3 +102,16 @@ def test_admin_changes_rates_from_this_month(client, monkeypatch):
     # the same numbers again: nothing new in the history
     page = client.post("/admin", data=form).text
     assert "Нова ставка діє з 1 грудня" not in page and "Збережено" in page
+
+
+def test_sheet_report_names_the_rate_written_in(client, tmp_path):
+    import json
+
+    from tutorledger.db import connect as db_connect
+    from tutorledger.sheets import SheetReport
+    conn = db_connect(tmp_path / "tutorledger.sqlite3")
+    month = {"month": "Грудень 2026", "total": 0, "planned": 0, "earned": 0, "first_half": 0, "first_half_planned": 0,
+             "sheet": SheetReport(2026, 12, tab="Грудень", rate_changes=["інд. 250 → 300"]).as_dict()}
+    conn.execute("INSERT INTO sync_log(user_id, kind, trigger, ok, summary) VALUES (2, 'sheet', 'manual', 1, ?)",
+                 (json.dumps({"months": [month], "problems": []}),))
+    assert "Ставку в таблиці змінено: інд. 250 → 300" in client.get("/sheet").text

@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any
 
+from . import rates as rates_mod
 from .google import GoogleClient
 from .ledger import MONTHS, Lesson, last_day
 from .titles import normalize
@@ -384,6 +385,7 @@ class SheetReport:
     warnings: list[str] = field(default_factory=list)
     missing_pib: list[str] = field(default_factory=list)
     sheet_total: float | None = None
+    rate_changes: list[str] = field(default_factory=list)   # «інд. 250 → 300»: the month's rates written in
 
     def as_dict(self) -> dict:
         return self.__dict__.copy()
@@ -516,6 +518,8 @@ def sync_month(
             rep.conflicts.append(
                 f"{grid.text(r, 0)}, {label}: у таблиці {_h(cur)}, у журналі {_h(want)} — ручне значення залишено"
             )
+    month_rates = rates_mod.for_month(conn, user, year, month)
+    reqs += _rate_requests(grid, month_rates, rep)
     client.batch_update(spreadsheet_id, reqs)
 
     # 3. Remember what is ours.
@@ -547,8 +551,45 @@ def sync_month(
 
     # 4. Check.
     check = _read(client, spreadsheet_id, tab["title"])
-    _check(check, rep, user)
+    _check(check, rep, month_rates)
     return rep
+
+
+RATE_KINDS = ("інд.", "груп.", "інд. (16–31)", "груп. (16–31)")   # the numbers after «Оплата заняття»
+
+
+def _rate_cells(grid: Grid) -> tuple[int, int] | None:
+    """Row and first column of the rates after the «Оплата заняття» label in the pay block."""
+    for r, row in enumerate(grid.cells):
+        for c in range(len(row)):
+            if grid.text(r, c).casefold().startswith("оплата заняття"):
+                return r, c + 1
+    return None
+
+
+def _rate_requests(grid: Grid, month_rates: rates_mod.Rates, rep: SheetReport) -> list[dict]:
+    """The sheet's pay formulas multiply hours by the rates in «Оплата заняття»; the journal keeps them equal to
+    the month's rates (rates.py). Only a number is replaced by a number: formulas, text and empty cells stay."""
+    pos = _rate_cells(grid)
+    if pos is None:
+        return []
+    r, c0 = pos
+    want = (month_rates.ind, month_rates.grp, month_rates.ind, month_rates.grp)
+    reqs: list[dict] = []
+    changed: dict[str, str] = {}
+    for i, w in enumerate(want):
+        cell = grid.at(r, c0 + i)
+        if cell.formula or cell.number is None or _same(cell.number, w):
+            continue
+        reqs.append({"updateCells": {
+            "range": _grid_range(grid.sheet_id, r, r + 1, c0 + i, c0 + i + 1),
+            "rows": [{"values": [{"userEnteredValue": {"numberValue": w}}]}],
+            "fields": "userEnteredValue",
+        }})
+        kind = RATE_KINDS[i % 2]
+        changed.setdefault(kind, f"{kind} {_h(cell.number)} → {_h(w)}")
+    rep.rate_changes = list(changed.values())
+    return reqs
 
 
 def _h(v: float | None) -> str:
@@ -624,7 +665,7 @@ def _grade_value(grade: str) -> dict:
         return {"stringValue": grade}
 
 
-def _check(grid: Grid, rep: SheetReport, user: sqlite3.Row) -> None:
+def _check(grid: Grid, rep: SheetReport, month_rates: rates_mod.Rates) -> None:
     for r, row in enumerate(grid.cells):
         for c, cell in enumerate(row):
             txt = cell.formatted or (cell.value if isinstance(cell.value, str) else "")
@@ -639,10 +680,10 @@ def _check(grid: Grid, rep: SheetReport, user: sqlite3.Row) -> None:
                 else:
                     rep.errors.append(f"{a1(r, c)}: біля «Всього:» немає суми")
             if label.startswith("оплата заняття"):
-                nums = [grid.at(r, cc).number for cc in range(c + 1, c + 5)]
-                if nums[0] is not None and abs(nums[0] - user["rate_ind"]) > 1e-6:
-                    rep.warnings.append(f"У таблиці ставка інд. {_h(nums[0])}, у журналі {_h(user['rate_ind'])}")
-                if nums[1] is not None and abs(nums[1] - user["rate_grp"]) > 1e-6:
-                    rep.warnings.append(f"У таблиці ставка груп. {_h(nums[1])}, у журналі {_h(user['rate_grp'])}")
+                want = (month_rates.ind, month_rates.grp, month_rates.ind, month_rates.grp)
+                for i, w in enumerate(want):
+                    n = grid.at(r, c + 1 + i).number
+                    if n is not None and abs(n - w) > 1e-6:
+                        rep.warnings.append(f"У таблиці ставка {RATE_KINDS[i]} {_h(n)}, у журналі {_h(w)}")
     if rep.sheet_total is None and not any("Всього" in e for e in rep.errors):
         rep.warnings.append("Не знайшла клітинку «Всього:» з ЗП за місяць")
