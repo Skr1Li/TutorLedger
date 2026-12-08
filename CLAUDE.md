@@ -2,7 +2,9 @@
 
 Lesson journal for tutors of a math center (users write Ukrainian; UI and docs are Ukrainian,
 **code comments, docstrings and commit messages are English** — user-facing strings stay Ukrainian).
-Commit as you go.
+Commit as you go, but never push, open or edit a PR, or force-push without the owner's explicit OK for that step
+(owner's rule 2026-12-09). Working notes (design docs, plans) go to `docs/superpowers/`, which is git-ignored —
+never commit them.
 
 ## What it does
 Google Calendar (one-way) → journal (mark done/cancelled, topics, group attendance, pay) → the tutor's
@@ -175,7 +177,12 @@ committed — only test against it locally from a scratch copy. Never copy names
   `<body data-night>` → app.js says «вимкнено на ніч, увімкнеться о 07:00» instead of «йде оновлення»; marks
   queue in the phone as during an update. A power cut while off boots the server at once (AFTERG3, CLAUDE.local.md).
 - Google OAuth app must be published "In production" (Testing mode kills refresh tokens after 7 days).
-- Not verified against live Google APIs yet (formula syntax en_US via API, date pattern "dd.mm, ddd").
+- Live Google APIs: since 2026-11-29 the journal created real month tabs (Грудень, Січень) and their «Всього:»
+  matched its own totals; the look of the date row ("dd.mm, ddd") was not checked by eye.
+- Google quotas (measured 2026-12-08): one sheet update ≈ 9 Sheets reads + 2 writes (+ up to ~4 more when a tab
+  or rows are created), the calendar is read on opening the schedule at most every 10 min per tutor. Limits:
+  Sheets 60/min per user and 300/min per project (reads and writes each), Calendar 600/min per user, no daily cap.
+  `GoogleClient.request` retries 429 after 2 and 4 s — lengthen it if teachers ever hit the per-minute limit.
 
 ## Pay model (decided with the user 2026-11-28)
 - `users.rate_ind/rate_grp` = what the TEACHER earns per hour per child (250/150 default); set by admin per
