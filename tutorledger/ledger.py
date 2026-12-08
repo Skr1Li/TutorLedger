@@ -7,6 +7,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 
+from . import rates as rates_mod
 from .config import KYIV
 from .titles import format_from, grade_from, is_trial, normalize, parse_title
 
@@ -351,7 +352,9 @@ def load_lessons(
     main_subject = mine[0]["id"] if mine else None
     subject_names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM subjects")}
 
-    share = float(user["share_pct"] if "share_pct" in user.keys() else 50) / 100
+    # Rates by month (rates.py): each lesson is paid at the rates of its own month.
+    rate_tl = rates_mod.timeline(conn, user["id"])
+    month_rates: dict[tuple[int, int], rates_mod.Rates] = {}
     teacher_names: dict[int, str] = {}
     lessons: list[Lesson] = []
     # Everything that depends only on the title text is computed once per title: a weekly lesson repeats dozens of times.
@@ -397,7 +400,12 @@ def load_lessons(
                 absent=m["id"] in ev_abs, absent_late=ev_abs.get(m["id"], False), status=m["status"],
                 report=ev_rep.get(m["id"], ""),
             ))
-        rate = canon["price"] if canon["price"] is not None else (user["rate_grp"] if group else user["rate_ind"])
+        ym = (start_dt.year, start_dt.month)
+        if ym not in month_rates:
+            month_rates[ym] = rates_mod.pick(rate_tl, user, *ym)
+        mr = month_rates[ym]
+        share = mr.share_pct / 100
+        rate = canon["price"] if canon["price"] is not None else (mr.grp if group else mr.ind)
         meet = e["meet_url"] or canon["meet_url"]
         board = e["board_url"] or canon["board_url"]
         location = e["location"] or ""
