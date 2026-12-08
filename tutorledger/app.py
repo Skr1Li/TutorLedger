@@ -23,7 +23,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import calendars as cals_mod
-from . import contacts, crypto, google, jobs, matching, school, sessions, stats
+from . import contacts, crypto, google, jobs, matching, rates, school, sessions, stats
 from . import lessons as lesson_ops
 from .config import DEFAULT_RATE_GRP, DEFAULT_RATE_IND, KYIV, Settings, load_settings
 from .db import connect, init_db, keep_wal, tx
@@ -1362,9 +1362,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                           all_subjects=conn.execute("SELECT * FROM subjects ORDER BY name COLLATE NOCASE").fetchall(),
                           mine=teacher_subjects(conn, uid),
                           DETAIL_FIELDS=stats.DETAIL_FIELDS, STATUS_LABELS=stats.STATUS_LABELS,
-                          titles=titles, today_iso=jobs.kyiv_now().date().isoformat())
+                          titles=titles, today_iso=jobs.kyiv_now().date().isoformat(),
+                          rate_history=_rate_history(conn, uid))
         finally:
             conn.close()
+
+    def _rate_history(conn: sqlite3.Connection, uid: int) -> list[tuple[str, rates.Rates]]:
+        """Newest first: («з грудня 2026», rates), …, («раніше», rates)."""
+        out = []
+        for month, r in reversed(rates.timeline(conn, uid)):
+            label = f"з {MONTHS_GEN[int(month[5:]) - 1]} {month[:4]}" if month else "раніше"
+            out.append((label, r))
+        return out
 
     @app.get("/admin/subjects", response_class=HTMLResponse)
     def admin_subjects(request: Request):
@@ -1437,8 +1446,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     ri, rg, sh = _num(form.get("rate_ind")), _num(form.get("rate_grp")), _num(form.get("share_pct"))
                     if ri is None or rg is None or sh is None or sh >= 100:
                         msg = "Перевірте числа: ставки ≥ 0, частка школи від 0 до 99%"
+                    elif (target := conn.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()) is None:
+                        msg = "Вчителя не знайдено"
                     else:
-                        conn.execute("UPDATE users SET rate_ind=?, rate_grp=?, share_pct=? WHERE id=?", (ri, rg, sh, uid))
+                        # a change applies from the 1st of this month; earlier months keep their rates (rates.py)
+                        today = jobs.kyiv_now().date()
+                        if rates.change(conn, target, rates.Rates(ri, rg, sh), today, c.viewer["email"]):
+                            msg = (f"Нова ставка діє з 1 {MONTHS_GEN[today.month - 1]} {today.year} — "
+                                   "попередні місяці лишаються за старою")
                 elif action == "details":
                     data = {k: str(form.get(k, "")) for k, _ in stats.DETAIL_FIELDS}
                     conn.execute("UPDATE users SET payout_details=? WHERE id=?",
