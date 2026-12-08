@@ -182,6 +182,12 @@ committed — only test against it locally from a scratch copy. Never copy names
   teacher. `users.share_pct` = school share (default 50%, per teacher). Parent price =
   rate / (1 − share), rounded to whole UAH. `titles.price` = per-student teacher-pay override (admin only).
 - Parents pay the school, the school pays teachers. Payouts: `payouts` table; status per month in `stats.py`.
+- Rate history (`rates.py`, table `rates`, decided 2026-12-08): a change in the admin form applies from the 1st of
+  the current Kyiv month (whole month, earlier months keep theirs; a second change that month replaces it).
+  Rows: month 'YYYY-MM' + base '' (rates before the first change, written on the first change). `users.rate_*`/
+  `share_pct` stay the current values; `load_lessons` gives each lesson its month's rate and share. The sheet
+  export writes the month's rates into the four numbers after «Оплата заняття» (number → number only; formulas,
+  text, empty stay) and reports «Ставку в таблиці змінено». `titles.price` has no history.
 - In a group lesson no child counts longer than the event lasts (fixed 2026-12-01: a group title ending in
   "(2 години)" stored 2 h on the last child, so a 1.5 h group of three showed 750 instead of 675). Brackets on a child
   in a group title ("Аня, Петро (1год)") still mean that child's hours — teachers use them that way.

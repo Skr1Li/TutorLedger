@@ -14,6 +14,7 @@ from .calendar_sync import sync_calendar, sync_window
 from .config import KYIV
 from .fake_google import FakeSheets
 from .ledger import add_months, save_mark
+from .rates import month_key
 from .stats import write_details
 from .template import spreadsheet_body
 
@@ -142,6 +143,10 @@ def seed(conn: sqlite3.Connection, today: date, secret: str, teachers: int = 2) 
         "INSERT INTO users(email, name, role, refresh_token) VALUES (?, 'Адміністратор (демо)', 'admin', 'demo')",
         (ADMIN_EMAIL,),
     )
+    # rate history: teacher 2 got a raise this month, so last month is still paid at the old rates (rates.py)
+    t2 = conn.execute("SELECT id FROM users WHERE email=?", (TUTOR2_EMAIL,)).fetchone()["id"]
+    conn.executemany("INSERT INTO rates(user_id, month, rate_ind, rate_grp, share_pct) VALUES (?,?,?,?,?)",
+                     [(t2, "", 250, 150, 45), (t2, month_key(today.year, today.month), 280, 160, 45)])
     for email in (TUTOR_EMAIL, TUTOR2_EMAIL):
         user = conn.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
         sync_calendar(conn, user, FAKE, today)
