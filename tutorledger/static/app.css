@@ -548,7 +548,7 @@ a.strong { font-weight: 600; }
   table.stack tr.sub { margin-top: -8px; border-top: 0; border-radius: 0 0 var(--radius) var(--radius); padding-top: 4px; }
   table.stack td { display: block; border: 0; padding: 0; text-align: left; }
   table.stack td.c-copy { order: 0; width: auto; padding: 0; }
-  table.stack td.c-name { flex: 1 1 0; min-width: 0; font-weight: 600; }
+  table.stack td.c-name { flex: 1 1 0; min-width: min-content; font-weight: 600; }   /* a long word must not run over the next cell */
   table.stack td.c-full { flex: 1 1 100%; }
   table.stack td.c-status { margin-left: auto; }
   table.stack td[data-label]::before { content: attr(data-label) " "; color: var(--muted); font-size: .8rem; }
