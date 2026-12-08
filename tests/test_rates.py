@@ -1,11 +1,13 @@
 """Rate history: a change applies from the 1st of the month it was made in (rates.py)."""
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
+from test_app import client, login_as  # noqa: F401  (the fixture)
 from test_sheets import ev
-from tutorledger import rates
+from tutorledger import jobs, rates
 from tutorledger.calendar_sync import sync_calendar
+from tutorledger.config import KYIV
 from tutorledger.db import connect, init_db
 from tutorledger.fake_google import FakeSheets
 from tutorledger.ledger import load_lessons, month_bounds, month_report, save_mark
@@ -81,3 +83,22 @@ def test_own_price_of_a_student_wins_in_every_month(conn):
     rates.change(conn, user(conn), rates.Rates(300, 150, 50), date(2026, 12, 8), "a")
     got = load_lessons(conn, user(conn), date(2026, 11, 1), date(2027, 1, 1))
     assert {l.rate for l in got} == {275}
+
+
+
+def test_admin_changes_rates_from_this_month(client, monkeypatch):
+    """Through the admin form: November keeps its rate, so its payout stays settled."""
+    monkeypatch.setattr(jobs, "kyiv_now", lambda: datetime(2026, 12, 8, 22, 0, tzinfo=KYIV))
+    client.post("/api/mark", json={"event_id": "e1", "status": "done"})      # 1 h individual in November
+    login_as(client, 1)
+    client.post("/admin", data={"action": "payout", "user_id": "2", "ym": "2026-11", "amount": "250",
+                                "paid_on": "2026-12-06"})
+    form = {"action": "rates", "user_id": "2", "rate_ind": "300", "rate_grp": "150", "share_pct": "50",
+            "back": "/admin/teacher/2?y=2026&m=11"}
+    page = client.post("/admin", data=form).text
+    assert "Нова ставка діє з 1 грудня 2026" in page
+    assert "не виплачено" not in page and "частково" not in page             # November: 1 h × 250, paid 250
+    assert "з грудня 2026" in page and "раніше" in page
+    # the same numbers again: nothing new in the history
+    page = client.post("/admin", data=form).text
+    assert "Нова ставка діє з 1 грудня" not in page and "Збережено" in page
