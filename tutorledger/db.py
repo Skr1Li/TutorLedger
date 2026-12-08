@@ -207,6 +207,19 @@ CREATE TABLE IF NOT EXISTS mark_log (
 );
 CREATE INDEX IF NOT EXISTS mark_log_by_time ON mark_log(changed_at);
 
+-- Teacher rates by month: a change applies from the 1st of the month it was made in (rates.py).
+-- month = 'YYYY-MM'; '' = the rates before the first change.
+CREATE TABLE IF NOT EXISTS rates (
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    month       TEXT NOT NULL,
+    rate_ind    REAL NOT NULL,
+    rate_grp    REAL NOT NULL,
+    share_pct   REAL NOT NULL,
+    created_by  TEXT,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (user_id, month)
+);
+
 CREATE TABLE IF NOT EXISTS sync_log (
     id          INTEGER PRIMARY KEY,
     user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
