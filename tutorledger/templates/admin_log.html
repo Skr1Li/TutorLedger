@@ -9,8 +9,10 @@
 {% macro lesson_line(x) -%}
   {{ x.title }}{% if x.start %} · {{ WEEKDAYS[x.start.weekday()]|lower }} {{ x.start.strftime('%d.%m, %H:%M') }}{% endif %}
 {%- endmacro %}
+{% block main_attrs %} class="wide"{% endblock %}
 {% block content %}
 {{ admin_nav('log') }}
+<div class="readable">
 <h1>Журнал змін</h1>
 <p class="muted small">Хто, коли і що змінив у позначках уроків. Зміни адміністратора в журналі вчителя позначено окремо.
   Кілька змін підряд від однієї людини зібрано в одну картку — усі видно за кнопкою.</p>
@@ -57,4 +59,5 @@
 {% else %}
   <p class="muted">Змін ще не було.</p>
 {% endfor %}
+</div>
 {% endblock %}

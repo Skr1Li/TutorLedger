@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% from "_macros.html" import admin_nav %}
+{% block main_attrs %} class="wide"{% endblock %}
 {% block content %}
 {{ admin_nav('subjects') }}
 {% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
 <h1>Предмети</h1>
+<div class="admin-cards">
 <section class="card">
   <form method="post" action="/admin" class="row">
     <input type="hidden" name="action" value="subject_add"><input type="hidden" name="back" value="/admin/subjects">
@@ -37,5 +39,6 @@
   <ul class="plain">{% for t in without %}<li><a href="/admin/teacher/{{ t.id }}">{{ t.name or t.email }}</a></li>{% endfor %}</ul>
 </section>
 {% endif %}
+</div>
 <p class="muted small">Предмети вчителю задаються на його сторінці: «Статистика» → вчитель → «Предмети».</p>
 {% endblock %}

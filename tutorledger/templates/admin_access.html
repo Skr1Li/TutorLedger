@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% from "_macros.html" import admin_nav %}
+{% block main_attrs %} class="wide"{% endblock %}
 {% block content %}
 {{ admin_nav('access') }}
 {% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
 <h1>Доступ</h1>
-<section class="card">
+<section class="card readable">
   <form method="post" action="/admin" class="row">
     <input type="hidden" name="action" value="allow"><input type="hidden" name="back" value="/admin/access">
     <input class="grow" type="email" name="email" placeholder="адреса@gmail.com" required>

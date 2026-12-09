@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import admin_nav %}
+{% block main_attrs %} class="wide"{% endblock %}
 {% block content %}
 {{ admin_nav('students') }}
 {% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
@@ -33,7 +34,7 @@
 </details>
 {% endif %}
 
-<section class="card">
+<section class="card student-list">
   {% for e in entries %}
   <div class="student-row" data-key="{{ (e.label ~ ' ' ~ e.name ~ ' ' ~ e.teachers|join(' ') ~ ' ' ~ e.id)|lower }}">
     <div class="row">

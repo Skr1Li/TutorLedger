@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import admin_nav %}
+{% block main_attrs %} class="wide"{% endblock %}
 {% block content %}
 {{ admin_nav('', stats_qs='?y=%s&m=%s'|format(y, m), load_qs='?uid=%s&y=%s&m=%s'|format(u.id, y, m)) }}
 {% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
@@ -9,6 +10,7 @@
   <input type="hidden" name="next" value="/">
   <button class="btn ghost small">Відкрити розклад вчителя</button></form>
 
+<div class="admin-cards">
 <section class="card">
   <h2>Предмети</h2>
   {% if all_subjects %}
@@ -140,5 +142,6 @@
     {% endif %}
   </details>
 </section>
+</div>
 {% endblock %}
 {% block scripts %}<script nonce="{{ csp_nonce }}">initAdminTeacher();</script>{% endblock %}
