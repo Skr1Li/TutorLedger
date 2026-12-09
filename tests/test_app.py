@@ -158,11 +158,20 @@ def test_admin_rates_payouts_details(client, tmp_path):
     client.post("/admin", data={"action": "payout", "user_id": "2", "ym": "2026-11", "amount": "300",
                                 "paid_on": "2026-11-30", "method": "картка"})
     page = client.get("/admin/teacher/2?y=2026&m=11").text
-    assert "виплачено" in page and "2026-11-30" in page
+    assert "виплачено" in page and "30.11.2026" in page   # dates as everywhere else, not 2026-11-30
     client.post("/admin", data={"action": "details", "user_id": "2", "recipient": "Тест Вчитель",
                                 "iban": "UA213223130000026007233566001", "card": "4441111122223333"})
     page = client.get("/admin/teacher/2").text
     assert "•••• 3333" in page
+    assert "4441111122223333" not in page and "UA213223130000026007233566001" not in page   # not even in the form
+    # the form sends the numbers empty: they stay as saved, the name changes
+    client.post("/admin", data={"action": "details", "user_id": "2", "recipient": "Тест Вчитель ФОП",
+                                "iban": "", "card": " ", "bank": "Банк"})
+    page = client.get("/admin/teacher/2").text
+    assert "Тест Вчитель ФОП" in page and "•••• 3333" in page and "•••• 6001" in page
+    client.post("/admin", data={"action": "details", "user_id": "2", "recipient": "Тест Вчитель ФОП",
+                                "iban": "", "card": "5555666677778888"})
+    assert "•••• 8888" in client.get("/admin/teacher/2").text
     raw = b"".join(f.read_bytes() for f in tmp_path.glob("tutorledger.sqlite3*"))  # including the WAL
     assert b"4441111122223333" not in raw          # stored encrypted only
     stats_page = client.get("/admin?y=2026&m=11").text
@@ -171,6 +180,10 @@ def test_admin_rates_payouts_details(client, tmp_path):
     login_as(client, 2)
     assert client.get("/admin/teacher/2").status_code == 403
     assert "виплачено" in client.get("/month?y=2026&m=11").text
+    login_as(client, 1)
+    client.post("/admin", data={"action": "details_clear", "user_id": "2"})
+    page = client.get("/admin/teacher/2").text
+    assert "•••• 8888" not in page and "Додати реквізити" in page
 
 
 def test_pwa_assets(client):
@@ -352,6 +365,23 @@ def test_sheet_history_shows_five_and_hides_older(client, tmp_path):
     assert "17.11.2026 23:14" in head and "UTC" not in page          # Kyiv time, not UTC
 
 
+def test_sheet_planned_option_has_a_short_label_and_a_hint(client, tmp_path):
+    conn = connect(tmp_path / "tutorledger.sqlite3")
+    conn.execute("UPDATE users SET sheet_id='sheet1' WHERE id=2")
+    conn.close()
+    page = client.get("/sheet").text
+    assert "Записувати й заплановані уроки</label>" in page                  # the long text is not in the label
+    assert 'data-toggle="planned-hint"' in page and '<p class="info-hint small" id="planned-hint" hidden>' in page
+
+
+def test_avatar_colors_are_readable():
+    from tutorledger.app import _avatar_color, _luminance
+    from tutorledger.ledger import PALETTE
+    for uid in range(len(PALETTE)):
+        color = _avatar_color(uid)
+        assert 1.05 / (_luminance(color) + 0.05) >= 4.5, color     # white initials, WCAG AA
+
+
 def test_theme_choice_is_remembered_per_device(client):
     page = client.get("/settings").text
     assert '<html lang="uk">' in page and 'value="auto" checked' in page          # default — follow the system
@@ -442,7 +472,8 @@ def test_admin_scales_to_many_teachers(client, tmp_path):
     assert page.count('class="t-more"') == 4                 # 14 teachers (an admin without lessons is not counted), 10 visible right away
     assert "Показати всіх (14)" in page
     load = client.get("/admin/load?uid=2&y=2026&m=11").text
-    assert 'class="tsel"' in load and "з 15" in load          # a compact picker instead of 15 chips
+    assert 'class="tpick"' in load and load.count("<option") >= 15   # one picker instead of 15 chips
+    assert "Наступний вчитель" not in load and "з 15" not in load   # no arrows or counter under the month arrows
     log = client.get("/admin/log").text
     assert "Усі вчителі" in log
 

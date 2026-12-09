@@ -70,6 +70,9 @@
       <label class="field">Час<input type="time" name="time" required value="16:00" step="300"></label>
       <label class="field">Хвилин<input type="number" name="minutes" value="60" min="15" max="360" step="5" inputmode="numeric" class="num"></label>
     </div>
+    <div class="quick-min" role="group" aria-label="Тривалість">
+      {% for mm in (45, 60, 90) %}<button type="button" class="btn ghost small" data-minutes="{{ mm }}">{{ mm }} хв</button>{% endfor %}
+    </div>
     <p class="label">Діти</p>
     {% if kids|length > 8 %}<input type="search" class="al-search" placeholder="Пошук" data-filter=".al-kid" aria-label="Пошук дитини">{% endif %}
     <div class="al-kids">

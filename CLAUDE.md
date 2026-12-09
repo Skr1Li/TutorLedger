@@ -55,7 +55,7 @@ contact («Учень») goes first. Messenger links can only be checked on a re
 - /admin/log: `mark_log` written by `save_mark` only when something actually changed (fields listed in `what`).
   The page folds one person's changes in a row (same day and journal, ≤30 min apart — `stats.log_batches`) into
   one card with status counts and «Показати всі (N)» (asked 2026-12-06: marking a week at once buried the page).
-- Built for ~30+ teachers: `teacher_select` macro (pill + native select + ‹ › + "5 з 30") instead of chips; teachers
+- Built for ~30+ teachers: `teacher_select` macro (a card «Вчитель / name» over the native select; on /admin/load it heads the page, the month beside it — the ‹ › arrows and «5 з 30» were removed 2026-12-09, under the month arrows they confused) instead of chips; teachers
   table has search (client-side) + `?sort=` (stats.TEACHER_SORTS), shows 10 rows then "Показати всіх"; attention
   lists show 5 then a <details>. `tutorledger demo --reset --teachers 30` seeds fictional teachers
   (demo._extra_plan is deterministic; events regenerated on every start). load_lessons memoizes per-title parsing.
@@ -111,6 +111,9 @@ e.g. Telegram — those sessions never came back on the server). Logins in one t
   request checkpointed with fsync and deleted the WAL — Google sign-in took 25–65 s on the flash (2026-12-01).
   SQLite busy timeout is 30 s (`db.BUSY_TIMEOUT`); a still-locked DB shows `busy.html` (503, retry in 10 s; on
   /auth/* → "Увійти ще раз" or "Відкрити журнал"), /api/* gets JSON 503. Other OperationalErrors are re-raised.
+  CSS (design review 2026-12-09): font sizes only from the `--fs-*` scale (nothing under 12 px), radii from
+  `--radius` / `--radius-sm` / `--radius-xs`; on touch screens (`pointer: coarse`) every tap target is ≥ 44 px;
+  the chosen `.seg` item is a solid primary fill. The review and the plan for its steps: docs/superpowers (local).
   Responses are gzipped (GZipMiddleware). Never render per-card copies of long option lists: the students page
   sends "merge with…" lists once in <template> and app.js `fillLazySelect` copies them in when a card opens.
 - CSP (2026-12-02): `script-src 'self' 'nonce-…'`, a new nonce per response (`request.state.csp_nonce`, `render()`
@@ -202,6 +205,8 @@ committed — only test against it locally from a scratch copy. Never copy names
   In groups a child can be "absent, cancelled late" (`absences.late`) → that child is paid.
   Late-paid lessons go into the sheet as normal (non-italic) day hours.
 - Payout details (IBAN/card) are admin-only, stored encrypted (`crypto.py`, key = SECRET_KEY), masked in UI.
+  IBAN, card and tax id (`stats.SECRET_DETAILS`) are never rendered back into the form: their fields stay empty
+  with a masked placeholder, empty = keep the saved value, «Стерти реквізити» (`details_clear`) removes all.
 
 ## Lessons without the calendar (lessons.py, decided with the owner 2026-12-06)
 Events have `source`: calendar | manual | moved. «+ Урок» (schedule; teacher in own journal, admin in any — the form's

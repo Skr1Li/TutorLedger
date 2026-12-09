@@ -5,15 +5,18 @@
 {% block content %}
 {{ admin_nav('load', stats_qs='?y=%s&m=%s'|format(y, m)) }}
 {% set q = '&uid=' ~ t.id if t else '' %}
-<div class="toolbar">
-  <a class="btn ghost icon" href="/admin/load?y={{ prev[0] }}&m={{ prev[1] }}{{ q }}" aria-label="Попередній місяць">{{ icon('chevron-left') }}</a>
-  <h1 class="grow center">{{ MONTHS[m - 1] }} {{ y }}</h1>
-  <a class="btn ghost icon" href="/admin/load?y={{ nxt[0] }}&m={{ nxt[1] }}{{ q }}" aria-label="Наступний місяць">{{ icon('chevron-right') }}</a>
+{# who, then when: the teacher card first; the month beside it on wide screens, under it on phones #}
+<div class="page-head">
+  {% if t %}{{ teacher_select(teachers, t, '/admin/load', '&y=' ~ y ~ '&m=' ~ m) }}{% endif %}
+  <div class="toolbar">
+    <a class="btn ghost icon" href="/admin/load?y={{ prev[0] }}&m={{ prev[1] }}{{ q }}" aria-label="Попередній місяць">{{ icon('chevron-left') }}</a>
+    <h1 class="grow center">{{ MONTHS[m - 1] }} {{ y }}</h1>
+    <a class="btn ghost icon" href="/admin/load?y={{ nxt[0] }}&m={{ nxt[1] }}{{ q }}" aria-label="Наступний місяць">{{ icon('chevron-right') }}</a>
+  </div>
 </div>
 {% if not t %}
   <p class="muted">Ще немає вчителів.</p>
 {% else %}
-{{ teacher_select(teachers, t, '/admin/load', '&y=' ~ y ~ '&m=' ~ m) }}
 
 <div class="stats wide five">
   <div class="stat"><span>Учнів</span><b>{{ grid.rows|length }}</b><small>з уроками цього місяця</small></div>

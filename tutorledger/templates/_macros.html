@@ -135,26 +135,25 @@
 </div>
 {%- endmacro %}
 
-{#- Teacher picker for admin pages: a pill over the native list, plus previous/next arrows.
-    Works with 3 teachers and with 50. all_label — an "all" option (uid=0) if the page supports it. -#}
+{#- Teacher picker for admin pages: whose page it is, as a card over the native list (tap → the phone's own picker).
+    Works with 3 teachers and with 50. all_label — an "all" option (uid=0) if the page supports it.
+    No ‹ › arrows or «N з M» (owner, 2026-12-09): under the month arrows they read as a second month switch. -#}
 {% macro teacher_select(teachers, current, base, qs='', all_label='') -%}
 {% set ids = teachers|map(attribute='id')|list %}
 {% set idx = ids.index(current.id) if current and current.id in ids else -1 %}
 <form class="tsel" method="get" action="{{ base }}">
   {% for part in qs.strip('&').split('&') if part %}{% set kv = part.split('=') %}<input type="hidden" name="{{ kv[0] }}" value="{{ kv[1] }}">{% endfor %}
-  {% if idx >= 0 and teachers|length > 1 %}<a class="btn ghost icon" href="{{ base }}?uid={{ teachers[idx - 1].id }}{{ qs }}" aria-label="Попередній вчитель" title="Попередній вчитель">{{ icon('chevron-left') }}</a>{% endif %}
-  <label class="jpick" title="Вибрати вчителя">
-    {% if idx >= 0 %}<span class="avatar sm" style="--av: {{ current.id|avatar_color }}">{{ (current.name or current.email)|initials }}</span>
-    <span class="jpick-name">{{ current.name or current.email }}</span>
-    {% else %}<span class="jpick-name">{{ all_label }}</span>{% endif %}
-    {{ icon('updown', 'jpick-arrows') }}
+  <label class="tpick" title="Вибрати вчителя">
+    {% if idx >= 0 %}<span class="avatar" style="--av: {{ current.id|avatar_color }}">{{ (current.name or current.email)|initials }}</span>
+    {% else %}<span class="avatar all">{{ icon('users') }}</span>{% endif %}
+    <span class="tpick-text"><span class="tpick-cap">Вчитель</span>
+      <span class="tpick-name">{{ (current.name or current.email) if idx >= 0 else all_label }}</span></span>
+    {{ icon('updown', 'tpick-arrows') }}
     <select name="uid" data-autosubmit aria-label="Вчитель">
       {% if all_label %}<option value="0" {{ 'selected' if idx < 0 }}>{{ all_label }}</option>{% endif %}
       {% for x in teachers %}<option value="{{ x.id }}" {{ 'selected' if x.id == (current.id if current else 0) }}>{{ x.name or x.email }}</option>{% endfor %}
     </select>
   </label>
-  {% if idx >= 0 and teachers|length > 1 %}<a class="btn ghost icon" href="{{ base }}?uid={{ teachers[(idx + 1) % teachers|length].id }}{{ qs }}" aria-label="Наступний вчитель" title="Наступний вчитель">{{ icon('chevron-right') }}</a>
-  <span class="muted small">{{ idx + 1 }} з {{ teachers|length }}</span>{% endif %}
   <noscript><button class="btn ghost small">Показати</button></noscript>
 </form>
 {%- endmacro %}

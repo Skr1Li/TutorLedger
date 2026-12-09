@@ -21,9 +21,15 @@
       <label><input type="checkbox" name="month" value="{{ y }}-{{ m }}" {{ 'checked' if loop.index > 1 }}> {{ MONTHS[m - 1] }}</label>
     {% endfor %}
     </div>
-    <label class="check small"><input type="checkbox" name="planned" value="1" {{ 'checked' if c.owner.sheet_planned }}>
-      Записувати й заплановані уроки (блакитним курсивом). Без позначки — лише проведені; раніше записані
-      заплановані зникнуть. Вибір запам'ятовується і для автоматичних оновлень.</label>
+    <div class="check-info">
+      <label class="check small"><input type="checkbox" name="planned" value="1" {{ 'checked' if c.owner.sheet_planned }}>
+        Записувати й заплановані уроки</label>
+      <button type="button" class="info-btn" data-toggle="planned-hint" aria-controls="planned-hint" aria-expanded="false"
+        aria-label="Що це означає">{{ icon('info') }}</button>
+    </div>
+    <p class="info-hint small" id="planned-hint" hidden>Заплановані (ще не позначені) уроки пишуться блакитним курсивом.
+      Без позначки — лише проведені, а раніше записані заплановані зникнуть. Вибір запам'ятовується
+      і для автоматичних оновлень.</p>
     <label class="check small"><input type="checkbox" name="force" value="1"> Перезаписати й ручні значення в клітинках днів і плану</label>
     <button class="btn primary">{{ icon('refresh') }}Оновити таблицю</button>
   </form>

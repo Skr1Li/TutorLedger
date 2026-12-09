@@ -44,6 +44,7 @@ def test_teacher_adds_weekly_lesson_with_a_new_child_and_deletes_the_rest(client
     assert sorted(e["start_utc"] for e in mine)[0] == "2026-11-09T16:30:00Z" and len({e["series"] for e in mine}) == 1
     page = client.get("/?d=2026-11-09").text
     assert "без календаря" in page and "Додано 4 уроки" in page and 'id="add-lesson"' in page
+    assert 'data-minutes="45"' in page and 'data-minutes="90"' in page                 # quick lengths
     assert conn.execute("SELECT grade FROM children WHERE user_id=2 AND name='Учень Д 7 клас'").fetchone()["grade"] == "7"
     # a calendar sync does not take lessons added by hand for deleted calendar events
     resync(conn, 2, CAL)

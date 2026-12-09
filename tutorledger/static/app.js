@@ -103,6 +103,25 @@ document.addEventListener("DOMContentLoaded", () => {
   history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : ""));
   dlg.showModal();
 });
+/* data-toggle="id" — a button (the (i) next to a label) shows or hides the element with that id */
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest?.("[data-toggle]");
+  const el = b && document.getElementById(b.dataset.toggle);
+  if (!el) return;
+  el.hidden = !el.hidden;
+  b.setAttribute("aria-expanded", String(!el.hidden));
+});
+/* data-minutes — «+ Урок»: a quick length button fills the minutes field of its form */
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest?.("[data-minutes]");
+  const field = b?.form?.elements.minutes;
+  if (field) field.value = b.dataset.minutes;
+});
+/* Admin tabs on a phone scroll sideways: bring the open one into view */
+document.addEventListener("DOMContentLoaded", () => {
+  const nav = document.querySelector(".subnav"), on = nav?.querySelector("a.on");
+  if (on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = on.offsetLeft - nav.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2;
+});
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest?.("[data-nav]");
   if (b?.dataset.nav === "back") history.back();
