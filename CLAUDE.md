@@ -42,6 +42,11 @@ viber:, https: from parsed parts; unknown text stays a note, never a link); loca
 contact («Учень») goes first. Messenger links can only be checked on a real phone (the pane opens none of them).
 
 ## Admin panel (stats.py + templates/admin*.html)
+- Wide on computers (step 5 of the design review, 2026-12-09): every admin page is `main.wide` (1280 px; /admin/load
+  `wide fit`) so the admin tabs stay in place. From 1100 px: /admin puts the 8 KPIs in one row (`.kpis`), «Потребує
+  уваги» beside «Вчителі» and the heatmap beside «Динаміка» (`.admin-cols`); a teacher's page and «Предмети» lay their
+  cards in two columns (`.admin-cards`), /admin/students lists in two columns, access and the log keep one
+  `.readable` column. Below 1100 px everything stays one column as before.
 - /admin: KPIs, "Потребує уваги" (`attention`: unmarked past lessons per teacher, students gone ≥14 days with no
   lessons ahead, ≥2 cancellations/absences in 30 days), teachers table + payroll CSV (/admin/payroll.csv, sums only,
   no bank details), "Коли зайнятий центр" heatmap (`heat_view`: lessons per WEEK, grid transposes on phones).

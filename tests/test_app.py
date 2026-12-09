@@ -929,3 +929,13 @@ def test_tabs_and_the_more_menu(client):
     page = client.get("/admin").text
     assert tabs(page) == ["Розклад", "Учні", "Оплата", "Адмін", "Ще"]
     assert re.search(r'<a href="/admin" class="on"', page)
+
+
+def test_admin_pages_use_the_whole_width_on_computers(client):
+    login_as(client, 1)
+    page = client.get("/admin?y=2026&m=11").text
+    assert '<main class="wide">' in page and page.count('class="kpis"') == 1
+    assert page.count('<div class="admin-cols') == 2          # attention | teachers, heatmap | trend
+    assert page.index("Потребує уваги") < page.index("Вчителі") < page.index("Коли зайнятий центр") < page.index("Інше")
+    for path in ("/admin/students", "/admin/subjects", "/admin/access", "/admin/log", "/admin/teacher/2"):
+        assert '<main class="wide">' in client.get(path).text, path   # the admin tabs stay in place between pages

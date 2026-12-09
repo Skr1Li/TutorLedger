@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import heat_map, admin_nav %}
 {% from "_icons.html" import icon %}
+{% block main_attrs %} class="wide"{% endblock %}
 {% block content %}
 {{ admin_nav('stats') }}
 {% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
@@ -10,6 +11,7 @@
   <a class="btn ghost icon" href="/admin?y={{ nxt[0] }}&m={{ nxt[1] }}" aria-label="Наступний">{{ icon('chevron-right') }}</a>
 </div>
 
+<div class="kpis">
 <div class="stats wide">
   <div class="stat"><span>Дітей цього місяця</span><b>{{ st.children_total }}</b><small>нових: {{ st.children_new }}</small>
     {% if st.children_unconfirmed %}<small class="warn-text">ще не зіставлено: {{ st.children_unconfirmed }}</small>{% endif %}</div>
@@ -23,9 +25,12 @@
   <div class="stat"><span>Школі</span><b>{{ st.school|money }}</b><small>з підтверджених</small></div>
   <div class="stat"><span>Виплачено</span><b>{{ st.paid_out|money }}</b><small>залишок {{ (st.earned - st.paid_out)|money }}</small></div>
 </div>
+</div>
 <p class="muted small">Суми в гривнях. «Підтверджені» — проведені уроки та пізні скасування сім'єю; «заплановані» — ще не позначені.</p>
 
 
+<div class="admin-cols">
+<section>
 <h2>Потребує уваги</h2>
 <div class="attn">
   <section class="card attn-card">
@@ -69,6 +74,8 @@
   </section>
 </div>
 
+</section>
+<section>
 <div class="h2-row"><h2>Вчителі <span class="muted">{{ st.teachers|length }}</span></h2><a class="btn ghost small" href="/admin/payroll.csv?y={{ y }}&m={{ m }}">{{ icon('download') }}Відомість ЗП (CSV)</a></div>
 {% if st.teachers|length > 6 %}
 <form class="ttools" method="get" action="/admin">
@@ -112,13 +119,19 @@
 <p class="muted small" id="t-none" hidden>Нікого не знайдено.</p>
 </div>
 
+</section>
+</div>
+
+<div class="admin-cols heat-cols">
+<section>
 <h2>Коли зайнятий центр</h2>
 <p class="heat-lead">{{ hv.insight }}</p>
 <p class="muted small">Число в клітинці — скільки уроків у середньому <b>щотижня</b> починається в цей день і годину
   (усі вчителі разом, без скасованих). Чим насиченіший колір, тим більше уроків; порожньо — уроків немає.
   Наведіть мишку або торкніться клітинки, щоб побачити подробиці.</p>
 {{ heat_map(hv, 'Уроків на тиждень за днем і годиною початку, ' ~ MONTHS[m - 1]|lower ~ ' ' ~ y) }}
-
+</section>
+<section>
 <h2>Динаміка за 6 місяців</h2>
 {% set top = st.trend|map(attribute='revenue')|max or 1 %}
 <div class="trend">
@@ -133,6 +146,8 @@
   </div>
   {% endfor %}
   <p class="muted small"><span class="legend revenue"></span> оплата батьків · <span class="legend earned"></span> ЗП вчителів (підтверджені уроки)</p>
+</div>
+</section>
 </div>
 
 <h2>Інше</h2>
