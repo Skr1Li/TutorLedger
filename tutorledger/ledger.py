@@ -678,6 +678,29 @@ def export_rows(lessons: list[Lesson], year: int, month: int) -> list[list]:
     return out
 
 
+WINDOW_MIN = 30   # a gap this long between two lessons of one day shows as a free window
+
+
+def free_windows(lessons, min_minutes: int = WINDOW_MIN) -> dict:
+    """Free time between the lessons of each day: event_id of the lesson after the gap -> (gap start, gap end).
+
+    Cancelled lessons take no time; overlapping lessons leave no window; nothing before the first or after
+    the last lesson of a day."""
+    out, busy = {}, {}   # busy: day -> latest end so far
+    for l in sorted((l for l in lessons if l.status != "cancelled"), key=lambda l: l.start):
+        last = busy.get(l.day)
+        if last is not None and (l.start - last).total_seconds() >= min_minutes * 60:
+            out[l.event_id] = (last, l.start)
+        busy[l.day] = l.end if last is None else max(last, l.end)
+    return out
+
+
+def fmt_span(span) -> str:
+    """(start, end) -> «1 год 30 хв», «45 хв»."""
+    h, m = divmod(int((span[1] - span[0]).total_seconds() // 60), 60)
+    return " ".join(part for part in (f"{h} год" if h else "", f"{m} хв" if m else "") if part)
+
+
 def fmt_hours(value: float) -> str:
     text = f"{value:.2f}".rstrip("0").rstrip(".")
     return text.replace(".", ",")

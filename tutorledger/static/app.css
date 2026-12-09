@@ -260,23 +260,46 @@ details[open]:not(.more) > summary::before { transform: rotate(90deg); }
 .lesson .actions { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap;
   margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 .lesson.cancelled { opacity: .72; } .lesson.cancelled .name { text-decoration: line-through; }
-.lesson.todo:not(.overdue) .name { font-style: italic; }
 .lesson.queued { outline: 2px dashed var(--warn); }
 .prep-box { background: var(--primary-soft); border-radius: var(--radius-sm); padding: 9px 12px; font-size: var(--fs-md); }
 .offline-banner { position: sticky; top: calc(var(--hdr, 58px) + 8px); z-index: 4; }
 
+/* Free window between two lessons of a day (ledger.free_windows) */
+.gap { display: flex; align-items: center; gap: 8px; margin: 6px 0; padding: 7px 14px 7px 16px; border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm); color: var(--muted); font-size: var(--fs-sm); }
+.gap .ic { width: 16px; height: 16px; flex: none; }
+.gap b { color: var(--text); font-weight: 600; }
+.gap span { margin-left: auto; font-variant-numeric: tabular-nums; }
+
 /* Month view of the schedule: compact rows, a tap expands the card */
 .compact .lesson { padding: 9px 14px 9px 16px; margin: 6px 0; cursor: pointer; gap: 2px 12px; }
-.compact .lesson:not(.expanded) :is(.members, .loc, .topic, .hw, .prep, .links, .actions, .time small) { display: none; }
-.compact .lesson:not(.expanded) .state { margin-top: 2px; }
+.compact .lesson:not(.expanded) { align-items: center; min-height: 48px; }
+.compact .lesson:not(.expanded) :is(.members, .loc, .topic, .hw, .prep, .links, .actions, .time small, .state, .chip.src) { display: none; }
+/* a closed row: the name on the first line (a done lesson gets a tick at its end), the chips (format, subject)
+   on a second line under it — rows without chips stay one line */
+.compact .lesson .body { min-width: 0; }
+.lesson .tags { display: contents; }
+.compact .lesson:not(.expanded) .name { min-width: 0; }
+.compact .lesson:not(.expanded) .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compact .lesson:not(.expanded) .tags { display: flex; flex-wrap: wrap; gap: 4px; flex-basis: 100%; order: 2; }
+.compact .lesson:not(.expanded) .tags:empty { display: none; }
+.compact .lesson.done:not(.expanded) .name::after { content: ""; order: 1; width: 18px; height: 18px; flex: none; margin-left: auto; background: var(--ok);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat; }
 .compact .lesson.expanded { box-shadow: 0 0 0 2px var(--primary) inset; }
+.compact .lesson.overdue.expanded { box-shadow: var(--shadow-1); }   /* waits to be marked: open from the start */
 .hint { margin: 6px 0 0; }
+.days > .check-info .hint { margin: 0; }
+.days > .info-hint { margin: 2px 0 8px; }
 
 /* Lesson dialog */
 dialog { border: 0; border-radius: var(--radius); padding: 0; width: min(540px, calc(100vw - 24px)); background: var(--surface);
   color: var(--text); box-shadow: var(--shadow-2); }
 dialog::backdrop { background: rgb(8 12 18 / .5); }
 dialog form { padding: 18px; display: flex; flex-direction: column; gap: 11px; }
+/* rare fields of the mark form (note, subject, format, trial) fold away; JS opens it when the lesson has any */
+.more-fields > * + * { margin-top: 11px; }   /* details is no flex container in older Safari */
+.more-fields > summary { cursor: pointer; color: var(--primary); font-weight: 600; font-size: var(--fs-sm); padding: 4px 0; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .attend-item { padding: 6px 0 8px; border-bottom: 1px solid var(--line); }
 .attend-row { padding: 0; }
@@ -617,6 +640,7 @@ a.strong { font-weight: 600; }
   button.link { min-height: 44px; }
   .icon-link, .copy-child, .info-btn { width: 44px; height: 44px; }
   .subnav a { padding-block: 12px; }
+  .lesson .prep summary, .more-fields > summary { min-height: 44px; display: flex; align-items: center; }
 }
 
 table.teachers tr[hidden] { display: none !important; }   /* search hides rows on phones too, where rows are flex */
