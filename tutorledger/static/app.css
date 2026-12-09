@@ -306,6 +306,25 @@ details[open]:not(.more) > summary::before { transform: rotate(90deg); }
 .menu-list .chev { width: 18px; height: 18px; }
 @media (min-width: 601px) { .menu-sheet { width: min(400px, calc(100vw - 24px)); margin: 72px auto auto; } }
 
+/* «Учні»: the children as a list (search, filter, next lesson, «Зв'язатися»); the settings live on /students/titles */
+.kid-search { width: 100%; margin: 2px 0 10px; }
+.kid-filter { margin-bottom: 4px; }
+.kids { list-style: none; margin: 10px 0 14px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.kid { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 12px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--radius); }
+.kid[hidden] { display: none; }
+.kid.declined { opacity: .72; }
+.kid-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 6px 0; color: inherit; text-decoration: none; }
+.kid-main .avatar { width: 38px; height: 38px; }
+.kid-text { display: flex; flex-direction: column; min-width: 0; }
+.kid-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-weight: 650; }
+.kid-sub { color: var(--muted); font-size: var(--fs-sm); }
+.more-link { display: flex; align-items: center; gap: 14px; color: var(--text); text-decoration: none; font-weight: 600; }
+.more-link > span { display: flex; flex-direction: column; flex: 1; }
+.more-link small { color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
+.more-link .ic { width: 22px; height: 22px; flex: none; color: var(--muted); }
+.more-link .chev { width: 18px; height: 18px; }
+
 /* Lesson dialog */
 dialog { border: 0; border-radius: var(--radius); padding: 0; width: min(540px, calc(100vw - 24px)); background: var(--surface);
   color: var(--text); box-shadow: var(--shadow-2); }

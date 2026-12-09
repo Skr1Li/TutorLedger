@@ -208,3 +208,36 @@ def test_schedule_shows_a_window_between_lessons(client):
     assert '<span class="who">Учень А</span>' in page and '<span class="tags"></span>' in page   # no chips: one line
     assert 'id="days-hint"' in page and "колір учня чи групи" in page
     assert 'id="mark-more"' in page and "Більше: нотатка, формат, пробний<" in page
+
+
+def test_students_page_lists_children_with_their_next_lesson(client, monkeypatch):
+    import re
+    from datetime import datetime
+    from tutorledger import jobs
+    from tutorledger.ledger import KYIV
+    conn = start(client)
+    monkeypatch.setattr(jobs, "kyiv_now", lambda: datetime(2026, 11, 4, 10, 0, tzinfo=KYIV))
+    kid = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM children WHERE user_id=2")}
+    client.post("/api/mark", json={"event_id": "f1", "status": "done"})
+    client.post(f"/api/child/{kid['Учень А 8 клас']}", json={"full_name": "Тестова Учениця Андріївна"})
+    client.post(f"/api/child/{kid['Учень Г']}", json={"status": "trial"})
+    client.post(f"/api/child/{kid['Учень Б']}", json={"contacts": [{"who": "Мама", "phone": "050 000 00 02"}]})
+
+    def rows(page):
+        return re.findall(r'<a class="kid-main" href="/students/child/(\d+)"', page)
+
+    page = client.get("/students").text
+    mine = {str(i) for n, i in kid.items() if n.startswith("Учень")}
+    listed = rows(page)                     # the fixture's own children are still there (their names stay unhidden)
+    assert mine <= set(listed) and len(listed) == len(set(listed))
+    assert f"Усі {len(listed)}" in page and "Пробні 1" in page and f"Без ПІБ {len(listed) - 1}" in page
+    assert "останній урок 03.11" in page                                   # Учень А: done yesterday, nothing ahead
+    assert page.count("Далі: сьогодні, 16:00") == 2                         # the group: Б and В, each on its own row
+    assert "Далі: завтра, 17:00" in page                                   # Учень Г
+    assert f'data-contact="{kid["Учень Б"]}"' in page                       # «Зв'язатися» only where there are contacts
+    assert 'data-filter=".kid"' in page and 'href="/students/titles"' in page
+    assert 'data-key="учень а 8 клас тестова учениця андріївна"' in page   # the search looks at the ПІБ too
+    assert rows(client.get("/students?f=trial").text) == [str(kid["Учень Г"])]
+    assert str(kid["Учень А 8 клас"]) not in rows(client.get("/students?f=nofio").text)
+    titles = client.get("/students/titles").text                            # the calendar names and ПІБ moved here
+    assert 'class="card title-card' in titles and 'data-cfield="full_name"' in titles
