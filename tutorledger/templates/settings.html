@@ -72,9 +72,6 @@
   <a class="btn ghost" href="/sessions">Активні сеанси</a>
 </section>
 
-{% if c.is_admin %}
-<section class="card"><h2>Адміністрування</h2><a class="btn ghost" href="/admin">Доступ, ставки, зведення ЗП</a></section>
-{% endif %}
 {% endblock %}
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">

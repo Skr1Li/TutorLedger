@@ -90,7 +90,9 @@ document.addEventListener("input", (ev) => {
    ?add=1 / ?new=1 in the address (after switching the journal, or after an error) reopens the form. */
 document.addEventListener("click", (ev) => {
   const open = ev.target.closest?.("[data-dialog]");
-  if (open) document.getElementById(open.dataset.dialog)?.showModal();
+  const target = open && document.getElementById(open.dataset.dialog);
+  if (target) { ev.preventDefault(); target.showModal(); }   // a link with data-dialog (the «Ще» tab) stays on the page
+  if (ev.target.matches?.("dialog.menu-sheet")) ev.target.close();   // a tap on the backdrop closes the menu
   const close = ev.target.closest?.("[data-close]");
   if (close) close.closest("dialog")?.close();
 });

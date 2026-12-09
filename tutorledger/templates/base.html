@@ -15,7 +15,7 @@
 <meta name="theme-color" content="{{ '#171b21' if theme == 'dark' else '#ffffff' }}"{% if not theme %} media="(prefers-color-scheme: light)"{% endif %}>
 <meta name="theme-color" content="{{ '#ffffff' if theme == 'light' else '#171b21' }}"{% if not theme %} media="(prefers-color-scheme: dark)"{% endif %}>
 <title>{% block title %}Журнал уроків{% endblock %}</title>
-<link rel="stylesheet" href="/static/app.css?v=38">
+<link rel="stylesheet" href="/static/app.css?v=39">
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="/static/manifest.json">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
@@ -34,9 +34,11 @@
     <nav class="tabs" aria-label="Розділи">
       <a href="/" class="{{ 'on' if p == '/' }}"><span class="tab-ic">{{ icon('calendar') }}</span><span class="tab-t">Розклад</span></a>
       <a href="/students" class="{{ 'on' if p.startswith('/students') }}"><span class="tab-ic">{{ icon('users') }}</span><span class="tab-t">Учні</span></a>
-      <a href="/month" class="{{ 'on' if p.startswith('/month') }}"><span class="tab-ic">{{ icon('wallet') }}</span><span class="tab-t">Місяць</span></a>
-      <a href="/sheet" class="{{ 'on' if p.startswith('/sheet') }}"><span class="tab-ic">{{ icon('sheet') }}</span><span class="tab-t">Таблиця</span></a>
-      <a href="/settings" class="{{ 'on' if p.startswith('/settings') or p.startswith('/sessions') or p.startswith('/admin') }}"><span class="tab-ic">{{ icon('more') }}</span><span class="tab-t">Ще</span></a>
+      <a href="/month" class="{{ 'on' if p.startswith('/month') }}"><span class="tab-ic">{{ icon('wallet') }}</span><span class="tab-t">Оплата</span></a>
+      {% if c.is_admin %}<a href="/admin" class="{{ 'on' if p.startswith('/admin') }}"><span class="tab-ic">{{ icon('shield') }}</span><span class="tab-t">Адмін</span></a>{% endif %}
+      {#- «Ще» opens the menu below (app.js, data-dialog); without JS the link still leads to the settings #}
+      {% set more_on = p.startswith('/sheet') or p.startswith('/settings') or p.startswith('/sessions') %}
+      <a href="/settings" data-dialog="more-menu" class="{{ 'on' if more_on }}" aria-haspopup="dialog"><span class="tab-ic">{{ icon('more') }}</span><span class="tab-t">Ще</span></a>
     </nav>
     <div class="account">
       <span class="avatar" style="--av: {{ c.viewer.id|avatar_color }}" title="{{ c.viewer.name or c.viewer.email }} · {{ c.viewer.email }}">{{ (c.viewer.name or c.viewer.email)|initials }}</span>
@@ -65,6 +67,17 @@
   <div class="ctx other"><div class="ctx-in"><span class="ctx-badge">{{ icon('shield') }}<span>Журнал <b>{{ c.owner.name or c.owner.email }}</b> — лише перегляд</span></span></div></div>
   {% endif %}
 </header>
+<dialog id="more-menu" class="menu-sheet" aria-labelledby="more-menu-title">
+  <form method="dialog">
+    <h3 id="more-menu-title" tabindex="-1" autofocus>Ще</h3>
+    <nav class="menu-list" aria-label="Інші сторінки">
+      <a href="/sheet" class="{{ 'on' if p.startswith('/sheet') }}">{{ icon('sheet') }}<span>Таблиця «Облік уроків»<small>Оновити Google Таблицю</small></span>{{ icon('chevron-right', 'chev') }}</a>
+      <a href="/settings" class="{{ 'on' if p.startswith('/settings') }}">{{ icon('sliders') }}<span>Налаштування<small>Календар, таблиця, оплата, вигляд</small></span>{{ icon('chevron-right', 'chev') }}</a>
+      <a href="/sessions" class="{{ 'on' if p.startswith('/sessions') }}">{{ icon('monitor') }}<span>Пристрої<small>Де ви увійшли в журнал</small></span>{{ icon('chevron-right', 'chev') }}</a>
+    </nav>
+    <div class="dialog-actions"><button class="btn ghost" value="close">Закрити</button></div>
+  </form>
+</dialog>
 {% if DEMO %}<div class="demo-strip">Демо-режим: тестові дані, Google не підключено.</div>{% endif %}
 {% endif %}
 <main{% block main_attrs %}{% endblock %}>
@@ -82,7 +95,7 @@
   })();
 </script>
 {% endif %}
-<script nonce="{{ csp_nonce }}" src="/static/app.js?v=28"></script>
+<script nonce="{{ csp_nonce }}" src="/static/app.js?v=29"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>
