@@ -97,6 +97,8 @@ def test_admin_merges_duplicates_from_two_teachers(client):
     login_as(client, 1)
     page = client.get("/admin/students").text
     assert "Схоже на одну дитину" in page                     # same surname and first name
+    # the search comes first, the pairs are folded under it with their count
+    assert page.index('class="student-search"') < page.index("Схоже на одну дитину") and "· 1 пара" in page
     r = client.post("/admin", data={"action": "student_merge", "keep_id": keep, "drop_id": drop, "back": "/admin/students"},
                     follow_redirects=False)
     assert r.status_code == 303

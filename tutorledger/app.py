@@ -182,7 +182,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     templates.env.filters["mask"] = stats.mask
     templates.env.filters["plural"] = _plural
     templates.env.filters["initials"] = _initials
-    templates.env.filters["avatar_color"] = lambda uid: PALETTE[(uid or 0) % len(PALETTE)]
+    templates.env.filters["avatar_color"] = _avatar_color
+    templates.env.filters["dmy"] = _dmy
     templates.env.globals.update(MONTHS=MONTHS, MONTHS_GEN=MONTHS_GEN, WEEKDAYS=WEEKDAYS,
                                  CANCELLED_BY=CANCELLED_BY, PALETTE=PALETTE, DEMO=settings.demo,
                                  FORMATS=FORMATS)
@@ -1361,7 +1362,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return render(request, "admin_teacher.html", c, u=u, y=y, m=m, pays=pays, details=details,
                           all_subjects=conn.execute("SELECT * FROM subjects ORDER BY name COLLATE NOCASE").fetchall(),
                           mine=teacher_subjects(conn, uid),
-                          DETAIL_FIELDS=stats.DETAIL_FIELDS, STATUS_LABELS=stats.STATUS_LABELS,
+                          DETAIL_FIELDS=stats.DETAIL_FIELDS, SECRET_DETAILS=stats.SECRET_DETAILS,
+                          STATUS_LABELS=stats.STATUS_LABELS,
                           titles=titles, today_iso=jobs.kyiv_now().date().isoformat(),
                           rate_history=_rate_history(conn, uid))
         finally:
@@ -1456,8 +1458,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                    "попередні місяці лишаються за старою")
                 elif action == "details":
                     data = {k: str(form.get(k, "")) for k, _ in stats.DETAIL_FIELDS}
-                    conn.execute("UPDATE users SET payout_details=? WHERE id=?",
-                                 (stats.write_details(settings.secret_key, data), uid))
+                    row = conn.execute("SELECT payout_details FROM users WHERE id=?", (uid,)).fetchone()
+                    if row:
+                        saved = stats.read_details(settings.secret_key, row)
+                        for k in stats.SECRET_DETAILS:   # the form shows them masked and empty: empty = unchanged
+                            if not data[k].strip():
+                                data[k] = saved.get(k, "")
+                        conn.execute("UPDATE users SET payout_details=? WHERE id=?",
+                                     (stats.write_details(settings.secret_key, data), uid))
+                elif action == "details_clear":
+                    conn.execute("UPDATE users SET payout_details=NULL WHERE id=?", (uid,))
+                    msg = "Реквізити стерто"
                 elif action == "payout":
                     amount = _num(form.get("amount"))
                     ys, _, ms = str(form.get("ym", "")).partition("-")
@@ -1623,6 +1634,33 @@ def _initials(name: str) -> str:
     """«Олена Коваль» → «ОК», «Вчитель (демо)» → «В»: letters for the avatar."""
     words = [w for w in re.split(r"[\s@._-]+", name or "") if w and w[0].isalpha()]
     return ("".join(w[0] for w in words[:2]) or "?").upper()
+
+
+def _luminance(hex_color: str) -> float:
+    """WCAG relative luminance of '#rrggbb'."""
+    ch = [int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in ch]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def _avatar_color(uid: int | None) -> str:
+    """The person's palette color, darkened step by step until white initials on it reach 4.5:1 (WCAG AA).
+    Light palette colors (green, orange) gave 2.2:1 before."""
+    color = PALETTE[(uid or 0) % len(PALETTE)]
+    rgb = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+    while 1.05 / (_luminance(color) + 0.05) < 4.5:
+        rgb = [round(c * 0.92) for c in rgb]
+        color = "#{:02x}{:02x}{:02x}".format(*rgb)
+    return color
+
+
+def _dmy(value: object) -> str:
+    """'2026-12-05' → '05.12.2026', the way dates are written everywhere else on the pages."""
+    text = str(value or "")
+    try:
+        return date.fromisoformat(text[:10]).strftime("%d.%m.%Y")
+    except ValueError:
+        return text
 
 
 def _plural(n: int, one: str, few: str, many: str) -> str:

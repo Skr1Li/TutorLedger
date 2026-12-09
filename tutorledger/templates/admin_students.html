@@ -7,9 +7,11 @@
 <p class="muted small">Один запис на дитину для всієї школи. Учень з'являється тут, коли вчитель вказує ПІБ дитини або
   додає нову дитину до уроку. Якщо двоє вчителів записали одну дитину по-різному — об'єднайте їх.</p>
 
+<input type="search" class="student-search" placeholder="Пошук: ім'я, ПІБ, вчитель…" aria-label="Пошук учня" data-filter=".student-row">
+
 {% if dups %}
-<section class="card">
-  <h2>Схоже на одну дитину</h2>
+<details class="card dups">
+  <summary><b>Схоже на одну дитину</b> <span class="muted">· {{ dups|length }} {{ dups|length|plural('пара', 'пари', 'пар') }}</span></summary>
   <p class="muted small">Однакові прізвище й ім'я (або коротке ім'я з класом). Перевірте й виберіть, який запис лишити —
     інший приєднається до нього разом з уроками всіх вчителів.</p>
   {% for g in dups %}
@@ -28,11 +30,10 @@
     {% endfor %}
   </div>
   {% endfor %}
-</section>
+</details>
 {% endif %}
 
 <section class="card">
-  <input type="search" class="student-search" placeholder="Пошук: ім'я, ПІБ, вчитель…" aria-label="Пошук учня" data-filter=".student-row">
   {% for e in entries %}
   <div class="student-row" data-key="{{ (e.label ~ ' ' ~ e.name ~ ' ' ~ e.teachers|join(' ') ~ ' ' ~ e.id)|lower }}">
     <div class="row">

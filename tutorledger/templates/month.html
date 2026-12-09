@@ -17,7 +17,7 @@
 <div class="card payroll">
   <div class="row"><b class="grow">Виплата за місяць</b><span class="chip pay-{{ pay.status }}">{{ STATUS_LABELS[pay.status] }}</span></div>
   <div class="small">Нараховано {{ pay.accrued|money }} грн · виплачено {{ pay.paid|money }} грн{% if pay.remaining > 0 %} · залишок {{ pay.remaining|money }} грн{% endif %}</div>
-  {% for r in pay.payouts %}<div class="muted small">{{ r.paid_on }} — {{ r.amount|money }} грн{% if r.method %} ({{ r.method }}){% endif %}</div>{% endfor %}
+  {% for r in pay.payouts %}<div class="muted small">{{ r.paid_on|dmy }} — {{ r.amount|money }} грн{% if r.method %} ({{ r.method }}){% endif %}</div>{% endfor %}
 </div>
 {% endif %}
 {% set copyable = rep.children|selectattr('done_dates')|list or rep.children|selectattr('late_dates')|list %}
@@ -45,7 +45,7 @@
         {% for p in ch.sorted_parts() %}
         <div class="part">
           <span class="chip {{ 'grp' if p.group else '' }}">{{ p.label }}</span>
-          {% if p.dates %}{% for d in p.dates|sort %}{{ d.day }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+          {% if p.dates %}<span class="muted">дні:</span> {% for d in p.dates|sort %}{{ d.day }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
           {% if p.late_dates %}<div class="warn-text small">пізні скасування: {% for d in p.late_dates|sort %}{{ d.day }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
           {% if p.planned_hours %}<div class="planned small">+ {{ p.planned_hours|hours }} год заплан.</div>{% endif %}
         </div>

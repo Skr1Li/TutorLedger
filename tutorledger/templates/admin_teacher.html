@@ -80,7 +80,7 @@
         <td class="c-status"><span class="chip pay-{{ p.status }}">{{ STATUS_LABELS[p.status] }}</span></td>
       </tr>
       {% for r in p.payouts %}
-      <tr class="sub"><td colspan="4" class="small muted c-name">{{ r.paid_on }} · {{ r.amount|money }} грн{% if r.method %} · {{ r.method }}{% endif %}{% if r.note %} · {{ r.note }}{% endif %}</td>
+      <tr class="sub"><td colspan="4" class="small muted c-name">{{ r.paid_on|dmy }} · {{ r.amount|money }} грн{% if r.method %} · {{ r.method }}{% endif %}{% if r.note %} · {{ r.note }}{% endif %}</td>
         <td class="c-status"><form method="post" action="/admin" data-confirm="Видалити запис про виплату?">
           <input type="hidden" name="action" value="payout_delete"><input type="hidden" name="user_id" value="{{ u.id }}">
           <input type="hidden" name="payout_id" value="{{ r.id }}"><input type="hidden" name="back" value="/admin/teacher/{{ u.id }}?y={{ y }}&m={{ m }}">
@@ -115,15 +115,30 @@
   {% if details %}
   <p class="small">{{ details.recipient }}{% if details.iban %} · IBAN {{ details.iban|mask }}{% endif %}{% if details.card %} · картка {{ details.card|mask }}{% endif %}</p>
   {% endif %}
-  <form method="post" action="/admin">
-    <input type="hidden" name="action" value="details"><input type="hidden" name="user_id" value="{{ u.id }}">
-    <input type="hidden" name="back" value="/admin/teacher/{{ u.id }}?y={{ y }}&m={{ m }}">
-    {% for key, label in DETAIL_FIELDS %}
-      <label class="field">{{ label }}<input name="{{ key }}" value="{{ details.get(key, '') }}" autocomplete="off"
-        {% if key == 'iban' %}placeholder="UA00 0000 0000 0000 0000 0000 000 00"{% endif %}></label>
-    {% endfor %}
-    <button class="btn primary">Зберегти реквізити</button>
-  </form>
+  {# numbers (IBAN, card, tax id) never go into the page: their fields stay empty, empty = keep the saved one #}
+  <details class="details-edit"{{ ' open' if not details }}>
+    <summary class="btn ghost small">{{ 'Змінити реквізити' if details else 'Додати реквізити' }}</summary>
+    <form method="post" action="/admin">
+      <input type="hidden" name="action" value="details"><input type="hidden" name="user_id" value="{{ u.id }}">
+      <input type="hidden" name="back" value="/admin/teacher/{{ u.id }}?y={{ y }}&m={{ m }}">
+      {% for key, label in DETAIL_FIELDS %}
+        {% if key in SECRET_DETAILS %}
+        <label class="field">{{ label }}<input name="{{ key }}" value="" autocomplete="off"
+          placeholder="{{ (details[key]|mask ~ ' — порожньо = без змін') if details.get(key) else ('UA00 0000 0000 0000 0000 0000 000 00' if key == 'iban' else '') }}"></label>
+        {% else %}
+        <label class="field">{{ label }}<input name="{{ key }}" value="{{ details.get(key, '') }}" autocomplete="off"></label>
+        {% endif %}
+      {% endfor %}
+      <button class="btn primary">Зберегти реквізити</button>
+    </form>
+    {% if details %}
+    <form method="post" action="/admin" data-confirm="Стерти всі реквізити {{ u.name or u.email }}?">
+      <input type="hidden" name="action" value="details_clear"><input type="hidden" name="user_id" value="{{ u.id }}">
+      <input type="hidden" name="back" value="/admin/teacher/{{ u.id }}?y={{ y }}&m={{ m }}">
+      <button class="link bad small">Стерти реквізити</button>
+    </form>
+    {% endif %}
+  </details>
 </section>
 {% endblock %}
 {% block scripts %}<script nonce="{{ csp_nonce }}">initAdminTeacher();</script>{% endblock %}

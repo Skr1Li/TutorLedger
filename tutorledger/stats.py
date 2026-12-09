@@ -60,6 +60,8 @@ def payroll(conn: sqlite3.Connection, user: sqlite3.Row, year: int, month: int,
 
 DETAIL_FIELDS = [("recipient", "Отримувач (ПІБ або ФОП)"), ("iban", "IBAN"), ("card", "Номер картки"),
                  ("bank", "Банк"), ("tax_id", "ІПН / РНОКПП"), ("note", "Примітка")]
+# never rendered back into the form: an empty field keeps the saved value
+SECRET_DETAILS = ("iban", "card", "tax_id")
 
 
 def read_details(secret: str, user: sqlite3.Row) -> dict[str, str]:
