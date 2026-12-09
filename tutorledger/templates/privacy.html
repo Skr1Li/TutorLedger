@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Політика конфіденційності — Журнал уроків{% endblock %}
+{% from "_icons.html" import icon %}
 {% block content %}
+{# public page, linked from the login page; "/" leads back to the login or, when signed in, to the journal #}
+<p><a href="/" class="back">{{ icon('chevron-left') }}Назад</a></p>
 <article class="privacy" style="max-width: 46rem">
   <h1>Політика конфіденційності</h1>
   <p class="muted">«Журнал уроків» — внутрішній інструмент математичного центру для репетиторів:

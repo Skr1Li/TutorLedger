@@ -908,3 +908,24 @@ def test_sheet_update_remembers_whether_to_write_planned_lessons(client):
     assert "Без запланованих уроків" in page                              # the update log says how it was run
     client.post("/sheet/update", data={"month": "2026-11", "planned": "1"})
     assert conn.execute("SELECT sheet_planned FROM users WHERE id=2").fetchone()[0] == 1
+
+
+def test_tabs_and_the_more_menu(client):
+    import re
+
+    def tabs(page):
+        return re.findall(r'class="tab-t">([^<]+)<', page)
+
+    login_as(client, 2)                                         # a teacher
+    page = client.get("/").text
+    assert tabs(page) == ["Розклад", "Учні", "Оплата", "Ще"]
+    assert 'id="more-menu"' in page and 'href="/sheet"' in page and 'href="/sessions"' in page
+    assert 'href="/settings" data-dialog="more-menu"' in page   # without JS the tab still leads somewhere
+    assert re.search(r'<a href="/settings" data-dialog="more-menu" class="on"', client.get("/sheet").text)
+    assert "Адміністрування" not in client.get("/settings").text
+    assert 'href="/privacy"' not in page                       # linked from the login page only
+    assert 'href="/" class="back"' in client.get("/privacy").text
+    login_as(client, 1)                                         # the admin gets its own tab
+    page = client.get("/admin").text
+    assert tabs(page) == ["Розклад", "Учні", "Оплата", "Адмін", "Ще"]
+    assert re.search(r'<a href="/admin" class="on"', page)

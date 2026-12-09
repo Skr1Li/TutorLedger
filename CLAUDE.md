@@ -223,6 +223,9 @@ over is refused (it would bounce at the next sync); handing the child back stops
 returns its unmarked lessons from that date.
 
 ## Teacher features
+Tabs (step 3 of the design review, 2026-12-09): Розклад · Учні · Оплата (/month, was «Місяць») · Адмін (admins
+only, /admin) · Ще. «Ще» is a link to /settings with `data-dialog="more-menu"`: app.js opens the menu dialog in
+base.html (Таблиця, Налаштування, Пристрої; the privacy page is only linked from /login — the owner's call) instead; the tab is lit on /sheet, /settings, /sessions.
 Schedule: the «Сьогодні» block on top lists the whole day whatever week/month is shown below (asked 2026-12-03:
 finding today by scrolling at the end of a month was hard); the next lesson has «Минулого разу» open. It shows on
 every screen: the day list is one column at any width, and hiding it above 760 px left tablets without it (2026-12-05).

@@ -292,6 +292,20 @@ details[open]:not(.more) > summary::before { transform: rotate(90deg); }
 .days > .check-info .hint { margin: 0; }
 .days > .info-hint { margin: 2px 0 8px; }
 
+/* «Ще» menu (base.html): the rarer pages; a bottom sheet on phones like every dialog, a small panel on computers */
+.menu-sheet h3 { margin: 0; outline: none; }   /* takes the focus on open, so no link is lit as focused */
+.menu-list { display: flex; flex-direction: column; margin: 0 -8px; }
+.menu-list a { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 8px; border-radius: var(--radius-sm);
+  color: var(--text); text-decoration: none; font-weight: 600; }
+.menu-list a:hover { background: var(--surface-2); }
+.menu-list a.on { background: var(--primary-soft); color: var(--primary); }
+.menu-list a > span { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.menu-list small { color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
+.menu-list .ic { width: 22px; height: 22px; flex: none; color: var(--muted); }
+.menu-list a.on .ic { color: var(--primary); }
+.menu-list .chev { width: 18px; height: 18px; }
+@media (min-width: 601px) { .menu-sheet { width: min(400px, calc(100vw - 24px)); margin: 72px auto auto; } }
+
 /* Lesson dialog */
 dialog { border: 0; border-radius: var(--radius); padding: 0; width: min(540px, calc(100vw - 24px)); background: var(--surface);
   color: var(--text); box-shadow: var(--shadow-2); }
