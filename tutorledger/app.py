@@ -30,7 +30,7 @@ from .db import connect, init_db, keep_wal, tx
 from .ledger import (
     CANCELLED_BY, FORMATS, MONTHS, MONTHS_GEN, PALETTE, WEEKDAYS, add_months, attach_previous, canonical_title_id,
     KEEP, find_or_create_child, fmt_hours, fmt_money, is_orphan, load_lessons, merge_children, subject_exists,
-    teacher_subjects,
+    teacher_subjects, fmt_span, free_windows,
     merge_titles, month_bounds, month_report, export_rows, save_mark, week_start, _parse_utc,
 )
 
@@ -177,6 +177,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # could be picked up before the new code (this happened with the plural filter).
     templates.env.auto_reload = settings.demo
     templates.env.filters["hours"] = fmt_hours
+    templates.env.filters["span"] = fmt_span
 
     templates.env.filters["money"] = fmt_money
     templates.env.filters["mask"] = stats.mask
@@ -500,13 +501,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "SELECT * FROM sync_log WHERE user_id=? AND kind='sheet' ORDER BY id DESC LIMIT 1", (c.owner["id"],)
             ).fetchone()
             book = _contact_book(conn, c.owner["id"], (m.child_id for l in lessons + todays for m in l.members))
+            windows = free_windows(lessons) | free_windows(todays)   # today's cards are on the page twice
             return render(request, "schedule.html", c, view=view, days=days, label=label, book=book,
                           subjects=teacher_subjects(conn, c.owner["id"]),
                           kids=_journal_kids(conn, c.owner["id"]) if c.can_edit else [],
                           move_to=_other_teachers(conn, c.owner["id"]) if c.is_admin else [],
                           all_teachers=_other_teachers(conn, 0) if c.is_admin else [],
                           prev_d=prev_d, next_d=next_d, todays=todays, next_id=nxt.event_id if nxt else None,
-                          warning=warning, now=now,
+                          warning=warning, now=now, windows=windows,
                           anchor=anchor, last_report=_report(last_report),
                           lessons_json=json.dumps({l.event_id: _lesson_json(l) for l in lessons + todays},
                                                   ensure_ascii=False).replace("</", "<\\/"))

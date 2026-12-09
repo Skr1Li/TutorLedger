@@ -226,7 +226,13 @@ returns its unmarked lessons from that date.
 Schedule: the «Сьогодні» block on top lists the whole day whatever week/month is shown below (asked 2026-12-03:
 finding today by scrolling at the end of a month was hard); the next lesson has «Минулого разу» open. It shows on
 every screen: the day list is one column at any width, and hiding it above 760 px left tablets without it (2026-12-05).
-Today's cards are on the page twice, so JS that changes a card must use querySelectorAll. The child page shows the
+Today's cards are on the page twice, so JS that changes a card must use querySelectorAll.
+Week and month are short rows (`.days.compact`, compact week decided 2026-12-09): a closed row is the name (a done
+lesson gets a tick) with the format/subject chips on a line under it (the owner's choice: those chips vary per lesson),
+a tap opens the full card; past unmarked lessons render open (`overdue expanded`).
+Free windows of ≥30 min between a day's lessons show as dashed strips (`ledger.free_windows`, `WINDOW_MIN`; cancelled
+lessons take no time) — asked by the owner. The (i) by the tap hint explains the stripe (the title's color, set on
+«Учні»). Mark form: note, subject, format and trial fold under «Більше» (`#mark-more`; JS opens it when any is set). The child page shows the
 school student number as «ID: N» — «Учень школи № N» read like school number N.
 Child page: next 3 lessons apart, history filtered by month (`?p=YYYY-MM`, `stats.child_summary` totals), last 5 +
 «Показати ще». Students page: «Додати дитину» opens a picker of existing children (JSON `#children-data` once per

@@ -173,3 +173,38 @@ def test_hidden_lessons_cannot_be_marked_and_a_child_can_be_handed_back(client):
     assert conn.execute("SELECT COUNT(*) FROM transfers WHERE from_user=2").fetchone()[0] == 0
     resync(conn, 2, [CAL[0], CAL[2]])
     assert events(conn, 2)["f3"]["removed"] == 0                              # stays with its teacher
+
+
+def test_free_windows_between_lessons_of_a_day():
+    from datetime import datetime
+    from types import SimpleNamespace as L
+    from tutorledger.ledger import free_windows
+
+    def at(day, h, m=0):
+        return datetime(2026, 11, day, h, m)
+
+    def lesson(eid, day, h1, m1, h2, m2, status=None):
+        return L(event_id=eid, day=date(2026, 11, day), start=at(day, h1, m1), end=at(day, h2, m2), status=status)
+
+    got = free_windows([
+        lesson("a", 10, 12, 0, 13, 0),
+        lesson("c", 10, 15, 40, 16, 40),              # 10 minutes after b: a break, not a window
+        lesson("b", 10, 14, 30, 15, 30),              # out of order on purpose
+        lesson("x", 10, 17, 0, 18, 0, "cancelled"),   # a cancelled lesson frees its time
+        lesson("d", 10, 18, 0, 19, 0),
+        lesson("e", 10, 18, 30, 19, 15),              # overlaps d: no window
+        lesson("f", 11, 9, 0, 10, 0),                 # next day: no window from the evening before
+    ])
+    assert got == {"b": (at(10, 13), at(10, 14, 30)), "d": (at(10, 16, 40), at(10, 18))}
+
+
+def test_schedule_shows_a_window_between_lessons(client):
+    conn = db(client)
+    resync(conn, 2, [ev("w1", "Учень А", 10, 12), ev("w2", "Учень Б", 10, 14), ev("w3", "Учень В", 10, 15, 90)])
+    page = client.get("/?d=2026-11-10").text
+    assert page.count('class="gap"') == 1 and "Вікно 1 год" in page and "13:00–14:00" in page
+    assert 'class="days compact"' in page                     # the week is short rows too
+    assert page.count('overdue expanded') == 3                # past unmarked lessons open from the start
+    assert '<span class="who">Учень А</span>' in page and '<span class="tags"></span>' in page   # no chips: one line
+    assert 'id="days-hint"' in page and "колір учня чи групи" in page
+    assert 'id="mark-more"' in page and "Більше: нотатка, формат, пробний<" in page

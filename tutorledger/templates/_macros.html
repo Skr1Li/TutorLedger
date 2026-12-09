@@ -1,14 +1,17 @@
 {% from "_icons.html" import icon %}
 {% macro lesson_card(l, c, now, prep=False, book=None) -%}
 {% set reach = l.members|map(attribute='child_id')|select('in', book)|list if book else [] %}
-<article class="lesson {{ l.status or 'todo' }}{% if l.end < now and not l.status %} overdue{% endif %}" style="--c: {{ l.color }}" data-id="{{ l.event_id }}">
+<article class="lesson {{ l.status or 'todo' }}{% if l.end < now and not l.status %} overdue expanded{% endif %}" style="--c: {{ l.color }}" data-id="{{ l.event_id }}">
   <div class="time">{{ l.start.strftime('%H:%M') }}<small>{{ l.end.strftime('%H:%M') }}</small></div>
   <div class="body">
-    <div class="name">{{ l.display_title }}{% if l.trial %} <span class="chip">пробне</span>{% endif %}
-      {% if l.source == 'moved' %}<span class="chip" title="Урок передано з журналу іншого вчителя">заміна{% if l.origin %} · від {{ l.origin }}{% endif %}</span>
-      {% elif l.source == 'manual' %}<span class="chip" title="Урок додано в журналі, не з календаря">без календаря</span>{% endif %}
-      {% if l.format %}<span class="chip fmt {{ l.format }}">{{ FORMATS[l.format] }}</span>{% endif %}
-      {% if l.multi_subject and l.subject %}<span class="chip subj">{{ l.subject }}</span>{% endif %}</div>
+    <div class="name"><span class="who">{{ l.display_title }}</span>{% if l.trial %} <span class="chip">пробне</span>{% endif %}
+      {#- a closed row shows the tags as small grey text that gives way before the name; the source chip goes last #}
+      <span class="tags">
+      {%- if l.format %}<span class="chip fmt {{ l.format }}">{{ FORMATS[l.format] }}</span>{% endif %}
+      {%- if l.multi_subject and l.subject %}<span class="chip subj">{{ l.subject }}</span>{% endif %}
+      {%- if l.source == 'moved' %}<span class="chip" title="Урок передано з журналу іншого вчителя">заміна{% if l.origin %} · від {{ l.origin }}{% endif %}</span>
+      {%- elif l.source == 'manual' %}<span class="chip src" title="Урок додано в журналі, не з календаря">без календаря</span>{% endif -%}
+      </span></div>
     {% if l.is_group %}<div class="members">
       {% for m in l.members %}<span class="{{ 'absent' if l.status == 'done' and m.absent and not m.absent_late }}{{ ' late' if l.status == 'done' and m.absent_late }}">{{ m.name }}</span>{% if not loop.last %}, {% endif %}{% endfor %}
     </div>{% endif %}
@@ -55,6 +58,11 @@
   </div>
   {% endif %}
 </article>
+{%- endmacro %}
+
+{# free time before a lesson (ledger.free_windows): a quiet strip between two cards #}
+{% macro free_window(w) -%}
+<div class="gap" role="note">{{ icon('clock') }}<b>Вікно {{ w|span }}</b><span>{{ w[0].strftime('%H:%M') }}–{{ w[1].strftime('%H:%M') }}</span></div>
 {%- endmacro %}
 
 {% macro report_box(r, compact=False) -%}

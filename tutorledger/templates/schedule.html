@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "_macros.html" import lesson_card, report_box, contact_sheet %}
+{% from "_macros.html" import lesson_card, free_window, report_box, contact_sheet %}
 {% block content %}
 {% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
 {% if warning %}<div class="banner warn">{{ warning }}</div>{% endif %}
@@ -13,6 +13,7 @@
   <div class="first-label">Сьогодні{% if todays %} <span class="first-sum">· {{ t_active|length }} ур., {{ t_active|sum(attribute='display_hours')|hours }} год
     {%- if todays|length > t_active|length %} · {{ todays|length - t_active|length }} скас.{% endif %}</span>{% endif %}</div>
   {% for l in todays %}
+    {% if l.event_id in windows %}{{ free_window(windows[l.event_id]) }}{% endif %}
     {{ lesson_card(l, c, now, prep=(l.event_id == next_id), book=book) }}
   {% else %}
     <p class="muted">Сьогодні уроків немає.</p>
@@ -35,8 +36,13 @@
 </div>
 <h2 class="period">{{ label }} <a class="icon-link" href="/?view={{ view }}&d={{ anchor }}&refresh=1" title="Оновити з календаря" aria-label="Оновити з календаря">{{ icon('refresh') }}</a></h2>
 
-<div class="days{{ ' compact' if view == 'month' }}">
-{% if view == 'month' %}<p class="muted small hint">Торкніться уроку, щоб побачити деталі й позначити його.</p>{% endif %}
+<div class="days compact">
+<div class="check-info">
+  <p class="muted small hint">Торкніться уроку, щоб відкрити його й позначити.</p>
+  <button type="button" class="info-btn" data-toggle="days-hint" aria-controls="days-hint" aria-expanded="false" aria-label="Що означають кольори">{{ icon('info') }}</button>
+</div>
+<p class="info-hint small" id="days-hint" hidden>Смужка зліва — колір учня чи групи, його можна змінити в <a href="/students">«Учнях»</a>.
+  Пунктирна плашка — вільне вікно між уроками (від 30 хв). Минулі непозначені уроки відкриті одразу.</p>
 {% for d, items in days.items() %}
   {% if items or view == 'week' %}
   <section class="day {{ 'today' if d == today }}" id="d{{ d }}">
@@ -45,7 +51,7 @@
       {%- set off = items|length - active|length %}
       <span class="muted small">{{ active|sum(attribute='display_hours')|hours }} год, {{ active|length }} ур.
         {%- if off %} · {{ off }} скас.{% endif %}</span>{% endif %}</h3>
-    {% for l in items %}{{ lesson_card(l, c, now, book=book) }}{% else %}<p class="muted small empty">Без уроків</p>{% endfor %}
+    {% for l in items %}{% if l.event_id in windows %}{{ free_window(windows[l.event_id]) }}{% endif %}{{ lesson_card(l, c, now, book=book) }}{% else %}<p class="muted small empty">Без уроків</p>{% endfor %}
   </section>
   {% endif %}
 {% endfor %}
@@ -117,6 +123,8 @@
     <label class="field">Тема<input name="topic" maxlength="500" autocomplete="off"></label>
     <label class="field">Домашнє завдання<textarea name="homework" rows="2" maxlength="2000"></textarea></label>
     <label class="field">Наступного разу<textarea name="next_plan" rows="2" maxlength="2000" placeholder="Що зробити на наступному уроці"></textarea></label>
+    <details class="more-fields" id="mark-more">
+    <summary>Більше: нотатка, {% if subjects|length > 1 %}предмет, {% endif %}формат, пробний</summary>
     <label class="field">Нотатка<textarea name="note" rows="2" maxlength="2000"></textarea></label>
     <div class="row">
       {% if subjects|length > 1 %}
@@ -129,6 +137,7 @@
           {% for k, v in FORMATS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
     </div>
     <label class="check"><input type="checkbox" name="trial"> Пробний урок (у таблиці — рядок «Пробне»)</label>
+    </details>
     <div class="dialog-actions">
       <button value="cancel" class="btn ghost" formnovalidate>Закрити</button>
       <button value="save" class="btn primary" id="mark-save">Зберегти</button>

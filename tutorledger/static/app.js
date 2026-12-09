@@ -360,6 +360,8 @@ function initSchedule() {
     }
     form.trial.checked = !!lesson.trial;
     form.late.checked = !!lesson.late;
+    // rare fields stay folded unless this lesson already has something in them
+    document.getElementById("mark-more").open = !!(lesson.note || lesson.format || lesson.subject || lesson.trial);
     form.querySelectorAll('input[name="cancelled_by"]').forEach((r) => { r.checked = r.value === lesson.cancelled_by; });
 
     const prev = document.getElementById("prev-box");
