@@ -238,7 +238,11 @@ lessons take no time) — asked by the owner. The (i) by the tap hint explains t
 «Учні»). Mark form: note, subject, format and trial fold under «Більше» (`#mark-more`; JS opens it when any is set). The child page shows the
 school student number as «ID: N» — «Учень школи № N» read like school number N.
 Child page: next 3 lessons apart, history filtered by month (`?p=YYYY-MM`, `stats.child_summary` totals), last 5 +
-«Показати ще». Students page: «Додати дитину» opens a picker of existing children (JSON `#children-data` once per
+«Показати ще». «Учні» (/students, step 4 of the design review, 2026-12-09) is a list of the teacher's children with a non-hidden
+title — each child of a group on its own row: search (`data-filter`, `data-key` = name + ПІБ), filters «Усі · Пробні ·
+Без ПІБ» (`?f=`), next lesson or the last one, «Зв'язатися», «+ Учень»; sorted in the Ukrainian alphabet (`_uk_key`).
+The calendar names (color, members, price, merge, hide) and ПІБ/class for the sheet moved to /students/titles
+(the old page); there «Додати дитину» opens a picker of existing children (JSON `#children-data` once per
 page, `initChildPicker`; Safari barely shows <datalist>).
 Prep card ("Минулого разу": previous done lesson's topic/HW/next plan + per-child reports, `attach_previous`),
 per-child reports in group lessons (table `child_reports`, textarea under each child in the mark form; shown on the

@@ -63,7 +63,7 @@ def test_teacher_adds_another_teachers_student_and_a_new_one(client):
     kid = conn.execute("INSERT INTO children(user_id, name) VALUES (?, 'Марко')", (t2,)).lastrowid
     school.update_child(conn, kid, {"full_name": "Бондар Марко Ігорович", "grade": "7"})
     sid = conn.execute("SELECT student_id FROM children WHERE id=?", (kid,)).fetchone()[0]
-    page = client.get("/students").text
+    page = client.get("/students/titles").text
     data = json.loads(re.search(r'id="children-data">(.*?)</script>', page).group(1))
     marko = next(d for d in data if d["v"] == f"s:{sid}")
     assert marko["who"] == "Олег" and marko["grade"] == "7"   # name, class and who teaches — visible to everyone

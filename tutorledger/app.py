@@ -728,7 +728,55 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # --- students ------------------------------------------------------------------
     @app.get("/students", response_class=HTMLResponse)
-    def students(request: Request, hidden: int = 0):
+    def students(request: Request, f: str = ""):
+        """The teacher's children as a list: search, next lesson, «Зв'язатися»; everyone in a group on their own row."""
+        conn = db()
+        try:
+            c = ctx(request, conn)
+            uid = c.owner["id"]
+            kids = conn.execute(
+                """SELECT c.* FROM children c WHERE c.user_id=? AND EXISTS (
+                     SELECT 1 FROM title_members tm JOIN titles t ON t.id=tm.title_id WHERE tm.child_id=c.id AND t.hidden=0)""",
+                (uid,)).fetchall()
+            color: dict[int, str] = {}      # the child's own (solo) title first, else its first group
+            for r in conn.execute(
+                """SELECT tm.child_id, t.color FROM title_members tm JOIN titles t ON t.id=tm.title_id
+                   WHERE t.user_id=? AND t.hidden=0
+                   ORDER BY (SELECT COUNT(*) FROM title_members x WHERE x.title_id=t.id), t.id""", (uid,)):
+                color.setdefault(r["child_id"], r["color"] or PALETTE[0])
+            now = jobs.kyiv_now()
+            today = now.date()
+            m_start, m_end = month_bounds(today.year, today.month)
+            lessons = load_lessons(conn, c.owner, m_start - timedelta(days=730), max(m_end, today + timedelta(days=62)))
+            confirmed = stats.confirmed_child_ids(conn, uid, [l for l in lessons if l.day < m_end])
+            _, unknown = stats.month_children([l for l in lessons if m_start <= l.day < m_end], confirmed)
+            nxt, last = {}, {}
+            for l in sorted(lessons, key=lambda l: l.start):
+                if l.status == "cancelled":
+                    continue
+                for m in l.members:
+                    if l.start >= now:
+                        nxt.setdefault(m.child_id, l.start)
+                    elif l.status == "done" and not m.absent:
+                        last[m.child_id] = l.start
+            rows = [{"id": k["id"], "name": k["name"], "full_name": k["full_name"], "status": k["status"],
+                     "color": _readable(color.get(k["id"], PALETTE[0])),
+                     "key": f"{k['name']} {k['full_name']}".strip().lower(),
+                     "next": _when(nxt[k["id"]], today) if k["id"] in nxt else "",
+                     "last": last[k["id"]].strftime("%d.%m") if k["id"] in last else ""}
+                    for k in sorted(kids, key=lambda k: _uk_key(k["name"]))]
+            counts = {"all": len(rows), "trial": sum(r["status"] == "trial" for r in rows),
+                      "nofio": sum(not r["full_name"] for r in rows)}
+            shown = [r for r in rows if f != "trial" or r["status"] == "trial"]
+            shown = [r for r in shown if f != "nofio" or not r["full_name"]]
+            return render(request, "students.html", c, rows=shown, counts=counts, f=f if f in counts else "all",
+                          book=_contact_book(conn, uid, color.keys()), month_unknown=len(unknown))
+        finally:
+            conn.close()
+
+    @app.get("/students/titles", response_class=HTMLResponse)
+    def students_titles(request: Request, hidden: int = 0):
+        """Calendar names (colors, groups, prices, merging, hiding) and ПІБ/class for the sheet — the old students page."""
         conn = db()
         try:
             c = ctx(request, conn)
@@ -759,7 +807,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                        "grade": e.grade, "who": ", ".join(e.teachers)} for e in school.registry(conn)]
             picker += [{"v": str(ch["id"]), "name": ch["name"], "full": "", "grade": ch["grade"], "who": "без ПІБ"}
                        for ch in children if not ch["student_id"] and ch["id"] in confirmed]
-            return render(request, "students.html", c, titles=titles, aliases=aliases, members=members,
+            return render(request, "students_titles.html", c, titles=titles, aliases=aliases, members=members,
                           subjects=teacher_subjects(conn, uid), picker=picker,
                           children=children, show_hidden=bool(hidden), month_real=len(real),
                           month_unknown=len(unknown), month_label=f"{MONTHS[today.month - 1].lower()}")
@@ -1646,14 +1694,36 @@ def _luminance(hex_color: str) -> float:
 
 
 def _avatar_color(uid: int | None) -> str:
-    """The person's palette color, darkened step by step until white initials on it reach 4.5:1 (WCAG AA).
+    """The person's palette color, readable under white initials."""
+    return _readable(PALETTE[(uid or 0) % len(PALETTE)])
+
+
+def _readable(color: str) -> str:
+    """A color darkened step by step until white text on it reaches 4.5:1 (WCAG AA).
     Light palette colors (green, orange) gave 2.2:1 before."""
-    color = PALETTE[(uid or 0) % len(PALETTE)]
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", color or ""):
+        color = PALETTE[0]
     rgb = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
     while 1.05 / (_luminance(color) + 0.05) < 4.5:
         rgb = [round(c * 0.92) for c in rgb]
         color = "#{:02x}{:02x}{:02x}".format(*rgb)
     return color
+
+
+UK_ALPHABET = "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя"
+
+
+def _uk_key(name: str) -> list[int]:
+    """Sort key in the Ukrainian alphabet order (plain code points put Є, І, Ї, Ґ before А)."""
+    return [UK_ALPHABET.index(ch) if ch in UK_ALPHABET else 100 + ord(ch) for ch in (name or "").lower()]
+
+
+def _when(start: datetime, today: date) -> str:
+    """When the next lesson is: «сьогодні, 15:30», «завтра, 17:00», «чт 10.12, 17:00»."""
+    d = start.date()
+    day = ("сьогодні" if d == today else "завтра" if d == today + timedelta(days=1)
+           else f"{WEEKDAYS[d.weekday()].lower()} {d:%d.%m}")
+    return f"{day}, {start:%H:%M}"
 
 
 def _dmy(value: object) -> str:

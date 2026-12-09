@@ -88,7 +88,7 @@ def test_mark_and_month(client):
 def test_students_edit(client):
     r = client.post("/api/child/1", json={"full_name": "Демченко Анна Петрівна", "grade": "8"})
     assert r.status_code == 200
-    assert "Демченко Анна Петрівна" in client.get("/students").text
+    assert "Демченко Анна Петрівна" in client.get("/students/titles").text
     r = client.post("/api/title/1", json={"price": "300"})
     assert r.status_code == 403            # per-student price is set by the admin
     r = client.post("/api/title/1", json={"color": "#123456", "meet_url": "https://meet.google.com/x",
@@ -286,7 +286,7 @@ def test_children_count_ignores_non_lessons(client, tmp_path, monkeypatch):
     conn.execute("INSERT INTO sheet_roster(user_id, pib, grade) VALUES (2, 'Шевченко Ірина Василівна', '11')")
     conn.close()
     client.post("/api/mark", json={"event_id": "e2", "status": "done"})    # Дарина and Влада — done
-    page = client.get("/students").text
+    page = client.get("/students/titles").text
     assert "3 дитини" in page and "3 назви" in page    # students: Анна, Дарина, Влада; not matched: Ірина, Манікюр, Екзамен
     match = client.get("/students/match").text
     assert "Схоже, не уроки" in match and "Манікюр" in match
@@ -294,7 +294,7 @@ def test_children_count_ignores_non_lessons(client, tmp_path, monkeypatch):
     ids = re.findall(r'name="hide_ids" value="(\d+)"', match)
     assert len(ids) == 2                         # Манікюр and Екзамен; Ірина looks like a sheet row — not here
     client.post("/students/match", data={"action": "hide_selected", "hide_ids": ids})
-    assert "1 назва" in client.get("/students").text   # only Ірина is left
+    assert "1 назва" in client.get("/students/titles").text   # only Ірина is left
     login_as(client, 1)
     admin = client.get("/admin?y=2026&m=11").text
     assert "Дітей цього місяця" in admin
@@ -530,7 +530,7 @@ def test_busy_database_during_google_login(client, monkeypatch):
 
 
 def test_students_page_sends_merge_lists_once_and_gzipped(client):
-    r = client.get("/students")
+    r = client.get("/students/titles")
     page = r.text
     assert r.headers.get("content-encoding") == "gzip"
     assert '<template id="merge-titles">' in page and '<template id="merge-children">' in page
@@ -611,7 +611,7 @@ def test_access_log_has_ip_and_path_without_query(client, caplog):
 
 def test_students_page_sends_children_for_the_picker_once(client):
     def picker():
-        page = client.get("/students").text
+        page = client.get("/students/titles").text
         assert "datalist" not in page and page.count('id="children-data"') == 1
         return {d["name"]: d for d in json.loads(
             re.search(r'<script[^>]* id="children-data">(.*?)</script>', page).group(1))}
@@ -730,7 +730,7 @@ def test_subjects_admin_and_lesson_subject(client):
 def test_teacher_with_one_subject_sees_no_subject_controls(client):
     week = client.get("/?d=2026-11-03").text
     assert 'name="subject"' not in week and "chip subj" not in week
-    assert 'data-field="subject"' not in client.get("/students").text
+    assert 'data-field="subject"' not in client.get("/students/titles").text
 
 
 def test_contacts_in_profile_schedule_and_admin_grid(client, tmp_path):
@@ -809,8 +809,8 @@ def test_csp_allows_only_nonce_scripts_on_every_page(client, tmp_path):
     for path in ("/?d=2026-11-03", "/students", f"/students/child/{anna}", "/month?y=2026&m=11", "/settings",
                  "/sessions", "/sheet", "/students/match", "/offline", "/privacy", "/login"):
         _scripts_carry_the_nonce(client.get(path))
-    first = _scripts_carry_the_nonce(client.get("/students"))
-    assert first != _scripts_carry_the_nonce(client.get("/students"))         # a new nonce for every response
+    first = _scripts_carry_the_nonce(client.get("/students/titles"))
+    assert first != _scripts_carry_the_nonce(client.get("/students/titles"))         # a new nonce for every response
     login_as(client, 1)
     # a name with quotes used to land inside onsubmit="confirm('…')" and could break out of the JS string
     client.post("/admin", data={"action": "subject_add", "name": "x');alert(1);('"})

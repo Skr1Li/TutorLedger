@@ -1,125 +1,42 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_macros.html" import contact_button, contact_sheet %}
 {% block content %}
 {% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
-<h1>Учні та групи</h1>
-<div class="card month-kids">
-  <b>Цього місяця ({{ month_label }}): {{ month_real }} {{ month_real|plural('дитина', 'дитини', 'дітей') }}</b>
-  <div class="muted small">з проведеними або запланованими уроками</div>
-  {% if month_unknown %}<div class="small warn-text">Ще {{ month_unknown }} {{ month_unknown|plural('назва', 'назви', 'назв') }} з календаря не зіставлено з таблицею —
-    <a href="/students/match">зіставити або сховати, якщо це не уроки</a></div>{% endif %}
-</div>
-<p class="muted small">Список складається з назв подій календаря. Тут можна об'єднати дві назви однієї дитини,
-  задати колір, свою ціну, сховати назву (наприклад, не урок) і вказати учасників групи.</p>
 <div class="toolbar">
+  <h1 class="grow">Учні <span class="muted">{{ counts.all }}</span></h1>
   {% if c.can_edit %}<button type="button" class="btn primary small" data-dialog="new-student">+ Учень</button>{% endif %}
-  <a class="btn ghost small" href="/students{{ '' if show_hidden else '?hidden=1' }}">{{ 'Сховати приховані' if show_hidden else 'Показати приховані' }}</a>
 </div>
-
-{% for t in titles if show_hidden or not t.hidden %}
-{% set ms = members.get(t.id, []) %}
-<article class="card title-card{{ ' hidden-item' if t.hidden }}" data-title="{{ t.id }}" style="--c: {{ t.color }}">
-  <div class="row">
-    <input type="color" value="{{ t.color or '#4F7CAC' }}" data-field="color" {{ 'disabled' if not c.can_edit }} aria-label="Колір">
-    <div class="grow">
-      <div class="name">{{ t.title }} <span class="chip">{{ 'група' if ms|length > 1 else 'інд.' }}</span>{% if t.hidden %} <span class="chip">приховано</span>{% endif %}</div>
-      {% for a in aliases.get(t.id, []) %}
-        <div class="muted small">+ «{{ a.title }}» {% if c.can_edit %}<button class="link small" data-unmerge="{{ a.id }}">роз'єднати</button>{% endif %}</div>
-      {% endfor %}
-    </div>
-  </div>
-  <details>
-    <summary>Налаштування</summary>
-    <div class="members-edit">
-      <p class="label">{{ 'Учасники' if ms|length > 1 else 'Дитина' }}</p>
-      {% for m in ms %}
-      <div class="row member" data-child="{{ m.id }}"{% if m.student_id %} data-student="{{ m.student_id }}"{% endif %}>
-        <a class="grow" href="/students/child/{{ m.id }}">{{ m.name }}{% if m.full_name %} <span class="muted small">· {{ m.full_name }}</span>{% else %} <span class="warn-text small">· немає ПІБ</span>{% endif %}</a>
-        <label class="small">год <input class="num" data-hours="{{ m.id }}" value="{{ m.hours|hours if m.hours else '' }}" placeholder="авто" inputmode="decimal" {{ 'disabled' if not c.can_edit }}></label>
-        {% if ms|length > 1 and c.can_edit %}<button class="link small" data-remove="{{ m.id }}">прибрати</button>{% endif %}
-      </div>
-      {% endfor %}
-      {% if c.can_edit %}
-      <div class="row">
-        <div class="grow pick-wrap"><input class="pick-input" data-add placeholder="Додати дитину: почніть вводити ім'я"
-          autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false"></div>
-        <button class="btn ghost small" data-add-btn>Додати</button>
-      </div>
-      <p class="label">Заняття</p>
-      {% if subjects|length > 1 %}
-      <label class="field small">Предмет
-        <select data-field="subject">
-          <option value="">{{ subjects[0].name }} (основний)</option>
-          {% for s in subjects[1:] %}<option value="{{ s.id }}" {{ 'selected' if t.subject_id == s.id }}>{{ s.name }}</option>{% endfor %}
-        </select></label>
-      {% endif %}
-      <label class="field small">Посилання на заняття (Zoom, Meet…)<input type="url" data-field="meet_url" value="{{ t.meet_url }}" placeholder="https://…"></label>
-      <label class="field small">Посилання на дошку (Miro…)<input type="url" data-field="board_url" value="{{ t.board_url }}" placeholder="https://miro.com/…"></label>
-      <label class="field small">Формат за замовчуванням
-        <select data-field="format"><option value="">з календаря</option>
-          {% for k, v in FORMATS.items() %}<option value="{{ k }}" {{ 'selected' if t.format == k }}>{{ v }}</option>{% endfor %}</select></label>
-      <p class="muted small">Посилання з події в Google Календарі мають перевагу; ці — коли в події їх немає.</p>
-      {% endif %}
-      <p class="label">Оплата вчителю за годину з дитини</p>
-      {% if c.is_admin %}
-      <div class="row">
-        <input class="num" data-field="price" inputmode="decimal" value="{{ t.price|money if t.price is not none else '' }}" placeholder="{{ (c.owner.rate_grp if ms|length > 1 else c.owner.rate_ind)|money }}">
-        <span class="muted small">грн · порожньо = звичайна ставка вчителя</span>
-      </div>
-      {% else %}
-      <p class="small">{{ (t.price if t.price is not none else (c.owner.rate_grp if ms|length > 1 else c.owner.rate_ind))|money }} грн
-        <span class="muted">· задає адміністратор</span></p>
-      {% endif %}
-      {% if c.can_edit %}
-      <p class="label">Об'єднати з іншою назвою</p>
-      <div class="row">
-        <select class="grow" data-merge data-fill="merge-titles" data-self="{{ t.id }}">
-          <option value="">— вибрати —</option>
-        </select>
-        <button class="btn ghost small" data-merge-btn>Об'єднати</button>
-      </div>
-      <label class="check"><input type="checkbox" data-field="hidden" {{ 'checked' if t.hidden }}> Сховати (не показувати й не рахувати)</label>
-      {% endif %}
-    </div>
-  </details>
-</article>
-{% else %}
-<p class="muted">Поки порожньо. Учні з'являться після синхронізації календаря.</p>
-{% endfor %}
-
-<h2>Діти: ПІБ і клас для таблиці</h2>
-<p><a class="btn primary" href="/students/match">Зіставити з рядками таблиці</a></p>
-<p class="muted small">У групі — кожна дитина окремо. ПІБ має збігатися з колонкою «ПІБ» у вашій Google Таблиці.</p>
-{% if c.can_edit %}
-{#- Option lists for "merge with…" are sent once and copied into a card's select when the card is opened
-    (app.js, fillLazySelect): with one copy per card the page grew quadratically with the number of students. -#}
-<template id="merge-titles">{% for o in titles %}<option value="{{ o.id }}">{{ o.title }}</option>{% endfor %}</template>
-<template id="merge-children">{% for o in children %}<option value="{{ o.id }}">{{ o.name }}{% if o.full_name %} · {{ o.full_name }}{% endif %}</option>{% endfor %}</template>
+{% if month_unknown %}<p class="small warn-text">Ще {{ month_unknown }} {{ month_unknown|plural('назва', 'назви', 'назв') }} з календаря не зіставлено з таблицею —
+  <a href="/students/match">зіставити або сховати, якщо це не уроки</a></p>{% endif %}
+{% if counts.all %}
+<input type="search" class="kid-search" data-filter=".kid" placeholder="Пошук за ім'ям або ПІБ" aria-label="Пошук учня" autocomplete="off">
+<nav class="seg kid-filter" aria-label="Які учні">
+  <a href="/students" class="{{ 'on' if f == 'all' }}">Усі {{ counts.all }}</a>
+  <a href="/students?f=trial" class="{{ 'on' if f == 'trial' }}">Пробні {{ counts.trial }}</a>
+  <a href="/students?f=nofio" class="{{ 'on' if f == 'nofio' }}">Без ПІБ {{ counts.nofio }}</a>
+</nav>
 {% endif %}
-<script nonce="{{ csp_nonce }}" type="application/json" id="children-data">{{ picker|tojson }}</script>
-<div class="children">
-{% for ch in children if ch.active or show_hidden %}
-<div class="card child" data-child-id="{{ ch.id }}">
-  <div class="row">
-    <a class="grow name" href="/students/child/{{ ch.id }}">{{ ch.name }}</a>
-    {% if not ch.full_name %}<span class="chip warn">немає ПІБ</span>{% endif %}
-  </div>
-  <div class="row">
-    <input class="grow" data-cfield="full_name" value="{{ ch.full_name }}" placeholder="Прізвище Ім'я По батькові" {{ 'disabled' if not c.can_edit }}>
-    <input class="num" data-cfield="grade" value="{{ ch.grade }}" placeholder="клас" {{ 'disabled' if not c.can_edit }}>
-  </div>
-  {% if c.can_edit %}
-  <details class="small"><summary>Це та сама дитина, що…</summary>
-    <div class="row">
-      <select class="grow" data-cmerge data-fill="merge-children" data-self="{{ ch.id }}">
-        <option value="">— вибрати —</option>
-      </select>
-      <button class="btn ghost small" data-cmerge-btn>Об'єднати</button>
-    </div>
-  </details>
-  {% endif %}
-</div>
+<ul class="kids">
+{% for k in rows %}
+  <li class="kid{{ ' declined' if k.status == 'declined' }}" data-key="{{ k.key }}">
+    <a class="kid-main" href="/students/child/{{ k.id }}">
+      <span class="avatar" style="--av: {{ k.color }}" aria-hidden="true">{{ k.name[:1]|upper }}</span>
+      <span class="kid-text">
+        <span class="kid-name">{{ k.name }}
+          {%- if k.status == 'trial' %} <span class="chip">пробне</span>{% elif k.status == 'declined' %} <span class="chip">відмова</span>{% endif %}
+          {%- if not k.full_name %} <span class="chip warn">немає ПІБ</span>{% endif %}</span>
+        <span class="kid-sub">{% if k.next %}Далі: {{ k.next }}{% elif k.last %}Уроків попереду немає · останній урок {{ k.last }}{% else %}Уроків ще не було{% endif %}</span>
+      </span>
+    </a>
+    {% if k.id in book %}{{ contact_button([k.id], label='', cls='btn ghost icon') }}{% endif %}
+  </li>
+{% else %}
+  <li class="muted">{% if counts.all %}Таких учнів немає.{% else %}Учні з'являться після синхронізації календаря — або додайте учня кнопкою «+ Учень».{% endif %}</li>
 {% endfor %}
-</div>
+</ul>
+<a class="card more-link" href="/students/titles">{{ icon('sliders') }}<span>Назви з календаря й ПІБ<small>Кольори, групи, ціни, ПІБ для таблиці</small></span>{{ icon('chevron-right', 'chev') }}</a>
+{{ contact_sheet(book) }}
 {% if c.can_edit %}
 <dialog id="new-student">
   <form method="post" action="/students/new" data-busy="Додаю…">
@@ -137,4 +54,3 @@
 </dialog>
 {% endif %}
 {% endblock %}
-{% block scripts %}<script nonce="{{ csp_nonce }}">initStudents();</script>{% endblock %}

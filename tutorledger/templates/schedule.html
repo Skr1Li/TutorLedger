@@ -41,7 +41,7 @@
   <p class="muted small hint">Торкніться уроку, щоб відкрити його й позначити.</p>
   <button type="button" class="info-btn" data-toggle="days-hint" aria-controls="days-hint" aria-expanded="false" aria-label="Що означають кольори">{{ icon('info') }}</button>
 </div>
-<p class="info-hint small" id="days-hint" hidden>Смужка зліва — колір учня чи групи, його можна змінити в <a href="/students">«Учнях»</a>.
+<p class="info-hint small" id="days-hint" hidden>Смужка зліва — колір учня чи групи, його можна змінити: <a href="/students/titles">«Учні» → «Назви з календаря»</a>.
   Пунктирна плашка — вільне вікно між уроками (від 30 хв). Минулі непозначені уроки відкриті одразу.</p>
 {% for d, items in days.items() %}
   {% if items or view == 'week' %}
