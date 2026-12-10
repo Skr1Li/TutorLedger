@@ -1,12 +1,18 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "_macros.html" import contact_people, contact_editor %}
+{% from "_macros.html" import contact_people, contact_editor, kid_dialogs %}
 {% block content %}
 {% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
 <p><a href="/students" class="back">{{ icon('chevron-left') }}Учні</a></p>
 <h1>{{ child.name }}
   {% if child.status == 'trial' %}<span class="chip warn">пробний</span>{% elif child.status == 'declined' %}<span class="chip">не продовжив(ла)</span>{% endif %}</h1>
 <p class="muted">{{ child.full_name or 'ПІБ не вказано' }}{% if child.grade %} · {{ child.grade }} клас{% endif %}</p>
+{% if child.archived %}
+<div class="banner info kid-archived" data-kid data-id="{{ child.id }}" data-name="{{ child.name }}" data-page="child">
+  <span>{{ icon('archive') }} В архіві з {{ archived_when }}: {{ 'приховано як «не учень» — не в розкладі, ЗП і таблиці' if child.archived_kind == 'hidden' else 'видалено зі списку учнів' }}.</span>
+  {% if c.can_edit %}<button type="button" class="btn ghost small" data-kid-act="restore">Повернути</button>{% endif %}
+</div>
+{% endif %}
 {% if student_id %}
 <p class="small student-line"><span class="muted" title="Номер учня в журналі школи">ID: {{ student_id }}</span>
   {% if others %}<span class="muted">· також навчається:</span> {% for o in others %}<span class="chip subj">{{ o }}</span> {% endfor %}{% endif %}</p>
@@ -131,5 +137,17 @@
 {% else %}
 <p class="muted">{{ 'За цей місяць уроків немає.' if period else 'Уроків ще не було.' }}</p>
 {% endfor %}
+{% if c.can_edit and not child.archived %}
+<section class="card kid-page-acts" data-kid data-id="{{ child.id }}" data-name="{{ child.name }}" data-conducted="{{ conducted }}" data-upcoming="{{ ahead }}" data-page="child">
+  <h2>Дії з учнем</h2>
+  <div class="row wrap">
+    <button type="button" class="btn ghost small" data-kid-act="merge">{{ icon('merge') }}Об'єднати з…</button>
+    <button type="button" class="btn ghost small" data-kid-act="hide">{{ icon('eye-off') }}Приховати: не учень</button>
+    <button type="button" class="btn ghost small bad" data-kid-act="delete">{{ icon('trash') }}Видалити</button>
+  </div>
+  <p class="muted small">Видалений учень переходить в «Учні» → «Архів»; звідти його можна повернути.</p>
+</section>
+{% endif %}
+{% if c.can_edit %}{{ kid_dialogs(kids, csp_nonce) }}{% endif %}
 {% endblock %}
-{% block scripts %}<script nonce="{{ csp_nonce }}">initStudents();</script>{% endblock %}
+{% block scripts %}<script nonce="{{ csp_nonce }}">initStudents(); initKids();</script>{% endblock %}

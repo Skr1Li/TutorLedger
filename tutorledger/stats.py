@@ -452,8 +452,9 @@ def attention(conn: sqlite3.Connection, now: datetime) -> dict:
                     last_seen[m.child_id] = l.day
                     who[m.child_id] = m.full_name or m.name
         handed = {r[0] for r in conn.execute("SELECT child_id FROM transfers WHERE from_user=?", (u["id"],))}
+        archived = {r[0] for r in conn.execute("SELECT id FROM children WHERE user_id=? AND archived<>''", (u["id"],))}
         for cid, seen in last_seen.items():
-            if cid in handed:   # handed over to another teacher (lessons.py) — not gone
+            if cid in handed or cid in archived:   # handed over (lessons.py) or taken off the list — not gone
                 continue
             days = (today - seen).days
             if not GONE_AFTER_DAYS <= days <= GONE_LOOKBACK_DAYS:

@@ -308,12 +308,61 @@ details[open]:not(.more) > summary::before { transform: rotate(90deg); }
 
 /* «Учні»: the children as a list (search, filter, next lesson, «Зв'язатися»); the settings live on /students/titles */
 .kid-search { width: 100%; margin: 2px 0 10px; }
-.kid-filter { margin-bottom: 4px; }
+.kid-filter { margin-bottom: 4px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.kid-filter::-webkit-scrollbar { display: none; }
+.kid-filter a { flex: none; white-space: nowrap; }
+@media (max-width: 420px) { .kid-filter a { padding-inline: 9px; gap: 4px; } }
 .kids { list-style: none; margin: 10px 0 14px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.kid { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 12px; background: var(--surface);
-  border: 1px solid var(--line); border-radius: var(--radius); }
+.kid { position: relative; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .kid[hidden] { display: none; }
-.kid.declined { opacity: .72; }
+.kid-front { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 12px;
+  background: var(--surface); transition: transform .22s ease; touch-action: pan-y; }
+.kid.dragging .kid-front { transition: none; }
+.kid.declined .kid-main, .kid.archived .kid-main { opacity: .72; }
+/* swipe actions behind the row (touch screens); fixed colors keep white text at 4.5:1 in both themes */
+.kid-acts { position: absolute; top: 0; right: 0; bottom: 0; display: flex; }
+.kid:not(.open):not(.dragging) .kid-acts { visibility: hidden; }
+.kid-acts button { width: 72px; border: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; color: #fff; font: inherit; font-size: var(--fs-xs); font-weight: 650; cursor: pointer; }
+.kid-acts .ic { width: 20px; height: 20px; }
+.kid-acts .act-merge { background: #2f5f8f; }
+.kid-acts .act-hide { background: #5b6270; }
+.kid-acts .act-delete { background: #b42318; }
+.kid-more { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .kid-more { display: inline-grid; }
+  .swipe-hint { display: none; }
+}
+/* the «⋯» menu (one per page, placed by app.js) */
+.kid-menu { position: fixed; z-index: 60; min-width: 220px; display: flex; flex-direction: column; padding: 4px;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-2); }
+.kid-menu[hidden] { display: none; }
+.kid-menu button { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; background: none; font: inherit;
+  color: var(--text); border-radius: var(--radius-xs); text-align: left; cursor: pointer; }
+.kid-menu button:hover, .kid-menu button:focus-visible { background: var(--surface-2); outline: none; }
+.kid-menu .ic { width: 18px; height: 18px; color: var(--muted); }
+.kid-menu .bad, .kid-menu .bad .ic { color: var(--bad); }
+/* «Об'єднати з…» */
+.kid-merge h3, #kid-confirm h3 { margin: 0; outline: none; }
+.kid-picks { max-height: min(46vh, 360px); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin: 0 -6px; }
+.kid-pick { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px; border: 0; background: none; font: inherit;
+  color: var(--text); text-align: left; border-radius: var(--radius-sm); cursor: pointer; }
+.kid-pick[hidden] { display: none; }
+.kid-pick:hover { background: var(--surface-2); }
+.kid-pick[aria-selected="true"] { background: var(--primary-soft); box-shadow: inset 0 0 0 1px var(--primary); }
+.kid-pick .avatar { width: 30px; height: 30px; font-size: var(--fs-xs); box-shadow: none; }
+.kid-pick-text { display: flex; flex-direction: column; min-width: 0; }
+.kid-pick-text small { color: var(--muted); font-size: var(--fs-sm); }
+.kid-pick .chip { margin-left: auto; }
+.kid-confirm-text { margin: 0; }
+#kid-confirm .dialog-actions { flex-wrap: wrap; }
+#kid-confirm .dialog-actions .btn { flex: 1 1 120px; }
+.kid-page-acts .row { flex-wrap: wrap; gap: 8px; }
+.kid-page-acts h2 { margin-top: 0; }
+.kid-archived { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.kid-archived .ic { width: 16px; height: 16px; vertical-align: -3px; }
+.btn.bad { --b-fg: var(--bad); }
+.kid-filter a .ic { width: 15px; height: 15px; }
 .kid-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 6px 0; color: inherit; text-decoration: none; }
 .kid-main .avatar { width: 38px; height: 38px; }
 .kid-text { display: flex; flex-direction: column; min-width: 0; }

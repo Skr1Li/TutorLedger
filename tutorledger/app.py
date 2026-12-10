@@ -735,15 +735,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             c = ctx(request, conn)
             uid = c.owner["id"]
             kids = conn.execute(
-                """SELECT c.* FROM children c WHERE c.user_id=? AND EXISTS (
-                     SELECT 1 FROM title_members tm JOIN titles t ON t.id=tm.title_id WHERE tm.child_id=c.id AND t.hidden=0)""",
+                """SELECT c.* FROM children c WHERE c.user_id=? AND (c.archived<>'' OR EXISTS (
+                     SELECT 1 FROM title_members tm JOIN titles t ON t.id=tm.title_id WHERE tm.child_id=c.id AND t.hidden=0))""",
                 (uid,)).fetchall()
-            color: dict[int, str] = {}      # the child's own (solo) title first, else its first group
-            for r in conn.execute(
-                """SELECT tm.child_id, t.color FROM title_members tm JOIN titles t ON t.id=tm.title_id
-                   WHERE t.user_id=? AND t.hidden=0
-                   ORDER BY (SELECT COUNT(*) FROM title_members x WHERE x.title_id=t.id), t.id""", (uid,)):
-                color.setdefault(r["child_id"], r["color"] or PALETTE[0])
+            color = _kid_colors(conn, uid)
             now = jobs.kyiv_now()
             today = now.date()
             m_start, m_end = month_bounds(today.year, today.month)
@@ -759,18 +754,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         nxt.setdefault(m.child_id, l.start)
                     elif l.status == "done" and not m.absent:
                         last[m.child_id] = l.start
-            rows = [{"id": k["id"], "name": k["name"], "full_name": k["full_name"], "status": k["status"],
-                     "color": _readable(color.get(k["id"], PALETTE[0])),
-                     "key": f"{k['name']} {k['full_name']}".strip().lower(),
-                     "next": _when(nxt[k["id"]], today) if k["id"] in nxt else "",
-                     "last": last[k["id"]].strftime("%d.%m") if k["id"] in last else ""}
-                    for k in sorted(kids, key=lambda k: _uk_key(k["name"]))]
+            conducted, ahead = _lesson_counts(lessons, now)
+            rows, archive = [], []
+            for k in sorted(kids, key=lambda k: _uk_key(k["name"])):
+                row = {"id": k["id"], "name": k["name"], "full_name": k["full_name"], "status": k["status"],
+                       "grade": k["grade"], "color": color.get(k["id"], _readable(PALETTE[0])),
+                       "key": f"{k['name']} {k['full_name']}".strip().lower(),
+                       "conducted": conducted.get(k["id"], 0), "upcoming": ahead.get(k["id"], 0),
+                       "next": _when(nxt[k["id"]], today) if k["id"] in nxt else "",
+                       "last": last[k["id"]].strftime("%d.%m") if k["id"] in last else ""}
+                if k["archived"]:
+                    row |= {"kind": k["archived_kind"], "when": _dmy(k["archived"])[:5]}
+                    archive.append(row)
+                else:
+                    rows.append(row)
             counts = {"all": len(rows), "trial": sum(r["status"] == "trial" for r in rows),
-                      "nofio": sum(not r["full_name"] for r in rows)}
-            shown = [r for r in rows if f != "trial" or r["status"] == "trial"]
+                      "nofio": sum(not r["full_name"] for r in rows), "archive": len(archive)}
+            shown = archive if f == "archive" else rows
+            shown = [r for r in shown if f != "trial" or r["status"] == "trial"]
             shown = [r for r in shown if f != "nofio" or not r["full_name"]]
             return render(request, "students.html", c, rows=shown, counts=counts, f=f if f in counts else "all",
-                          book=_contact_book(conn, uid, color.keys()), month_unknown=len(unknown))
+                          book=_contact_book(conn, uid, [r["id"] for r in rows]), month_unknown=len(unknown),
+                          kids=_kid_choices(rows))
         finally:
             conn.close()
 
@@ -904,12 +909,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ch = conn.execute("SELECT * FROM children WHERE id=? AND user_id=?", (child_id, uid)).fetchone()
             if not ch:
                 return JSONResponse({"error": "Не знайдено"}, status_code=404)
+            if body.get("archive") in ("deleted", "hidden") or body.get("restore"):
+                return _archive_child(request, conn, c, ch, body)
             with tx(conn):
                 if body.get("merge_into"):
                     target = _int(body["merge_into"])
                     if not conn.execute("SELECT 1 FROM children WHERE id=? AND user_id=?", (target, uid)).fetchone():
                         return JSONResponse({"error": "Не знайдено"}, status_code=404)
                     merge_children(conn, uid, child_id, target)
+                    into = conn.execute("SELECT name FROM children WHERE id=?", (target,)).fetchone()["name"]
+                    request.session["flash"] = f"«{ch['name']}» і «{into}» тепер одна дитина: «{into}»."
                     return {"ok": True}
                 if "status" in body:
                     if body["status"] not in ("regular", "trial", "declined"):
@@ -1033,6 +1042,43 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             conn.close()
         return _flash(request, "/students/match", msg)
 
+    def _archive_child(request: Request, conn: sqlite3.Connection, c, ch, body: dict):
+        """«Учні» swipe / «⋯» actions. Nothing is erased: «Видалити» takes the child off the list (lessons stay in pay
+        and the sheet), «Приховати: не учень» also hides its calendar names (refused once a lesson was conducted —
+        that would change the pay). «Повернути» undoes either."""
+        uid, child_id, name = c.owner["id"], ch["id"], ch["name"]
+        today = jobs.kyiv_now().date()
+        if body.get("restore"):
+            with tx(conn):
+                if ch["archived_kind"] == "hidden":
+                    ids = [r[0] for r in conn.execute("SELECT title_id FROM title_members WHERE child_id=?", (child_id,))]
+                    marks = ",".join("?" * len(ids))
+                    if ids:
+                        conn.execute(f"UPDATE titles SET hidden=0 WHERE user_id=? AND (id IN ({marks}) OR alias_of IN ({marks}))",
+                                     (uid, *ids, *ids))
+                conn.execute("UPDATE children SET archived='', archived_kind='' WHERE id=?", (child_id,))
+            request.session["flash"] = f"«{name}» знову в списку учнів."
+            return {"ok": True}
+        kind = body["archive"]
+        msg = f"«{name}» в архіві. Повернути можна у фільтрі «Архів»."
+        if kind == "hidden":
+            history = load_lessons(conn, c.owner, today - timedelta(days=730), today + timedelta(days=62))
+            conducted, _ = _lesson_counts(history, jobs.kyiv_now())
+            if conducted.get(child_id):
+                n = conducted[child_id]
+                return JSONResponse({"error": f"У «{name}» {n} {_plural(n, 'проведений урок', 'проведені уроки', 'проведених уроків')}"
+                                     " — вони в ЗП і таблиці, тому приховати як «не учня» не можна."}, status_code=409)
+            confirmed = stats.confirmed_child_ids(conn, uid, history)
+        with tx(conn):
+            if kind == "hidden":
+                _, kept = _hide_non_lesson(conn, uid, child_id, confirmed)
+                if kept:
+                    msg += (f" Не сховано {', '.join('«' + t + '»' for t in dict.fromkeys(kept))}: там є справжні учні — "
+                            "приберіть зайве ім'я з групи в «Назви з календаря й ПІБ».")
+            conn.execute("UPDATE children SET archived=?, archived_kind=? WHERE id=?", (today.isoformat(), kind, child_id))
+        request.session["flash"] = msg
+        return {"ok": True}
+
     def _hide_non_lesson(conn: sqlite3.Connection, uid: int, child_id: int, confirmed: set[int]) -> tuple[list, list]:
         """Hides calendar titles containing this "child" if no real student is next to it.
         «Пані Марія, день народження» parses as two people — the whole title is hidden; a real group is left alone."""
@@ -1075,7 +1121,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             summary = stats.child_summary(past)
             sid = school.resolve(conn, ch["student_id"]) if ch["student_id"] else None
             cts = contacts.load(ch["contacts"])
+            conducted, ahead = _lesson_counts([l for l, _ in mine], now)
+            colors = _kid_colors(conn, c.owner["id"])
+            listed = [{"id": k["id"], "name": k["name"], "full_name": k["full_name"], "grade": k["grade"],
+                       "color": colors.get(k["id"], _readable(PALETTE[0]))}
+                      for k in sorted(_listed_children(conn, c.owner["id"]), key=lambda k: _uk_key(k["name"]))
+                      if k["id"] != child_id]
             return render(request, "child.html", c, child=ch, upcoming=upcoming, past=past, student_id=sid,
+                          kids=_kid_choices(listed), conducted=conducted.get(child_id, 0), ahead=ahead.get(child_id, 0),
+                          archived_when=_dmy(ch["archived"])[:5] if ch["archived"] else "",
                           transfer=lesson_ops.transfer_of(conn, c.owner["id"], child_id),
                           now_date=today.isoformat(),
                           move_to=_other_teachers(conn, c.owner["id"]) if c.is_admin else [],
@@ -1716,6 +1770,44 @@ UK_ALPHABET = "абвгґдеєжзиіїйклмнопрстуфхцчшщью�
 def _uk_key(name: str) -> list[int]:
     """Sort key in the Ukrainian alphabet order (plain code points put Є, І, Ї, Ґ before А)."""
     return [UK_ALPHABET.index(ch) if ch in UK_ALPHABET else 100 + ord(ch) for ch in (name or "").lower()]
+
+
+def _kid_colors(conn: sqlite3.Connection, uid: int) -> dict[int, str]:
+    """{child_id: avatar color}: the child's own (solo) title first, else its first group; visible names before hidden."""
+    color: dict[int, str] = {}
+    for r in conn.execute(
+            """SELECT tm.child_id, t.color FROM title_members tm JOIN titles t ON t.id=tm.title_id WHERE t.user_id=?
+               ORDER BY t.hidden, (SELECT COUNT(*) FROM title_members x WHERE x.title_id=t.id), t.id""", (uid,)):
+        color.setdefault(r["child_id"], _readable(r["color"] or PALETTE[0]))
+    return color
+
+
+def _lesson_counts(lessons, now: datetime) -> tuple[dict[int, int], dict[int, int]]:
+    """({child: conducted lessons — counted in pay}, {child: lessons ahead}) — what deleting or hiding would touch."""
+    conducted: dict[int, int] = {}
+    ahead: dict[int, int] = {}
+    for l in lessons:
+        if l.confirmed:
+            for m in l.paid_members():
+                conducted[m.child_id] = conducted.get(m.child_id, 0) + 1
+        if l.status != "cancelled" and l.start >= now:
+            for m in l.members:
+                ahead[m.child_id] = ahead.get(m.child_id, 0) + 1
+    return conducted, ahead
+
+
+def _listed_children(conn: sqlite3.Connection, uid: int) -> list[sqlite3.Row]:
+    """The children in the «Учні» list: a visible calendar name, not in the archive."""
+    return conn.execute(
+        """SELECT c.* FROM children c WHERE c.user_id=? AND c.archived='' AND EXISTS (
+             SELECT 1 FROM title_members tm JOIN titles t ON t.id=tm.title_id WHERE tm.child_id=c.id AND t.hidden=0)""",
+        (uid,)).fetchall()
+
+
+def _kid_choices(rows: list[dict]) -> list[dict]:
+    """The «Об'єднати з…» list: children still in the «Учні» list (sent once per page as JSON)."""
+    return [{"id": r["id"], "name": r["name"], "full": r["full_name"], "grade": r["grade"], "color": r["color"]}
+            for r in rows]
 
 
 def _when(start: datetime, today: date) -> str:

@@ -249,6 +249,15 @@ title — each child of a group on its own row: search (`data-filter`, `data-key
 The calendar names (color, members, price, merge, hide) and ПІБ/class for the sheet moved to /students/titles
 (the old page); there «Додати дитину» opens a picker of existing children (JSON `#children-data` once per
 page, `initChildPicker`; Safari barely shows <datalist>).
+Row actions on «Учні» (asked 2026-12-10, merging was hard to find): swipe a row left on a touch screen (Telegram-like),
+«⋯» menu with a mouse (`(hover: hover) and (pointer: fine)`), and the card «Дії з учнем» on the child page — «Об'єднати
+з…» (picker dialog, similar names first, the chosen child's name stays), «Приховати: не учень», «Видалити». Nothing is
+erased (calendar children come back with every sync anyway): `children.archived` (date) + `archived_kind` deleted|hidden
+move the child to the 4th filter «Архів» with «Повернути» (`app._archive_child`, `/api/child` `archive`/`restore`).
+Deleted = off the list only, its lessons stay in the schedule, pay and the sheet; hidden = also `_hide_non_lesson` on its
+titles (out of schedule, pay, sheet) and refused with 409 when the child has conducted lessons (pay must never change
+from a swipe — the dialog offers «Видалити» or «Об'єднати» instead). Restore unhides those titles. `attention` skips
+archived children. One menu and two dialogs per page (`_macros.kid_dialogs`, `#kids-data`), `initKids` in app.js.
 Prep card ("Минулого разу": previous done lesson's topic/HW/next plan + per-child reports, `attach_previous`),
 per-child reports in group lessons (table `child_reports`, textarea under each child in the mark form; shown on the
 card, the child page and "Минулого разу"; `save_mark(child_reports=None)` leaves them as they are), fields homework /
