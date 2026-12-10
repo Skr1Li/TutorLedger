@@ -241,3 +241,54 @@ def test_students_page_lists_children_with_their_next_lesson(client, monkeypatch
     assert str(kid["Учень А 8 клас"]) not in rows(client.get("/students?f=nofio").text)
     titles = client.get("/students/titles").text                            # the calendar names and ПІБ moved here
     assert 'class="card title-card' in titles and 'data-cfield="full_name"' in titles
+
+
+def test_students_archive_delete_hide_and_restore(client, monkeypatch):
+    import json
+    import re
+    from datetime import datetime
+    from tutorledger import jobs
+    from tutorledger.ledger import KYIV
+    conn = start(client)
+    monkeypatch.setattr(jobs, "kyiv_now", lambda: datetime(2026, 11, 4, 10, 0, tzinfo=KYIV))
+    kid = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM children WHERE user_id=2")}
+    a, g = kid["Учень А 8 клас"], kid["Учень Г"]
+    client.post("/api/mark", json={"event_id": "f1", "status": "done"})
+
+    def rows(page):
+        return re.findall(r'<li class="kid[^"]*" data-kid data-id="(\d+)"', page)
+
+    page = client.get("/students").text
+    assert {str(a), str(g)} <= set(rows(page))
+    assert f'data-id="{a}" data-name="Учень А 8 клас" data-conducted="1" data-upcoming="0"' in page
+    assert f'data-id="{g}" data-name="Учень Г" data-conducted="0" data-upcoming="1"' in page
+    assert 'id="kid-merge"' in page and 'id="kid-confirm"' in page and 'id="kid-menu"' in page
+    picker = json.loads(re.search(r'id="kids-data">(.*?)</script>', page).group(1))
+    assert {k["id"] for k in picker} >= {a, g}
+    # «не учень» is refused for a child with a conducted lesson — it would change the pay
+    r = client.post(f"/api/child/{a}", json={"archive": "hidden"})
+    assert r.status_code == 409 and "проведен" in r.json()["error"]
+    # «Видалити»: off the list, into the archive; the lesson stays in the schedule and in the pay
+    assert client.post(f"/api/child/{a}", json={"archive": "deleted"}).status_code == 200
+    page = client.get("/students").text
+    assert str(a) not in rows(page) and "Архів 1" in page
+    assert a not in {k["id"] for k in json.loads(re.search(r'id="kids-data">(.*?)</script>', page).group(1))}
+    archive = client.get("/students?f=archive").text
+    assert rows(archive) == [str(a)] and "видалено" in archive and "Видалено 04.11" in archive
+    assert "Учень А 8 клас" in client.get("/?d=2026-11-03").text
+    # «Приховати: не учень»: the calendar name is hidden everywhere
+    assert client.post(f"/api/child/{g}", json={"archive": "hidden"}).status_code == 200
+    page = client.get("/?d=2026-11-05").text
+    assert "«Учень Г» в архіві" in page and 'class="who">Учень Г' not in page   # the message once, the lesson gone
+    archive = client.get("/students?f=archive").text
+    assert set(rows(archive)) == {str(a), str(g)} and "не учень" in archive and "Архів 2" in archive
+    # «Повернути» brings both back as they were
+    for cid in (a, g):
+        assert client.post(f"/api/child/{cid}", json={"restore": True}).status_code == 200
+    assert 'class="who">Учень Г' in client.get("/?d=2026-11-05").text
+    page = client.get("/students").text
+    assert {str(a), str(g)} <= set(rows(page)) and "Архів 0" in page
+    # the child page has the same actions, and «Повернути» when archived
+    assert 'data-kid-act="merge"' in client.get(f"/students/child/{g}").text
+    client.post(f"/api/child/{g}", json={"archive": "deleted"})
+    assert 'data-kid-act="restore"' in client.get(f"/students/child/{g}").text

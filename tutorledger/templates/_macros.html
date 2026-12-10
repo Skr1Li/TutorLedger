@@ -237,3 +237,35 @@
   {% if editable %}<button type="button" class="link small" data-contact-remove>прибрати контакт</button>{% endif %}
 </div>
 {%- endmacro %}
+
+
+{#- «Учні» actions (swipe on phones, «⋯» on computers, buttons on the child page): the «Об'єднати з…» list once per
+    page as JSON, one menu, one picker dialog and one confirm dialog; app.js initKids() fills them. -#}
+{% macro kid_dialogs(kids, csp_nonce) -%}
+<script nonce="{{ csp_nonce }}" type="application/json" id="kids-data">{{ kids|tojson }}</script>
+<div class="kid-menu" id="kid-menu" role="menu" aria-label="Дії з учнем" hidden>
+  <button type="button" role="menuitem" data-kid-act="merge">{{ icon('merge') }}Об'єднати з…</button>
+  <button type="button" role="menuitem" data-kid-act="hide">{{ icon('eye-off') }}Приховати: не учень</button>
+  <button type="button" role="menuitem" class="bad" data-kid-act="delete">{{ icon('trash') }}Видалити</button>
+</div>
+<dialog id="kid-merge" class="kid-merge" aria-labelledby="kid-merge-title">
+  <form method="dialog">
+    <h3 id="kid-merge-title" tabindex="-1" autofocus>Об'єднати з…</h3>
+    <p class="muted small">Уроки, звіти й контакти обох перейдуть до вибраної дитини, лишиться її ім'я.</p>
+    <input type="search" class="kid-merge-q" placeholder="Пошук" aria-label="Пошук дитини" autocomplete="off">
+    <div class="kid-picks" role="listbox" aria-label="З ким об'єднати"></div>
+    <p class="muted small kid-picks-none" hidden>Нікого не знайдено.</p>
+    <div class="dialog-actions">
+      <button type="button" class="btn ghost" data-close>Скасувати</button>
+      <button type="button" class="btn primary" data-kid-merge-go disabled>Об'єднати</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="kid-confirm" aria-labelledby="kid-confirm-title">
+  <form method="dialog">
+    <h3 id="kid-confirm-title" tabindex="-1" autofocus></h3>
+    <p class="kid-confirm-text"></p>
+    <div class="dialog-actions"></div>
+  </form>
+</dialog>
+{%- endmacro %}

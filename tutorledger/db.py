@@ -267,6 +267,10 @@ COLUMNS = [
     # are kept only as the source of the one-time move below
     ("children", "contacts", "TEXT NOT NULL DEFAULT '[]'"),
     ("students", "contacts", "TEXT NOT NULL DEFAULT '[]'"),
+    # «Учні» archive, per teacher: the date the child was taken off the list ('' = in the list) and how —
+    # deleted (lessons stay in pay and the sheet) or hidden as «не учень» (its calendar names are hidden)
+    ("children", "archived", "TEXT NOT NULL DEFAULT ''"),
+    ("children", "archived_kind", "TEXT NOT NULL DEFAULT ''"),
     # lessons.py: calendar (Google) | manual (added in the journal) | moved (a copy of another teacher's lesson)
     ("events", "source", "TEXT NOT NULL DEFAULT 'calendar'"),
     ("events", "series", "TEXT"),                   # manual weekly lessons added together share it

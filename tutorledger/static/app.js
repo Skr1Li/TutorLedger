@@ -921,3 +921,245 @@ function initMonthCopy() {
     }
   });
 }
+
+/* «Учні» actions: swipe a row left on a touch screen (or «⋯» with a mouse, or the buttons on the child page) →
+   Об'єднати / Приховати / Видалити; «Повернути» in the archive. Nothing is erased: deleting and hiding move the
+   child to the archive (app._archive_child). One menu and two dialogs per page (_macros.kid_dialogs). */
+function initKids() {
+  if (initKids.done) return;
+  initKids.done = true;
+  const menu = document.getElementById("kid-menu");
+  const mergeDlg = document.getElementById("kid-merge");
+  const confirmDlg = document.getElementById("kid-confirm");
+  const dataEl = document.getElementById("kids-data");
+  const kids = dataEl ? JSON.parse(dataEl.textContent) : [];
+  const plural = (n, one, few, many) => {
+    const a = n % 10, b = n % 100;
+    return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
+  };
+  const info = (el) => {
+    const k = el && el.closest("[data-kid]");
+    return k && { el: k, id: +k.dataset.id, name: k.dataset.name, conducted: +(k.dataset.conducted || 0),
+                  upcoming: +(k.dataset.upcoming || 0), page: k.dataset.page || "list" };
+  };
+
+  /* --- swipe: the row's front slides left and uncovers the three buttons behind it */
+  const width = (li) => li.querySelector(".kid-acts")?.offsetWidth || 0;
+  const slide = (li, x) => { li.querySelector(".kid-front").style.transform = x ? `translateX(${x}px)` : ""; };
+  const shut = (li) => { li.classList.remove("open"); slide(li, 0); };
+  const shutAll = (except) => document.querySelectorAll(".kid.open").forEach((li) => { if (li !== except) shut(li); });
+  let drag = null, swallow = false;
+  document.addEventListener("pointerdown", (ev) => {
+    swallow = false;
+    if (ev.pointerType === "mouse") return;
+    const front = ev.target.closest(".kid-front");
+    const li = front && front.parentElement;
+    if (!li || !li.querySelector(".kid-acts")) {
+      if (!ev.target.closest(".kid-acts")) shutAll();
+      return;
+    }
+    shutAll(li);
+    drag = { li, x0: ev.clientX, y0: ev.clientY, base: li.classList.contains("open") ? -width(li) : 0, axis: null, x: 0 };
+  }, { passive: true });
+  document.addEventListener("pointermove", (ev) => {
+    if (!drag) return;
+    const dx = ev.clientX - drag.x0, dy = ev.clientY - drag.y0;
+    if (!drag.axis) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      drag.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      if (drag.axis === "x") drag.li.classList.add("dragging");
+    }
+    if (drag.axis !== "x") return;
+    drag.x = Math.max(-width(drag.li) - 24, Math.min(0, drag.base + dx));
+    slide(drag.li, drag.x);
+  }, { passive: true });
+  document.addEventListener("pointerup", () => {
+    if (!drag) return;
+    const { li, axis, x, base } = drag;
+    drag = null;
+    if (axis === null && base) { shut(li); swallow = true; return; }   // a tap on an open row closes it
+    if (axis !== "x") return;
+    li.classList.remove("dragging");
+    swallow = true;                                                    // the finger lifted over the link: no navigation
+    const open = x < -width(li) * (base ? 2 / 3 : 1 / 3);
+    li.classList.toggle("open", open);
+    slide(li, open ? -width(li) : 0);
+  });
+  document.addEventListener("pointercancel", () => {   // the page started scrolling
+    if (!drag) return;
+    drag.li.classList.remove("dragging");
+    slide(drag.li, drag.base);
+    drag = null;
+  });
+  document.addEventListener("click", (ev) => {
+    if (swallow && ev.target.closest(".kid-front")) { ev.preventDefault(); ev.stopPropagation(); }
+    swallow = false;
+  }, true);
+
+  /* --- «⋯»: one menu for the whole page, placed under the button */
+  let menuBtn = null, menuKid = null;
+  const hideMenu = () => {
+    if (!menu || menu.hidden) return;
+    menu.hidden = true;
+    if (menuBtn) menuBtn.setAttribute("aria-expanded", "false");
+    menuBtn = null;
+  };
+  const showMenu = (btn) => {
+    menuBtn = btn;
+    menuKid = info(btn);
+    menu.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    const r = btn.getBoundingClientRect(), mw = menu.offsetWidth, mh = menu.offsetHeight;
+    menu.style.left = Math.max(8, Math.min(innerWidth - mw - 8, r.right - mw)) + "px";
+    menu.style.top = (r.bottom + mh + 8 > innerHeight ? Math.max(8, r.top - mh - 4) : r.bottom + 4) + "px";
+    menu.querySelector("button").focus();
+  };
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-kid-menu]");
+    if (btn && menu) {
+      ev.preventDefault();
+      if (menuBtn === btn) hideMenu(); else { hideMenu(); showMenu(btn); }
+      return;
+    }
+    if (menu && !menu.hidden && !ev.target.closest("#kid-menu")) hideMenu();
+    const act = ev.target.closest("[data-kid-act]");
+    if (!act) return;
+    ev.preventDefault();
+    const k = act.closest("#kid-menu") ? menuKid : info(act);
+    const back = menuBtn;
+    hideMenu();
+    if (k) run(act.dataset.kidAct, k, back);
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (!menu || menu.hidden) return;
+    const items = [...menu.querySelectorAll("button")], i = items.indexOf(document.activeElement);
+    if (ev.key === "Escape") { const b = menuBtn; hideMenu(); if (b) b.focus(); }
+    else if (ev.key === "ArrowDown") { ev.preventDefault(); items[(i + 1) % items.length].focus(); }
+    else if (ev.key === "ArrowUp") { ev.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+  });
+  addEventListener("scroll", hideMenu, { passive: true });
+  addEventListener("resize", hideMenu);
+
+  /* --- the actions */
+  function ask(title, text, buttons) {
+    confirmDlg.querySelector("h3").textContent = title;
+    confirmDlg.querySelector(".kid-confirm-text").textContent = text;
+    const bar = confirmDlg.querySelector(".dialog-actions");
+    bar.replaceChildren(...buttons.map((b) => {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "btn " + (b.cls || "ghost");
+      el.textContent = b.label;
+      el.addEventListener("click", () => { confirmDlg.close(); if (b.run) b.run(); });
+      return el;
+    }));
+    confirmDlg.showModal();
+  }
+  async function send(k, body, next) {
+    const done = busy("Зберігаю…");
+    try {
+      await api(`/api/child/${k.id}`, body);
+    } catch (e) {
+      done();
+      toast(e.message);
+      return;
+    }
+    if (next) location.href = next; else reloadKeepingScroll();
+  }
+  const away = (k) => (k.page === "child" ? "/students" : null);
+  function run(kind, k) {
+    if (k.el.classList.contains("kid")) shut(k.el);
+    if (kind === "restore") return send(k, { restore: true });
+    if (kind === "merge") return openMerge(k);
+    const lessons = (n, verb) => `${n} ${plural(n, "проведений урок", "проведені уроки", "проведених уроків")}${verb}`;
+    if (kind === "delete") {
+      let text = "Учень зникне зі списку «Учні» й перейде в «Архів» — звідти його можна повернути.";
+      if (k.conducted) text += ` ${lessons(k.conducted, k.conducted === 1 ? " лишається" : " лишаються")} у ЗП і таблиці.`;
+      if (k.upcoming) text += ` У розкладі ще ${k.upcoming} ${plural(k.upcoming, "майбутній урок", "майбутні уроки", "майбутніх уроків")} — ${k.upcoming === 1 ? "він теж лишиться" : "вони теж лишаться"}.`;
+      return ask(`Видалити «${k.name}»?`, text, [
+        { label: "Скасувати" },
+        { label: "Видалити", cls: "danger", run: () => send(k, { archive: "deleted" }, away(k)) },
+      ]);
+    }
+    if (kind === "hide") {
+      if (k.conducted) {
+        return ask("Приховати не можна",
+          `У «${k.name}» ${lessons(k.conducted, "")} — вони в ЗП і таблиці. Якщо це та сама дитина, що й інша в списку, — ` +
+          "об'єднайте їх. Якщо учень більше не ходить — видаліть: уроки лишаться в ЗП.", [
+            { label: "Закрити" },
+            { label: "Видалити", run: () => run("delete", k) },
+            { label: "Об'єднати з…", cls: "primary", run: () => run("merge", k) },
+          ]);
+      }
+      return ask(`«${k.name}» — не учень?`,
+        "Події з цим ім'ям зникнуть з розкладу, ЗП і таблиці, а ім'я — зі списку учнів. Повернути можна в «Учні» → «Архів».", [
+          { label: "Скасувати" },
+          { label: "Приховати", cls: "primary", run: () => send(k, { archive: "hidden" }, away(k)) },
+        ]);
+    }
+  }
+
+  /* --- «Об'єднати з…»: pick the other child; similar names (same start and class) go first */
+  let mergeKid = null, chosen = null;
+  const first = (s) => (s || "").toLowerCase().split(/[\s,()]+/)[0] || "";
+  function openMerge(k) {
+    mergeKid = k;
+    chosen = null;
+    const me = kids.find((x) => x.id === k.id) || { name: k.name, grade: "" };
+    const a = first(me.name);
+    const similar = (o) => {
+      const b = first(o.name);
+      return (a.length > 2 && a.slice(0, 3) === b.slice(0, 3)) || (a.slice(0, 2) === b.slice(0, 2) && !!me.grade && me.grade === o.grade);
+    };
+    const others = kids.filter((x) => x.id !== k.id).map((x) => ({ ...x, sim: similar(x) }))
+      .sort((x, y) => (y.sim - x.sim) || x.name.localeCompare(y.name, "uk"));
+    mergeDlg.querySelector("h3").textContent = `Об'єднати «${k.name}» з…`;
+    mergeDlg.querySelector(".kid-merge-q").value = "";
+    mergeDlg.querySelector("[data-kid-merge-go]").disabled = true;
+    mergeDlg.querySelector(".kid-picks").replaceChildren(...others.map((o) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "kid-pick";
+      b.setAttribute("role", "option");
+      b.setAttribute("aria-selected", "false");
+      b.dataset.id = o.id;
+      b.dataset.key = `${o.name} ${o.full}`.toLowerCase();
+      const av = document.createElement("span");
+      av.className = "avatar";
+      av.setAttribute("aria-hidden", "true");
+      av.style.setProperty("--av", o.color);
+      av.textContent = o.name.slice(0, 1).toUpperCase();
+      const t = document.createElement("span");
+      t.className = "kid-pick-text";
+      const n = document.createElement("b");
+      n.textContent = o.name;
+      t.append(n);
+      if (o.full) { const s = document.createElement("small"); s.textContent = o.full; t.append(s); }
+      b.append(av, t);
+      if (o.sim) { const c = document.createElement("span"); c.className = "chip"; c.textContent = "схоже"; b.append(c); }
+      return b;
+    }));
+    mergeDlg.querySelector(".kid-picks-none").hidden = others.length > 0;
+    mergeDlg.showModal();
+  }
+  if (mergeDlg) {
+    mergeDlg.querySelector(".kid-picks").addEventListener("click", (ev) => {
+      const b = ev.target.closest(".kid-pick");
+      if (!b) return;
+      mergeDlg.querySelectorAll(".kid-pick").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+      chosen = +b.dataset.id;
+      mergeDlg.querySelector("[data-kid-merge-go]").disabled = false;
+    });
+    mergeDlg.querySelector(".kid-merge-q").addEventListener("input", (ev) => {
+      const q = ev.target.value.trim().toLowerCase();
+      let shown = 0;
+      mergeDlg.querySelectorAll(".kid-pick").forEach((b) => { b.hidden = !!q && !b.dataset.key.includes(q); if (!b.hidden) shown++; });
+      mergeDlg.querySelector(".kid-picks-none").hidden = shown > 0;
+    });
+    mergeDlg.querySelector("[data-kid-merge-go]").addEventListener("click", () => {
+      if (!mergeKid || !chosen) return;
+      mergeDlg.close();
+      send(mergeKid, { merge_into: chosen }, mergeKid.page === "child" ? `/students/child/${chosen}` : null);
+    });
+  }
+}

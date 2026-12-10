@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "_macros.html" import contact_button, contact_sheet %}
+{% from "_macros.html" import contact_button, contact_sheet, kid_dialogs %}
 {% block content %}
 {% if msg %}<div class="banner info">{{ msg }}</div>{% endif %}
 <div class="toolbar">
@@ -15,28 +15,61 @@
   <a href="/students" class="{{ 'on' if f == 'all' }}">Усі {{ counts.all }}</a>
   <a href="/students?f=trial" class="{{ 'on' if f == 'trial' }}">Пробні {{ counts.trial }}</a>
   <a href="/students?f=nofio" class="{{ 'on' if f == 'nofio' }}">Без ПІБ {{ counts.nofio }}</a>
+  <a href="/students?f=archive" class="{{ 'on' if f == 'archive' }}">{{ icon('archive') }}Архів {{ counts.archive }}</a>
+</nav>
+{% elif counts.archive %}
+<nav class="seg kid-filter" aria-label="Які учні">
+  <a href="/students" class="{{ 'on' if f == 'all' }}">Усі 0</a>
+  <a href="/students?f=archive" class="{{ 'on' if f == 'archive' }}">{{ icon('archive') }}Архів {{ counts.archive }}</a>
 </nav>
 {% endif %}
+{% if f == 'archive' %}<p class="muted small">Видалені й приховані учні. Проведені уроки видалених лишаються в ЗП і таблиці;
+  приховані («не учень») не потрапляють у розклад, ЗП і таблицю.</p>
+{% elif rows and c.can_edit %}<p class="muted small swipe-hint">Проведіть пальцем по учню вліво — щоб об'єднати, приховати чи видалити.</p>{% endif %}
 <ul class="kids">
 {% for k in rows %}
-  <li class="kid{{ ' declined' if k.status == 'declined' }}" data-key="{{ k.key }}">
-    <a class="kid-main" href="/students/child/{{ k.id }}">
-      <span class="avatar" style="--av: {{ k.color }}" aria-hidden="true">{{ k.name[:1]|upper }}</span>
-      <span class="kid-text">
-        <span class="kid-name">{{ k.name }}
-          {%- if k.status == 'trial' %} <span class="chip">пробне</span>{% elif k.status == 'declined' %} <span class="chip">відмова</span>{% endif %}
-          {%- if not k.full_name %} <span class="chip warn">немає ПІБ</span>{% endif %}</span>
-        <span class="kid-sub">{% if k.next %}Далі: {{ k.next }}{% elif k.last %}Уроків попереду немає · останній урок {{ k.last }}{% else %}Уроків ще не було{% endif %}</span>
-      </span>
-    </a>
-    {% if k.id in book %}{{ contact_button([k.id], label='', cls='btn ghost icon') }}{% endif %}
+{% if f == 'archive' %}
+  <li class="kid archived" data-kid data-id="{{ k.id }}" data-name="{{ k.name }}" data-key="{{ k.key }}">
+    <div class="kid-front">
+      <a class="kid-main" href="/students/child/{{ k.id }}">
+        <span class="avatar" style="--av: {{ k.color }}" aria-hidden="true">{{ k.name[:1]|upper }}</span>
+        <span class="kid-text">
+          <span class="kid-name">{{ k.name }} <span class="chip">{{ 'не учень' if k.kind == 'hidden' else 'видалено' }}</span></span>
+          <span class="kid-sub">{% if k.kind == 'hidden' %}Приховано {{ k.when }} · не в розкладі, ЗП і таблиці{% else %}Видалено {{ k.when }}{% if k.conducted %} · проведені уроки лишились у ЗП{% endif %}{% endif %}</span>
+        </span>
+      </a>
+      {% if c.can_edit %}<button type="button" class="btn ghost small" data-kid-act="restore">Повернути</button>{% endif %}
+    </div>
   </li>
 {% else %}
-  <li class="muted">{% if counts.all %}Таких учнів немає.{% else %}Учні з'являться після синхронізації календаря — або додайте учня кнопкою «+ Учень».{% endif %}</li>
+  <li class="kid{{ ' declined' if k.status == 'declined' }}" data-kid data-id="{{ k.id }}" data-name="{{ k.name }}" data-conducted="{{ k.conducted }}" data-upcoming="{{ k.upcoming }}" data-key="{{ k.key }}">
+    {% if c.can_edit %}<div class="kid-acts">
+      <button type="button" class="act-merge" data-kid-act="merge" tabindex="-1">{{ icon('merge') }}Об'єднати</button>
+      <button type="button" class="act-hide" data-kid-act="hide" tabindex="-1">{{ icon('eye-off') }}Приховати</button>
+      <button type="button" class="act-delete" data-kid-act="delete" tabindex="-1">{{ icon('trash') }}Видалити</button>
+    </div>{% endif %}
+    <div class="kid-front">
+      <a class="kid-main" href="/students/child/{{ k.id }}">
+        <span class="avatar" style="--av: {{ k.color }}" aria-hidden="true">{{ k.name[:1]|upper }}</span>
+        <span class="kid-text">
+          <span class="kid-name">{{ k.name }}
+            {%- if k.status == 'trial' %} <span class="chip">пробне</span>{% elif k.status == 'declined' %} <span class="chip">відмова</span>{% endif %}
+            {%- if not k.full_name %} <span class="chip warn">немає ПІБ</span>{% endif %}</span>
+          <span class="kid-sub">{% if k.next %}Далі: {{ k.next }}{% elif k.last %}Уроків попереду немає · останній урок {{ k.last }}{% else %}Уроків ще не було{% endif %}</span>
+        </span>
+      </a>
+      {% if k.id in book %}{{ contact_button([k.id], label='', cls='btn ghost icon') }}{% endif %}
+      {% if c.can_edit %}<button type="button" class="btn ghost icon kid-more" data-kid-menu aria-haspopup="menu" aria-expanded="false" aria-label="Дії з учнем {{ k.name }}">{{ icon('dots') }}</button>{% endif %}
+    </div>
+  </li>
+{% endif %}
+{% else %}
+  <li class="muted">{% if f == 'archive' %}В архіві нікого немає.{% elif counts.all %}Таких учнів немає.{% else %}Учні з'являться після синхронізації календаря — або додайте учня кнопкою «+ Учень».{% endif %}</li>
 {% endfor %}
 </ul>
 <a class="card more-link" href="/students/titles">{{ icon('sliders') }}<span>Назви з календаря й ПІБ<small>Кольори, групи, ціни, ПІБ для таблиці</small></span>{{ icon('chevron-right', 'chev') }}</a>
 {{ contact_sheet(book) }}
+{% if c.can_edit %}{{ kid_dialogs(kids, csp_nonce) }}{% endif %}
 {% if c.can_edit %}
 <dialog id="new-student">
   <form method="post" action="/students/new" data-busy="Додаю…">
@@ -54,3 +87,4 @@
 </dialog>
 {% endif %}
 {% endblock %}
+{% block scripts %}<script nonce="{{ csp_nonce }}">initKids();</script>{% endblock %}
