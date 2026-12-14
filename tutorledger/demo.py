@@ -27,17 +27,17 @@ ADMIN_EMAIL = "admin.demo@gmail.com"
 MEET = "https://meet.google.com/abc-demo-xyz"
 MIRO = "https://miro.com/app/board/demo-board/"
 ONLINE = {"Ірина (1,5 год)", "Давід, Поліна та Богдан", "Єва (1,5 год)"}
-OFFLINE = {"Анна 8 клас": "Кабінет 2", "Дарина та Влада": "Кабінет 2", "Макар": "Кабінет 1",
+OFFLINE = {"Анна 8 клас": "Кабінет 2", "Ярина та Орися": "Кабінет 2", "Макар": "Кабінет 1",
            "Пробне: Олег": "Кабінет 1", "Софія 10 клас": "Кабінет 3", "Максим і Тарас": "Кабінет 3",
            "Пробне: Ліза": "Кабінет 3"}
 
 # calendar → weekday (0 = Mon) → (hour, minutes, duration in min, event title)
 SCHEDULES = {
     "cal1": {
-        0: [(15, 30, 60, "Анна 8 клас"), (17, 0, 60, "Дарина та Влада")],
+        0: [(15, 30, 60, "Анна 8 клас"), (17, 0, 60, "Ярина та Орися")],
         1: [(16, 0, 60, "Ірина (1,5 год)"), (18, 0, 90, "Давід, Поліна та Богдан")],
         2: [(15, 30, 60, "Анна 8 клас"), (17, 0, 60, "Макар")],
-        3: [(17, 0, 60, "Дарина та Влада"), (18, 0, 90, "Давід, Поліна та Богдан")],
+        3: [(17, 0, 60, "Ярина та Орися"), (18, 0, 90, "Давід, Поліна та Богдан")],
         4: [(15, 0, 60, "Аня 8 клас"), (16, 30, 60, "Ірина (1,5 год)")],
         5: [(11, 0, 60, "Макар"), (12, 30, 60, "Пробне: Олег")],
         6: [],
@@ -54,8 +54,8 @@ SCHEDULES = {
 }
 PIB = {
     "Анна 8 клас": ("Демченко Анна Петрівна", "8"),
-    "Дарина": ("Петренко Дарина Олегівна", "9"),
-    "Влада": ("Коваль Влада Ігорівна", "9"),
+    "Ярина": ("Петренко Ярина Олегівна", "9"),
+    "Орися": ("Коваль Орися Ігорівна", "9"),
     "Ірина": ("Шевченко Ірина Василівна", "11"),
     "Давід": ("Захарченко Давід Андрійович", "7"),
     "Поліна": ("Білоус Поліна Сергіївна", "7"),
@@ -184,13 +184,13 @@ def seed(conn: sqlite3.Connection, today: date, secret: str, teachers: int = 2) 
     conn.execute("UPDATE titles SET subject_id=? WHERE user_id=? AND title='Макар'", (sid["Фізика"], t1))
     for i in range(3, teachers + 1):
         _add_extra_teacher(conn, i, today)
-    # The school's students: children with a full name. The second teacher also has Дарина, written as
-    # «Даша» with a shorter full name — a duplicate for the admin to merge on «Учні школи».
-    dasha = conn.execute("INSERT INTO children(user_id, name, full_name, grade) "
-                         "VALUES (?, 'Даша', 'Петренко Дарина', '9')", (t2,)).lastrowid
+    # The school's students: children with a full name. The second teacher also has Ярина, written as
+    # «Яринка» with a shorter full name — a duplicate for the admin to merge on «Учні школи».
+    dup = conn.execute("INSERT INTO children(user_id, name, full_name, grade) "
+                         "VALUES (?, 'Яринка', 'Петренко Ярина', '9')", (t2,)).lastrowid
     title = conn.execute("SELECT id FROM titles WHERE user_id=? AND title='Максим і Тарас'", (t2,)).fetchone()
     if title:
-        conn.execute("INSERT INTO title_members(title_id, child_id, position) VALUES (?,?,9)", (title["id"], dasha))
+        conn.execute("INSERT INTO title_members(title_id, child_id, position) VALUES (?,?,9)", (title["id"], dup))
     from . import school
     for r in conn.execute("SELECT id FROM children WHERE full_name<>'' ORDER BY id").fetchall():
         school.link(conn, r["id"])
@@ -285,7 +285,7 @@ DEMO_CONTACTS = [
     {"who": "Мама", "name": "Олена", "phone": "050 000 00 02", "viber": "050 000 00 02", "telegram": "@demo_olena"},
     {"who": "Тато", "name": "Ігор", "phone": "067 000 00 03", "whatsapp": "067 000 00 03",
      "facebook": "https://www.facebook.com/profile.php?id=100000000000003"},
-    {"who": "Учень", "telegram": "@demo_daryna", "instagram": "@demo.daryna"},
+    {"who": "Учень", "telegram": "@demo_yaryna", "instagram": "@demo.yaryna"},
 ]
 
 
@@ -294,7 +294,7 @@ def _fill_children(conn: sqlite3.Connection, user_id: int) -> None:
         conn.execute("UPDATE children SET full_name=?, grade=? WHERE user_id=? AND name=?",
                      (pib, grade, user_id, name))
     # fictional contacts: the child herself and both parents, with different messengers
-    conn.execute("UPDATE children SET school='Ліцей №1', contacts=? WHERE user_id=? AND name='Дарина'",
+    conn.execute("UPDATE children SET school='Ліцей №1', contacts=? WHERE user_id=? AND name='Ярина'",
                  (json.dumps(DEMO_CONTACTS, ensure_ascii=False), user_id))
 
 
@@ -315,10 +315,10 @@ def _mark_past(conn: sqlite3.Connection, user_id: int, today: date) -> None:
         if i % 11 == 5:
             save_mark(conn, user_id, e["event_id"], changed_by=who, status="cancelled",
                       cancelled_by=["student", "parents", "tutor"][i % 3], late=i % 2 == 1)
-        elif "Влада" in e["title"] and i % 3 == 0:
+        elif "Орися" in e["title"] and i % 3 == 0:
             late = i % 2 == 0
             save_mark(conn, user_id, e["event_id"], changed_by=who, status="done", topic=topic, homework=hw, next_plan=nxt,
-                      absent_child_ids=[children["Влада"]], late_child_ids=[children["Влада"]] if late else [])
+                      absent_child_ids=[children["Орися"]], late_child_ids=[children["Орися"]] if late else [])
         elif "Тарас" in e["title"] and i % 4 == 0:
             save_mark(conn, user_id, e["event_id"], changed_by=who, status="done", topic=topic, homework=hw,
                       absent_child_ids=[children["Тарас"]])
@@ -332,7 +332,7 @@ def _ensure_sheet(conn: sqlite3.Connection, today: date) -> None:
     if FAKE.tabs:
         return
     prev = today.replace(day=1) - timedelta(days=1)
-    people = [("Демченко Анна Петрівна", "8"), ("Петренко Дарина Олегівна", "9"), ("Шевченко Ірина Василівна", "11")]
+    people = [("Демченко Анна Петрівна", "8"), ("Петренко Ярина Олегівна", "9"), ("Шевченко Ірина Василівна", "11")]
     FAKE.create_spreadsheet(spreadsheet_body("Облік уроків", prev.year, prev.month, people, 250, 150))
     conn.execute("UPDATE users SET sheet_id=? WHERE email=?", (SHEET_ID, TUTOR_EMAIL))
     conn.execute("DELETE FROM sheet_cells")
