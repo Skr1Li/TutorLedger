@@ -206,6 +206,11 @@ committed — only test against it locally from a scratch copy. Never copy names
 - In a group lesson no child counts longer than the event lasts (fixed 2026-12-01: a group title ending in
   "(2 години)" stored 2 h on the last child, so a 1.5 h group of three showed 750 instead of 675). Brackets on a child
   in a group title ("Аня, Петро (1год)") still mean that child's hours — teachers use them that way.
+- One child came to a group lesson (decided 2026-12-14, «усе як інд.»): marked done, exactly one present and nobody
+  else paid (`Lesson.alone`) → individual for that child: the month's individual rate (unless `titles.price`), the
+  individual parent price, the «Індив» day column, «інд. (з групи «…»)» on /month, chip «як інд.» on the card, a hint
+  in the mark form. Another child cancelled late (paid) → stays a pair; nobody present → not alone. `is_group` stays
+  what was scheduled (card members, attendance box, the «план» columns); pay/sheet/grid read `paid_as_group`.
 - Late cancellation by student OR parents is paid in full (whole lesson); by the teacher — not paid.
   In groups a child can be "absent, cancelled late" (`absences.late`) → that child is paid.
   Late-paid lessons go into the sheet as normal (non-italic) day hours.
@@ -216,7 +221,7 @@ committed — only test against it locally from a scratch copy. Never copy names
 ## Lessons without the calendar (lessons.py, decided with the owner 2026-12-06)
 Events have `source`: calendar | manual | moved. «+ Урок» (schedule; teacher in own journal, admin in any — the form's
 «Журнал вчителя» select switches via /admin/view and reopens with ?add=1): date, time, minutes, own children
-(checkboxes) + new names, optionally weekly until a date (`series`, max 26). Children are named in the title
+(checkboxes behind one field «Виберіть дітей» that opens the list — `data-al-toggle`, asked 2026-12-14) + new names, optionally weekly until a date (`series`, max 26). Children are named in the title
 (`lessons.title_for`: «А, Б та В»), so pay/sheet/stats need nothing new. «+ Учень» on /students creates a child +
 title without lessons. Admin only: hand one unmarked lesson to another teacher (copy `mv:<uid>:<event>` with
 `origin_*`, original `removed=2`; sync keeps 2, copies follow the calendar's time, die with the original) and back;

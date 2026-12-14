@@ -113,6 +113,37 @@ document.addEventListener("click", (ev) => {
   el.hidden = !el.hidden;
   b.setAttribute("aria-expanded", String(!el.hidden));
 });
+/* «+ Урок»: the children sit behind one field (data-al-toggle) that opens the list; the field shows who is chosen */
+function alChosen(form) {
+  const names = [...form.querySelectorAll('input[name="child"]:checked')].map((x) => x.dataset.name);
+  const out = form.querySelector(".al-chosen");
+  if (!out) return;
+  out.textContent = names.length ? names.join(", ") : "Виберіть дітей";
+  out.classList.toggle("muted", !names.length);
+}
+function alOpen(form, open) {
+  const list = form.querySelector("#al-list"), btn = form.querySelector("[data-al-toggle]");
+  if (!list || !btn) return;
+  list.hidden = !open;
+  btn.setAttribute("aria-expanded", String(open));
+  // with a mouse straight to the search; on a phone the keyboard would cover the list
+  if (open && matchMedia("(pointer: fine)").matches) list.querySelector(".al-search")?.focus();
+}
+document.addEventListener("click", (ev) => {
+  const t = ev.target.closest?.("[data-al-toggle], [data-al-done]");
+  if (!t) return;
+  const form = t.closest("form");
+  alOpen(form, t.matches("[data-al-toggle]") ? form.querySelector("#al-list").hidden : false);
+  if (t.matches("[data-al-done]")) form.querySelector("[data-al-toggle]").focus();
+});
+document.addEventListener("change", (ev) => {
+  if (ev.target.matches?.('#add-lesson input[name="child"]')) alChosen(ev.target.form);
+});
+document.getElementById("add-lesson")?.addEventListener("close", (ev) => {
+  const form = ev.target.querySelector('form[action="/lessons/add"]');
+  if (form) { alOpen(form, false); alChosen(form); }
+});
+
 /* data-minutes — «+ Урок»: a quick length button fills the minutes field of its form */
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest?.("[data-minutes]");
@@ -336,6 +367,10 @@ function initSchedule() {
     const st = form.querySelector('input[name="status"]:checked')?.value || "";
     document.getElementById("cancel-box").hidden = st !== "cancelled";
     document.getElementById("attend-box").hidden = !(current && current.group && st === "done");
+    // one child left and nobody else paid → the lesson counts as individual (ledger.Lesson.alone)
+    const att = [...document.querySelectorAll("#attend select")].map((x) => x.value);
+    document.getElementById("solo-hint").hidden = document.getElementById("attend-box").hidden ||
+      att.filter((v) => v === "here").length !== 1 || att.includes("late");
     const by = form.querySelector('input[name="cancelled_by"]:checked')?.value;
     const paid = st === "cancelled" && form.late.checked && (by === "student" || by === "parents");
     document.getElementById("cancel-hint").textContent = paid

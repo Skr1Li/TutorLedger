@@ -292,3 +292,19 @@ def test_students_archive_delete_hide_and_restore(client, monkeypatch):
     assert 'data-kid-act="merge"' in client.get(f"/students/child/{g}").text
     client.post(f"/api/child/{g}", json={"archive": "deleted"})
     assert 'data-kid-act="restore"' in client.get(f"/students/child/{g}").text
+
+
+def test_add_lesson_children_fold_into_one_field(client):
+    # «+ Урок»: the children are behind one field that opens a list; the form still posts `child`
+    page = client.get("/?add=1").text
+    form = page.split('id="add-lesson"')[1].split("</dialog>")[0]
+    assert 'data-al-toggle' in form and 'aria-expanded="false"' in form and "Виберіть дітей" in form
+    assert 'id="al-list" hidden' in form and 'data-al-done' in form
+    assert form.count('name="child"') >= 2
+    # the Ukrainian alphabet (plain code points put І before А); archived children are not offered
+    import re
+    names = re.findall(r'name="child" value="\d+" data-name="([^"]+)"', form)
+    assert names == sorted(names, key=lambda n: "абвгґдеєжзиіїйклмнопрстуфхцчшщьюя".find(n[0].lower()))
+    kid = int(re.search(r'name="child" value="(\d+)"', form).group(1))
+    assert client.post(f"/api/child/{kid}", json={"archive": "deleted"}).status_code == 200
+    assert f'name="child" value="{kid}"' not in client.get("/?add=1").text.split('id="add-lesson"')[1]

@@ -70,10 +70,10 @@ def test_pay_rules(env):
     assert by["Анна 8 клас"].amount == 500          # done + late cancellation by the student
     assert by["Анна 8 клас"].late_dates == [date(2026, 11, 12)]
     assert by["Анна 8 клас"].planned_amount == 250  # 20 November is not marked yet
-    assert by["Дарина"].amount == 1.5 * 150
+    assert by["Дарина"].amount == 1.5 * 250        # the other child absent: came alone → individual
     assert "Влада" not in by                       # absent → not paid
     assert by["Ірина"].hours_ind == 1.5 and by["Ірина"].amount == 375
-    assert rep.earned == 250 + 250 + 225 + 375 + 250      # + trial, individual, 1 h
+    assert rep.earned == 250 + 250 + 375 + 375 + 250      # + trial, individual, 1 h
     # school share 50% → parents pay twice as much
     assert rep.revenue == rep.earned * 2 and rep.school == rep.earned
     assert rep.planned == 250
@@ -105,13 +105,14 @@ def test_write_month(env):
     assert g.value(TAB, f"W{anna}") is None
     # late cancellation by the student on 12 November (AA) — written as normal hours
     assert g.value(TAB, f"AA{anna}") == 1 and not g.cell(TAB, f"AA{anna}").get("italic")
-    # pair on 4 November (L = group column of day 4), Влада absent
-    assert g.value(TAB, f"L{darina}") == 1.5
+    # pair on 4 November, the other child absent: came alone → the individual column of day 4 (K), not L
+    assert g.value(TAB, f"K{darina}") == 1.5 and g.value(TAB, f"L{darina}") is None
     vlada = find_row(g, "Коваль Влада")
     assert g.value(TAB, f"L{vlada}") is None
     # plan: Анна individual = 3 lessons minus the cancelled one = 2; Влада — 1.5 in the plan (from the calendar)
     assert g.value(TAB, f"C{anna}") == 3
     assert g.value(TAB, f"D{vlada}") == 1.5
+    assert g.value(TAB, f"D{darina}") == 1.5 and g.value(TAB, f"C{darina}") is None   # the plan was a pair
     # trial on 6 November → the «Пробне» row, individual column of day 6 = O
     assert g.value(TAB, f"O{trial}") == 1
     # total formulas in the new row are in place

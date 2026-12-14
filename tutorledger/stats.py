@@ -372,13 +372,13 @@ def teacher_grid(lessons: list[Lesson], year: int, month: int, today: date) -> d
                 continue
             c = cells.setdefault((m.child_id, l.day.day), {"h": 0.0, "kinds": set(), "planned": True, "late": False, "items": []})
             c["h"] += m.hours
-            c["kinds"].add("grp" if l.is_group else "ind")
+            c["kinds"].add("grp" if l.paid_as_group else "ind")
             if not l.planned:
                 c["planned"] = False
             late = l.late_paid or (l.status == "done" and m.absent_late)
             c["late"] = c["late"] or late
             state = ("пізнє скасування, оплачується" if late else "заплановано" if l.planned else "проведено")
-            c["items"].append(f"{l.start:%H:%M} · {'група' if l.is_group else 'інд.'} · {fmt_hours(m.hours)} год · {state}")
+            c["items"].append(f"{l.start:%H:%M} · {'група' if l.paid_as_group else 'інд.'} · {fmt_hours(m.hours)} год · {state}")
     days = []
     for d in range(1, ndays + 1):
         dd = date(year, month, d)

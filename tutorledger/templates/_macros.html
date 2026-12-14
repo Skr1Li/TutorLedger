@@ -34,7 +34,7 @@
     </details>
     {% endif %}
     <div class="state">
-      {% if l.status == 'done' %}<span class="chip ok">{{ icon('check') }}Проведено</span>
+      {% if l.status == 'done' %}<span class="chip ok">{{ icon('check') }}Проведено</span>{% if l.alone %} <span class="chip" title="Прийшла одна дитина — урок рахується як індивідуальний">як інд.</span>{% endif %}
       {% elif l.late_paid %}<span class="chip warn">Пізнє скасування · {{ CANCELLED_BY.get(l.cancelled_by, '') }} · оплачується</span>
       {% elif l.status == 'cancelled' %}<span class="chip bad">Скасовано · {{ CANCELLED_BY.get(l.cancelled_by, '') }}{% if l.late %}, пізно{% endif %}</span>
       {% elif l.end < now %}<span class="chip warn">Не позначено</span>

@@ -518,12 +518,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # --- lessons without the calendar, handing lessons and children over (lessons.py) ----------------------
     def _journal_kids(conn: sqlite3.Connection, uid: int) -> list[sqlite3.Row]:
         """The journal's children for the «+ Урок» form: the ones in a visible title or linked to a school student
-        (not the people of a hidden non-lesson title)."""
-        return conn.execute(
-            """SELECT c.id, c.name, c.full_name, c.grade FROM children c WHERE c.user_id=? AND (c.student_id IS NOT NULL
-                 OR EXISTS (SELECT 1 FROM title_members tm JOIN titles t ON t.id=tm.title_id
-                            WHERE tm.child_id=c.id AND t.hidden=0))
-               ORDER BY c.name COLLATE NOCASE""", (uid,)).fetchall()
+        (not the people of a hidden non-lesson title, not the ones taken off «Учні» into the archive), in the
+        Ukrainian alphabet."""
+        rows = conn.execute(
+            """SELECT c.id, c.name, c.full_name, c.grade FROM children c WHERE c.user_id=? AND c.archived=''
+                 AND (c.student_id IS NOT NULL OR EXISTS (SELECT 1 FROM title_members tm JOIN titles t ON t.id=tm.title_id
+                            WHERE tm.child_id=c.id AND t.hidden=0))""", (uid,)).fetchall()
+        return sorted(rows, key=lambda r: _uk_key(r["name"]))
 
     def _other_teachers(conn: sqlite3.Connection, uid: int) -> list[sqlite3.Row]:
         return conn.execute("SELECT * FROM users WHERE id<>? AND (role='tutor' OR calendar_id IS NOT NULL) "

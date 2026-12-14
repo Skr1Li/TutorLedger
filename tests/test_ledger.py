@@ -55,6 +55,42 @@ def test_child_can_leave_a_group_early(conn):
     assert [m.hours for m in ls["g2"].members] == [1.5, 1]
 
 
+def test_one_child_left_in_a_group_is_individual(conn):
+    # only one child came and nobody else is paid → the lesson is individual for them (owner, 2026-12-14):
+    # the teacher's individual rate, the individual parent price, the individual column
+    user = sync(conn, [ev("p1", "Олег та Марко", 3, 18, 90), ev("g1", "Аня, Петро та Ліза", 4, 18, 90)])
+    ids = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM children")}
+    save_mark(conn, user["id"], "p1", status="done", absent_child_ids=[ids["Марко"]])
+    save_mark(conn, user["id"], "g1", status="done", absent_child_ids=[ids["Петро"], ids["Ліза"]])
+    ls = lessons(conn, user)
+    p1, g1 = ls["p1"], ls["g1"]
+    assert p1.alone and not p1.paid_as_group and p1.is_group and p1.kind == "інд"
+    assert p1.amount == 1.5 * 250 and p1.parent_amount == 1.5 * 500
+    assert g1.alone and g1.amount == 1.5 * 250
+    by = {c.name: c for c in month_report(list(ls.values()), 2026, 11).children}
+    assert by["Олег"].hours_ind == 1.5 and by["Олег"].hours_grp == 0
+    assert by["Аня"].amount == 1.5 * 250 and "Петро" not in by
+
+
+def test_late_cancel_or_nobody_present_keeps_the_group_rate(conn):
+    user = sync(conn, [ev("p1", "Олег та Марко", 3, 18, 90), ev("p2", "Аня та Петро", 4, 18, 90),
+                       ev("p3", "Ліза та Тарас", 5, 18, 90), ev("p4", "Ніна та Ігор", 6, 18, 90)])
+    ids = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM children")}
+    # the other child cancelled late (paid) — still a pair: the family who came pays no more because of it
+    save_mark(conn, user["id"], "p1", status="done", absent_child_ids=[ids["Марко"]], late_child_ids=[ids["Марко"]])
+    # nobody came, one of them cancelled late — not «one child left»
+    save_mark(conn, user["id"], "p2", status="done", absent_child_ids=[ids["Аня"], ids["Петро"]],
+              late_child_ids=[ids["Аня"]])
+    # an admin price on the title still wins
+    conn.execute("UPDATE titles SET price=400 WHERE title='Ніна та Ігор'")
+    save_mark(conn, user["id"], "p4", status="done", absent_child_ids=[ids["Ігор"]])
+    ls = lessons(conn, user)
+    assert not ls["p1"].alone and ls["p1"].amount == 2 * 1.5 * 150 and ls["p1"].kind == "груп"
+    assert not ls["p2"].alone and ls["p2"].amount == 1.5 * 150
+    assert not ls["p3"].alone and ls["p3"].kind == "груп" and ls["p3"].rate == 150   # not marked yet
+    assert ls["p4"].alone and ls["p4"].amount == 1.5 * 400
+
+
 def test_previous_lesson_shows_each_childs_report(conn):
     from tutorledger.ledger import attach_previous, merge_children
     user = sync(conn, [ev("g1", "Олег та Марко", 3, 18, 90), ev("g2", "Олег та Марко", 10, 18, 90)])
