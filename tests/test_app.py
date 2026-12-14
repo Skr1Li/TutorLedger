@@ -41,7 +41,7 @@ def client(tmp_path):
                  "VALUES ('t@example.com','Людмила','cal1', datetime('now'))")
     conn.execute("INSERT INTO allowlist(email) VALUES ('t@example.com')")
     g = FakeSheets()
-    g.event_list = [ev("e1", "Анна 8 клас", 3, 15), ev("e2", "Дарина та Влада", 4, 16, 90),
+    g.event_list = [ev("e1", "Анна 8 клас", 3, 15), ev("e2", "Ярина та Орися", 4, 16, 90),
                     ev("e3", "Ірина (1,5 год)", 5, 17)]
     tutor = conn.execute("SELECT * FROM users WHERE id=2").fetchone()
     sync_calendar(conn, tutor, g, date(2026, 11, 28))
@@ -64,7 +64,7 @@ def test_pages_render(client):
         r = client.get(url)
         assert r.status_code == 200, url
     week = client.get("/?d=2026-11-03").text
-    assert "Анна 8 клас" in week and "Дарина та Влада" in week
+    assert "Анна 8 клас" in week and "Ярина та Орися" in week
     assert client.get("/admin").status_code == 403
 
 
@@ -80,9 +80,9 @@ def test_mark_and_month(client):
     page = client.get("/month?y=2026&m=11").text
     assert "інд. (з групи «" in page and "Скопіювати" in page and "Завантажити CSV" not in page
     data = json.loads(page.split('id="month-data">')[1].split("</script>")[0])
-    darina = [r for r in data["rows"] if r["name"] == "Дарина"]
-    assert len(darina) == 1 and darina[0].pop("kind").startswith("інд. (з групи «")
-    assert darina == [{"child": 2, "name": "Дарина", "grade": "", "dates": [4], "late": [], "hours": 1.5, "amount": 375}]
+    yaryna = [r for r in data["rows"] if r["name"] == "Ярина"]
+    assert len(yaryna) == 1 and yaryna[0].pop("kind").startswith("інд. (з групи «")
+    assert yaryna == [{"child": 2, "name": "Ярина", "grade": "", "dates": [4], "late": [], "hours": 1.5, "amount": 375}]
 
 
 def test_solo_lesson_shows_as_individual(client):
@@ -124,7 +124,7 @@ def test_admin_can_edit_teacher_journal(client):
     assert "Ви редагуєте як адміністратор" in client.get("/?d=2026-11-03").text
     r = client.post("/api/mark", json={"event_id": "e1", "status": "done"})
     assert r.status_code == 200                       # an admin can mark lessons in a teacher's journal
-    r = client.post("/api/child/2", json={"full_name": "Петренко Дарина Олегівна"})
+    r = client.post("/api/child/2", json={"full_name": "Петренко Ярина Олегівна"})
     assert r.status_code == 200
     r = client.post("/admin", data={"action": "allow", "email": "new@gmail.com", "role": "tutor",
                                     "back": "/admin/access"}, follow_redirects=False)
@@ -142,11 +142,11 @@ def test_lesson_fields_and_late_cancel(client):
                                        "topic": "Рівняння", "homework": "№ 12–15", "next_plan": "Системи"})
     assert r.status_code == 200, r.text
     month = client.get("/month?y=2026&m=11").text
-    assert "пізні скасування" in month           # Влада cancelled late — paid
+    assert "пізні скасування" in month           # Орися cancelled late — paid
     r = client.post("/api/mark", json={"event_id": "e1", "status": "cancelled", "cancelled_by": "parents", "late": True})
     assert r.status_code == 200
     assert "оплачується" in client.get("/?d=2026-11-03").text
-    child = client.get("/students/child/2").text   # Дарина
+    child = client.get("/students/child/2").text   # Ярина
     assert "№ 12–15" in child and "Системи" in child
 
 
@@ -225,7 +225,7 @@ def test_match_page(client, tmp_path):
     conn = connect(tmp_path / "tutorledger.sqlite3")
     conn.execute("UPDATE users SET sheet_id='s1' WHERE id=2")
     conn.executemany("INSERT INTO sheet_roster(user_id, pib, grade) VALUES (2,?,?)",
-                     [("Демченко Анна Петрівна", "8"), ("Шевченко Ірина Василівна", "11"), ("Петренко Дарина Олегівна", "9")])
+                     [("Демченко Анна Петрівна", "8"), ("Шевченко Ірина Василівна", "11"), ("Петренко Ярина Олегівна", "9")])
     conn.close()
     page = client.get("/students/match").text
     assert "Демченко Анна Петрівна" in page and "немає рядка" in page
@@ -234,11 +234,11 @@ def test_match_page(client, tmp_path):
     page = client.get("/students/match").text
     assert "Підібрано" in page
     assert "Підібрано" not in client.get("/students/match").text   # shown once
-    assert "авто — перевірте" in page                     # Анна 8 клас, Ірина, Дарина
-    r = client.post("/students/match", data={"action": "save", "pib_3": "", "pibx_3": "Коваль Влада Ігорівна", "grade_3": "9"},
+    assert "авто — перевірте" in page                     # Анна 8 клас, Ірина, Ярина
+    r = client.post("/students/match", data={"action": "save", "pib_3": "", "pibx_3": "Коваль Орися Ігорівна", "grade_3": "9"},
                     follow_redirects=False)
     assert r.status_code == 303
-    assert "Коваль Влада Ігорівна (вписано вручну)" in client.get("/students/match").text
+    assert "Коваль Орися Ігорівна (вписано вручну)" in client.get("/students/match").text
 
 
 def test_admin_marks_keep_teacher_notes(client):
@@ -291,16 +291,16 @@ def test_children_count_ignores_non_lessons(client, tmp_path, monkeypatch):
     monkeypatch.setattr(jobs, "kyiv_now", lambda: datetime(2026, 11, 28, 12, 0, tzinfo=KYIV))
     conn = connect(tmp_path / "tutorledger.sqlite3")
     g = FakeSheets()
-    g.event_list = [ev("e1", "Анна 8 клас", 3, 15), ev("e2", "Дарина та Влада", 4, 16, 90),
+    g.event_list = [ev("e1", "Анна 8 клас", 3, 15), ev("e2", "Ярина та Орися", 4, 16, 90),
                     ev("e3", "Ірина (1,5 год)", 5, 17), ev("x1", "Манікюр", 6, 12), ev("x2", "Екзамен", 7, 10)]
     sync_calendar(conn, conn.execute("SELECT * FROM users WHERE id=2").fetchone(), g, date(2026, 11, 28))
     conn.execute("UPDATE children SET full_name='Демченко Анна Петрівна' WHERE name='Анна 8 клас'")
     conn.execute("UPDATE users SET sheet_id='s1' WHERE id=2")
     conn.execute("INSERT INTO sheet_roster(user_id, pib, grade) VALUES (2, 'Шевченко Ірина Василівна', '11')")
     conn.close()
-    client.post("/api/mark", json={"event_id": "e2", "status": "done"})    # Дарина and Влада — done
+    client.post("/api/mark", json={"event_id": "e2", "status": "done"})    # Ярина and Орися — done
     page = client.get("/students/titles").text
-    assert "3 дитини" in page and "3 назви" in page    # students: Анна, Дарина, Влада; not matched: Ірина, Манікюр, Екзамен
+    assert "3 дитини" in page and "3 назви" in page    # students: Анна, Ярина, Орися; not matched: Ірина, Манікюр, Екзамен
     match = client.get("/students/match").text
     assert "Схоже, не уроки" in match and "Манікюр" in match
     import re
@@ -434,12 +434,12 @@ def test_admin_load_page_and_teacher_grid(client, tmp_path):
     g = teacher_grid(load_lessons(conn, tutor, start, end), 2026, 11, date(2026, 11, 4))
     cells = {r["name"]: [c for c in r["cells"] if c] for r in g["rows"]}
     assert cells["Анна 8 клас"][0]["cls"] == "ind done" and cells["Анна 8 клас"][0]["label"] == "1"
-    assert "grp" in cells["Дарина"][0]["cls"] and "late" in cells["Дарина"][0]["cls"]   # late cancellation by the family — paid
+    assert "grp" in cells["Ярина"][0]["cls"] and "late" in cells["Ярина"][0]["cls"]   # late cancellation by the family — paid
     assert "planned" in cells["Ірина"][0]["cls"] and cells["Ірина"][0]["label"] == "1,5"
     assert g["day_total"][2] == "1" and g["days"][3]["today"]
     # what the parents pay: rate / (1 − share) per hour per child; default 250/150 with a 50% share → 500/300
     rows = {r["name"]: r for r in g["rows"]}
-    assert rows["Анна 8 клас"]["parent_amount"] == 500 and rows["Дарина"]["parent_amount"] == 450
+    assert rows["Анна 8 клас"]["parent_amount"] == 500 and rows["Ярина"]["parent_amount"] == 450
     assert rows["Ірина"]["parent_amount"] == 0 and rows["Ірина"]["parent_planned"] == 750
     assert g["revenue"] == 1400 and g["school"] == 700 and g["revenue_planned"] == 750
     assert "Батьки, грн" not in client.get("/month?y=2026&m=11").text      # teachers never see parent sums
@@ -551,11 +551,11 @@ def test_students_page_sends_merge_lists_once_and_gzipped(client):
     for sel in re.findall(r'<select class="grow" data-c?merge [^>]*>(.*?)</select>', page, flags=re.S):
         assert sel.count("<option") == 1
     titles = re.search(r'<template id="merge-titles">(.*?)</template>', page, flags=re.S).group(1)
-    assert titles.count("<option") == 3          # Анна 8 клас, Дарина та Влада, Ірина
+    assert titles.count("<option") == 3          # Анна 8 клас, Ярина та Орися, Ірина
 
 
 def test_group_lesson_reports_per_child(client):
-    # Дарина (2) and Влада (3) in one group: each gets their own report
+    # Ярина (2) and Орися (3) in one group: each gets their own report
     r = client.post("/api/mark", json={"event_id": "e2", "status": "done", "absent": [], "topic": "Рівняння",
                                        "reports": {"2": "Усі задачі правильно", "3": "Плутає знаки"}})
     assert r.status_code == 200, r.text
@@ -630,7 +630,7 @@ def test_students_page_sends_children_for_the_picker_once(client):
             re.search(r'<script[^>]* id="children-data">(.*?)</script>', page).group(1))}
     assert picker() == {}                       # calendar names alone are not students yet
     client.post("/api/mark", json={"event_id": "e2", "status": "done"})
-    assert picker()["Влада"]["who"] == "без ПІБ"   # had a lesson — a real student, not identified yet
+    assert picker()["Орися"]["who"] == "без ПІБ"   # had a lesson — a real student, not identified yet
     client.post("/api/child/1", json={"full_name": "Демченко Анна Петрівна"})
     anna = picker()["Демченко Анна Петрівна"]
     assert anna["v"].startswith("s:") and anna["full"] == "Анна 8 клас"
@@ -665,7 +665,7 @@ def test_child_page_upcoming_history_by_month_and_show_more(client, monkeypatch)
 
 
 def test_day_header_shows_hours_then_lessons(client):
-    # 4 Nov: Дарина та Влада, 1.5 h; 3 Nov: Анна, 1 h — cancelled lessons are not counted, only mentioned
+    # 4 Nov: Ярина та Орися, 1.5 h; 3 Nov: Анна, 1 h — cancelled lessons are not counted, only mentioned
     assert re.search(r"1,5 год, 1 ур\.</span>", client.get("/?d=2026-11-04").text)
     client.post("/api/mark", json={"event_id": "e1", "status": "cancelled", "cancelled_by": "tutor"})
     assert re.search(r"0 год, 0 ур\. · 1 скас\.</span>", client.get("/?d=2026-11-03").text)
@@ -749,7 +749,7 @@ def test_teacher_with_one_subject_sees_no_subject_controls(client):
 def test_contacts_in_profile_schedule_and_admin_grid(client, tmp_path):
     conn = connect(tmp_path / "tutorledger.sqlite3")
     ids = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM children")}
-    anna, daryna = ids["Анна 8 клас"], ids["Дарина"]
+    anna, yaryna = ids["Анна 8 клас"], ids["Ярина"]
     r = client.post(f"/api/child/{anna}", json={"contacts": [
         {"who": "Мама", "name": "Олена", "phone": "050 000 00 02", "viber": "050 000 00 02", "evil": "x"},
         {"who": "Учень", "telegram": "@anna_demo", "other": "javascript:alert(1)"},
@@ -763,11 +763,11 @@ def test_contacts_in_profile_schedule_and_admin_grid(client, tmp_path):
     assert "Інше посилання: javascript:alert(1)" in page            # kept as text, never as a link
     assert page.index("Учень") < page.index("Мама · Олена")       # the child's own contact first
     assert 'data-ct="telegram" value="@anna_demo"' in page and 'id="contact-new"' in page
-    assert "Контакти не вказано" in client.get(f"/students/child/{daryna}").text
+    assert "Контакти не вказано" in client.get(f"/students/child/{yaryna}").text
     # schedule: the card has the button, the contacts are on the page once
     week = client.get("/?d=2026-11-03").text
     assert f'data-contact="{anna}"' in week and week.count(f'id="ct-{anna}"') == 1
-    assert f'id="ct-{daryna}"' not in week and 'id="contact-sheet"' in week
+    assert f'id="ct-{yaryna}"' not in week and 'id="contact-sheet"' in week
     # admin grid: an icon next to the child's name
     client.post("/api/mark", json={"event_id": "e1", "status": "done"})
     login_as(client, 1)

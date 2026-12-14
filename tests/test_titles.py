@@ -6,7 +6,7 @@ def test_individual():
 
 
 def test_pair_and_group():
-    assert [m.name for m in parse_title("Дарина та Влада")] == ["Дарина", "Влада"]
+    assert [m.name for m in parse_title("Ярина та Орися")] == ["Ярина", "Орися"]
     assert [m.name for m in parse_title("Давід, Поліна та Богдан")] == ["Давід", "Поліна", "Богдан"]
     assert [m.name for m in parse_title("Олег і Марко")] == ["Олег", "Марко"]
 

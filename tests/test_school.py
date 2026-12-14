@@ -113,8 +113,8 @@ def test_admin_merges_duplicates_from_two_teachers(client):
 
 def test_merge_joins_one_teachers_two_children(client):
     conn = db(client)
-    s1 = school.link(conn, 3, create=True)        # Влада
-    s2 = school.link(conn, 2, create=True)        # Дарина — say the admin knows they are the same child
+    s1 = school.link(conn, 3, create=True)        # Орися
+    s2 = school.link(conn, 2, create=True)        # Ярина — say the admin knows they are the same child
     school.merge(conn, s1, s2)
     left = conn.execute("SELECT id FROM children WHERE user_id=2 AND student_id=?", (s1,)).fetchall()
     assert len(left) == 1                          # one teacher, one child for the student

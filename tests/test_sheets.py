@@ -31,7 +31,7 @@ def env(tmp_path):
     g = FakeSheets()
     g.event_list = [
         ev("e1", "Анна 8 клас", 3, 15),                      # individual, done
-        ev("e2", "Дарина та Влада", 4, 16, 90),              # pair 1.5 h, Влада absent
+        ev("e2", "Ярина та Орися", 4, 16, 90),              # pair 1.5 h, Орися absent
         ev("e3", "Анна 8 клас", 20, 15),                     # individual, planned
         ev("e4", "Ірина (1,5 год)", 5, 17),                  # event is 1 h, count 1.5
         ev("e5", "Анна 8 клас", 10, 15),                     # cancelled late by the teacher — not paid
@@ -41,12 +41,12 @@ def env(tmp_path):
     user = conn.execute("SELECT * FROM users").fetchone()
     sync_calendar(conn, user, g, date(2026, 11, 28))
     children = {r["name"]: r["id"] for r in conn.execute("SELECT * FROM children")}
-    for name, pib, grade in [("Анна 8 клас", "Демченко Анна Петрівна", "8"), ("Дарина", "Петренко Дарина", "9"),
-                             ("Влада", "Коваль Влада", "9"), ("Ірина", "Шевченко Ірина", "11"),
+    for name, pib, grade in [("Анна 8 клас", "Демченко Анна Петрівна", "8"), ("Ярина", "Петренко Ярина", "9"),
+                             ("Орися", "Коваль Орися", "9"), ("Ірина", "Шевченко Ірина", "11"),
                              ("Максим", "Бондар Максим", "7")]:
         conn.execute("UPDATE children SET full_name=?, grade=? WHERE id=?", (pib, grade, children[name]))
     save_mark(conn, user["id"], "e1", status="done", topic="Дроби")
-    save_mark(conn, user["id"], "e2", status="done", absent_child_ids=[children["Влада"]])
+    save_mark(conn, user["id"], "e2", status="done", absent_child_ids=[children["Орися"]])
     save_mark(conn, user["id"], "e4", status="done")
     save_mark(conn, user["id"], "e5", status="cancelled", cancelled_by="tutor", late=True)
     save_mark(conn, user["id"], "e7", status="cancelled", cancelled_by="student", late=True)
@@ -70,8 +70,8 @@ def test_pay_rules(env):
     assert by["Анна 8 клас"].amount == 500          # done + late cancellation by the student
     assert by["Анна 8 клас"].late_dates == [date(2026, 11, 12)]
     assert by["Анна 8 клас"].planned_amount == 250  # 20 November is not marked yet
-    assert by["Дарина"].amount == 1.5 * 250        # the other child absent: came alone → individual
-    assert "Влада" not in by                       # absent → not paid
+    assert by["Ярина"].amount == 1.5 * 250        # the other child absent: came alone → individual
+    assert "Орися" not in by                       # absent → not paid
     assert by["Ірина"].hours_ind == 1.5 and by["Ірина"].amount == 375
     assert rep.earned == 250 + 250 + 375 + 375 + 250      # + trial, individual, 1 h
     # school share 50% → parents pay twice as much
@@ -91,11 +91,11 @@ def test_write_month(env):
     user, ls = lessons(conn)
     rep = sync_month(conn, g, user, "sheet123", ls, 2026, 11)
     assert not rep.created_tab
-    assert sorted(rep.inserted) == ["Коваль Влада", "Петренко Дарина", "Шевченко Ірина"]
+    assert sorted(rep.inserted) == ["Коваль Орися", "Петренко Ярина", "Шевченко Ірина"]
     anna = find_row(g, "Демченко Анна Петрівна")
-    darina = find_row(g, "Петренко Дарина")
+    yaryna = find_row(g, "Петренко Ярина")
     trial = find_row(g, "Пробне")
-    assert trial > darina > 2  # new ones added before «Пробне»
+    assert trial > yaryna > 2  # new ones added before «Пробне»
     # 3 November: the individual column of day 3 = I
     assert g.value(TAB, f"I{anna}") == 1
     # 20 November planned: day 20 → AK + 4*2 = AS; blue italics
@@ -106,17 +106,17 @@ def test_write_month(env):
     # late cancellation by the student on 12 November (AA) — written as normal hours
     assert g.value(TAB, f"AA{anna}") == 1 and not g.cell(TAB, f"AA{anna}").get("italic")
     # pair on 4 November, the other child absent: came alone → the individual column of day 4 (K), not L
-    assert g.value(TAB, f"K{darina}") == 1.5 and g.value(TAB, f"L{darina}") is None
-    vlada = find_row(g, "Коваль Влада")
-    assert g.value(TAB, f"L{vlada}") is None
-    # plan: Анна individual = 3 lessons minus the cancelled one = 2; Влада — 1.5 in the plan (from the calendar)
+    assert g.value(TAB, f"K{yaryna}") == 1.5 and g.value(TAB, f"L{yaryna}") is None
+    orysia = find_row(g, "Коваль Орися")
+    assert g.value(TAB, f"L{orysia}") is None
+    # plan: Анна individual = 3 lessons minus the cancelled one = 2; Орися — 1.5 in the plan (from the calendar)
     assert g.value(TAB, f"C{anna}") == 3
-    assert g.value(TAB, f"D{vlada}") == 1.5
-    assert g.value(TAB, f"D{darina}") == 1.5 and g.value(TAB, f"C{darina}") is None   # the plan was a pair
+    assert g.value(TAB, f"D{orysia}") == 1.5
+    assert g.value(TAB, f"D{yaryna}") == 1.5 and g.value(TAB, f"C{yaryna}") is None   # the plan was a pair
     # trial on 6 November → the «Пробне» row, individual column of day 6 = O
     assert g.value(TAB, f"O{trial}") == 1
     # total formulas in the new row are in place
-    assert g.cell(TAB, f"BQ{darina}").get("f")
+    assert g.cell(TAB, f"BQ{yaryna}").get("f")
     assert not rep.conflicts
 
 
@@ -127,13 +127,13 @@ def test_manual_values_are_kept_and_rows_can_move(env):
     anna = find_row(g, "Демченко Анна Петрівна")
     g.set(TAB, f"I{anna}", 2)          # typed in by a person
     g.set(TAB, f"C{anna}", 10)         # manual plan
-    # Move Анна's row elsewhere: swap it with Дарина's
-    darina = find_row(g, "Петренко Дарина")
+    # Move Анна's row elsewhere: swap it with Ярина's
+    yaryna = find_row(g, "Петренко Ярина")
     cells = g.tab(TAB)["cells"]
     for c in range(0, 72):
-        a, d = cells.pop((anna - 1, c), None), cells.pop((darina - 1, c), None)
+        a, d = cells.pop((anna - 1, c), None), cells.pop((yaryna - 1, c), None)
         if a is not None:
-            cells[(darina - 1, c)] = a
+            cells[(yaryna - 1, c)] = a
         if d is not None:
             cells[(anna - 1, c)] = d
     # The lesson on the 20th is done
@@ -141,7 +141,7 @@ def test_manual_values_are_kept_and_rows_can_move(env):
     user, ls = lessons(conn)
     rep = sync_month(conn, g, user, "sheet123", ls, 2026, 11)
     new_anna = find_row(g, "Демченко Анна Петрівна")
-    assert new_anna == darina
+    assert new_anna == yaryna
     assert g.value(TAB, f"I{new_anna}") == 2        # the manual value was not touched
     assert g.value(TAB, f"C{new_anna}") == 10       # the manual plan was not touched
     assert g.value(TAB, f"AS{new_anna}") == 1 and not g.cell(TAB, f"AS{new_anna}")["italic"]
@@ -175,11 +175,11 @@ def test_new_month_tab_is_copy(env):
     assert serial_to_date(g.value(dec, "E2")) == date(2026, 12, 1)
     assert serial_to_date(g.value(dec, "BO2")) == date(2026, 12, 31)
     # November numbers cleared, students kept
-    darina = None
+    yaryna = None
     for (r, c), cell in g.tab(dec)["cells"].items():
-        if c == 0 and cell.get("v") == "Петренко Дарина":
-            darina = r + 1
-    assert darina and g.value(dec, f"L{darina}") is None
+        if c == 0 and cell.get("v") == "Петренко Ярина":
+            yaryna = r + 1
+    assert yaryna and g.value(dec, f"L{yaryna}") is None
     # 2 December, individual (G), planned
     anna = next(r + 1 for (r, c), cell in g.tab(dec)["cells"].items() if c == 0 and cell.get("v") == "Демченко Анна Петрівна")
     assert g.value(dec, f"G{anna}") == 1 and g.cell(dec, f"G{anna}")["italic"]
