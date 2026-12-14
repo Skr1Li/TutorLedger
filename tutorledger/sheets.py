@@ -228,7 +228,8 @@ def build_desired(lessons: list[Lesson], year: int, month: int, *, planned: bool
             continue
         if lesson.status == "cancelled" and not lesson.late_paid:
             continue  # cancelled lessons are not written; a late cancellation by the family counts as normal hours
-        kind = "g" if lesson.is_group else "i"
+        plan_kind = "g" if lesson.is_group else "i"         # the plan: what was scheduled
+        kind = "g" if lesson.paid_as_group else "i"         # day cells: how it was paid (one child came → "i")
         paid = {m.child_id for m in lesson.paid_members()}
         for m in lesson.members:
             if not m.full_name.strip():
@@ -238,8 +239,8 @@ def build_desired(lessons: list[Lesson], year: int, month: int, *, planned: bool
             d.names.setdefault(key, (m.full_name.strip(), m.grade.strip()))
             row_key = TRIAL_KEY if lesson.trial else key
             if not lesson.trial:
-                d.values[(key, f"plan_{kind}")] += m.hours
-                d.planned.setdefault((key, f"plan_{kind}"), False)
+                d.values[(key, f"plan_{plan_kind}")] += m.hours
+                d.planned.setdefault((key, f"plan_{plan_kind}"), False)
             if m.child_id not in paid or (lesson.planned and not planned):
                 continue
             ck = (row_key, f"d{lesson.day.day}{kind}")

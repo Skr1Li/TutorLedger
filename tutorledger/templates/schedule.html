@@ -79,12 +79,19 @@
     <div class="quick-min" role="group" aria-label="Тривалість">
       {% for mm in (45, 60, 90) %}<button type="button" class="btn ghost small" data-minutes="{{ mm }}">{{ mm }} хв</button>{% endfor %}
     </div>
-    <p class="label">Діти</p>
-    {% if kids|length > 8 %}<input type="search" class="al-search" placeholder="Пошук" data-filter=".al-kid" aria-label="Пошук дитини">{% endif %}
-    <div class="al-kids">
-      {% for k in kids %}<label class="check al-kid" data-key="{{ (k.name ~ ' ' ~ k.full_name)|lower }}"><input type="checkbox" name="child" value="{{ k.id }}"> {{ k.name }}{% if k.full_name %} <span class="muted small">· {{ k.full_name }}</span>{% endif %}</label>
-      {% else %}<p class="muted small">У журналі ще немає дітей — впишіть нових нижче.</p>{% endfor %}
+    <p class="label" id="al-kids-label">Діти</p>
+    {% if kids %}
+    {#- one field that opens the list: 30+ children inline made the form very long (asked 2026-12-14) #}
+    <button type="button" class="al-toggle" data-al-toggle aria-expanded="false" aria-controls="al-list"
+      aria-describedby="al-kids-label"><span class="al-chosen muted">Виберіть дітей</span>{{ icon('updown') }}</button>
+    <div class="al-list" id="al-list" hidden>
+      {% if kids|length > 8 %}<input type="search" class="al-search" placeholder="Пошук" data-filter=".al-kid" aria-label="Пошук дитини">{% endif %}
+      <div class="al-kids">
+        {% for k in kids %}<label class="check al-kid" data-key="{{ (k.name ~ ' ' ~ k.full_name)|lower }}"><input type="checkbox" name="child" value="{{ k.id }}" data-name="{{ k.name }}"> {{ k.name }}{% if k.full_name %} <span class="muted small">· {{ k.full_name }}</span>{% endif %}</label>{% endfor %}
+      </div>
+      <button type="button" class="btn small" data-al-done>Готово</button>
     </div>
+    {% else %}<p class="muted small">У журналі ще немає дітей — впишіть нових нижче.</p>{% endif %}
     <label class="field">Нові діти<input name="new" maxlength="500" autocomplete="off" placeholder="Ім'я, кілька — через кому"></label>
     <label class="check"><input type="checkbox" name="weekly" value="1"> Повторювати щотижня до</label>
     <label class="field"><input type="date" name="until" aria-label="До якої дати повторювати"></label>
@@ -117,6 +124,7 @@
     <div id="attend-box" hidden>
       <p class="label">Присутність і звіти</p>
       <div id="attend"></div>
+      <p class="banner info small" id="solo-hint" hidden>Прийшла одна дитина — урок рахується як індивідуальний.</p>
       <p class="muted small">Відсутня дитина не оплачується; якщо вона скасувала пізно — оплачується.
         Звіт про дитину видно на її сторінці і в «Минулого разу» перед наступним уроком.</p>
     </div>

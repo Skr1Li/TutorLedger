@@ -226,8 +226,23 @@ class Lesson:
         return len(self.members) > 1
 
     @property
+    def alone(self) -> bool:
+        """A group lesson only one child came to, with nobody else paid (no late cancellations among the absent):
+        it is an individual lesson for that child — individual rate and parent price, the «Індив» column
+        (owner, 2026-12-14). Nobody present at all is not «alone»."""
+        if len(self.members) < 2 or self.status != "done":
+            return False
+        present = [m for m in self.members if not m.absent]
+        return len(present) == 1 and len(self.paid_members()) == 1
+
+    @property
+    def paid_as_group(self) -> bool:
+        """How the lesson is paid and written to the sheet; `is_group` stays what was scheduled."""
+        return self.is_group and not self.alone
+
+    @property
     def kind(self) -> str:
-        return "груп" if self.is_group else "інд"
+        return "груп" if self.paid_as_group else "інд"
 
     @property
     def duration_hours(self) -> float:
@@ -432,6 +447,8 @@ def load_lessons(
                 source=e["source"], series=e["series"] or "", origin=_teacher_name(conn, teacher_names, e["origin_user"]),
             )
         )
+        if canon["price"] is None and lessons[-1].alone:
+            lessons[-1].rate = float(mr.ind)   # one child came to a group lesson: paid as individual
     return lessons
 
 
@@ -565,10 +582,12 @@ class MonthPart:
     amount: float = 0.0
     planned_hours: float = 0.0
     trial: bool = False
+    from_group: str = ""       # individual because only this child came to the group lesson (Lesson.alone)
 
     @property
     def label(self) -> str:
-        base = f"група «{self.group}»" if self.group else "інд."
+        base = (f"група «{self.group}»" if self.group
+                else f"інд. (з групи «{self.from_group}»)" if self.from_group else "інд.")
         return base + (", пробне" if self.trial else "")
 
 
@@ -587,7 +606,7 @@ class ChildMonth:
     planned_amount: float = 0.0
     revenue: float = 0.0            # what the parents pay for confirmed lessons
     revenue_planned: float = 0.0
-    parts: dict[int, MonthPart] = field(default_factory=dict)   # title_id → part
+    parts: dict[tuple[int, bool], MonthPart] = field(default_factory=dict)   # (title_id, paid as group) → part
 
     def sorted_parts(self) -> list[MonthPart]:
         return sorted(self.parts.values(), key=lambda p: (bool(p.group), p.group.casefold()))
@@ -621,8 +640,9 @@ def month_report(lessons: list[Lesson], year: int, month: int) -> MonthReport:
         for m in lesson.paid_members():
             cm = rows.setdefault(m.child_id, ChildMonth(m.child_id, m.name, m.full_name, m.grade))
             part = cm.parts.setdefault(
-                lesson.title_id, MonthPart(lesson.title_id, lesson.display_title if lesson.is_group else "",
-                                           trial=lesson.trial))
+                (lesson.title_id, lesson.paid_as_group),
+                MonthPart(lesson.title_id, lesson.display_title if lesson.paid_as_group else "", trial=lesson.trial,
+                          from_group=lesson.display_title if lesson.alone else ""))
             money = round(m.hours * lesson.rate, 2)
             parent = round(m.hours * lesson.parent_rate, 2)
             if lesson.planned:
@@ -640,7 +660,7 @@ def month_report(lessons: list[Lesson], year: int, month: int) -> MonthReport:
                     dates.append(lesson.day)
             part.hours += m.hours
             part.amount += money
-            if lesson.is_group:
+            if lesson.paid_as_group:
                 cm.hours_grp += m.hours
             else:
                 cm.hours_ind += m.hours
@@ -668,7 +688,7 @@ def export_rows(lessons: list[Lesson], year: int, month: int) -> list[list]:
         paid = {m.child_id for m in lesson.paid_members()}
         for m in lesson.members:
             pib = m.full_name or m.name
-            plan[(pib, lesson.kind)] += m.hours
+            plan[(pib, "груп" if lesson.is_group else "інд")] += m.hours   # the plan is what was scheduled
             if m.child_id not in paid:
                 continue
             kind = lesson.kind + ("-заплан" if lesson.planned else "")

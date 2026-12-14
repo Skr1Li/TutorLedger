@@ -76,13 +76,26 @@ def test_mark_and_month(client):
     r = client.post("/api/mark", json={"event_id": "e1", "status": "cancelled", "cancelled_by": "tutor", "late": True})
     assert r.status_code == 200
     page = client.get("/month?y=2026&m=11").text
-    assert "225" in page  # Дарина 1.5 h × 150
+    assert "375" in page  # the second child absent: the first came alone → individual, 1.5 h × 250
     page = client.get("/month?y=2026&m=11").text
-    assert "група «Дарина та Влада»" in page and "Скопіювати" in page and "Завантажити CSV" not in page
+    assert "інд. (з групи «" in page and "Скопіювати" in page and "Завантажити CSV" not in page
     data = json.loads(page.split('id="month-data">')[1].split("</script>")[0])
     darina = [r for r in data["rows"] if r["name"] == "Дарина"]
-    assert darina == [{"child": 2, "name": "Дарина", "grade": "", "kind": "група «Дарина та Влада»", "dates": [4], "late": [],
-                       "hours": 1.5, "amount": 225}]
+    assert len(darina) == 1 and darina[0].pop("kind").startswith("інд. (з групи «")
+    assert darina == [{"child": 2, "name": "Дарина", "grade": "", "dates": [4], "late": [], "hours": 1.5, "amount": 375}]
+
+
+def test_solo_lesson_shows_as_individual(client):
+    # the second child of the pair absent: the first came alone — the card says so, the child page counts it as individual
+    assert client.post("/api/mark", json={"event_id": "e2", "status": "done", "absent": [3]}).status_code == 200
+    page = client.get("/?d=2026-11-04").text
+    assert "як інд." in page and 'id="solo-hint"' in page
+    child = client.get("/students/child/2?p=2026-11").text
+    assert "1,5 год · інд." in child and "1,5 год · група" not in child
+    # both came — a pair again
+    assert client.post("/api/mark", json={"event_id": "e2", "status": "done", "absent": []}).status_code == 200
+    assert "як інд." not in client.get("/?d=2026-11-04").text
+    assert "1,5 год · група" in client.get("/students/child/2?p=2026-11").text
 
 
 def test_students_edit(client):
