@@ -58,7 +58,8 @@ document.addEventListener("DOMContentLoaded", () => {
    inline handlers, so pages declare it with data- attributes and it is handled here:
    data-confirm    — on a form: ask before sending it;
    data-require    — on a form: send it only when this field has a value (e.g. a student is picked);
-   data-busy       — on a form: lock its button with this text while the page is being sent;
+   data-busy       — on a form: lock the pressed button with this text while the page is being sent, so a double
+                     click does not record a payment or a lesson twice;
    data-autosubmit — on a select: send its form as soon as the choice changes;
    data-filter     — on a search field: hide the rows (this selector) whose data-key does not contain the text;
    data-nav        — on a button: "back" or "reload".
@@ -72,8 +73,10 @@ document.addEventListener("submit", (ev) => {
     return;
   }
   if (form.dataset.busy) {
-    const btn = form.querySelector("button");
-    if (btn) { btn.disabled = true; btn.textContent = form.dataset.busy; }
+    // the pressed button, not the first one («Закрити», «45 хв»); after this event, because the browser collects the
+    // fields once it ends and would leave out a button that is already disabled
+    const btn = ev.submitter || form.querySelector('button:not([type="button"])');
+    if (btn) setTimeout(() => { btn.disabled = true; btn.textContent = form.dataset.busy; });
   }
 }, true);
 document.addEventListener("change", (ev) => {
@@ -286,7 +289,7 @@ if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
 }
 document.addEventListener("submit", (ev) => {
-  if (ev.target.action && ev.target.action.endsWith("/logout")) {
+  if (ev.target.getAttribute("action") === "/logout") {          // not .action: a field named «action» hides it
     try { localStorage.removeItem(QUEUE_KEY); } catch (e) { /* */ }
     if (window.caches) caches.keys().then((ks) => ks.forEach((k) => caches.delete(k)));
   }

@@ -104,3 +104,15 @@ def test_previous_lesson_shows_each_childs_report(conn):
     conn.execute("UPDATE child_reports SET child_id=? WHERE child_id=?", (dup, ids["Олег"]))
     merge_children(conn, user["id"], dup, ids["Олег"])
     assert conn.execute("SELECT report FROM child_reports WHERE child_id=?", (ids["Олег"],)).fetchone()[0] == "Дроби — добре"
+
+
+def test_merging_children_keeps_a_late_cancellation_paid(conn):
+    from tutorledger.ledger import merge_children
+    user = sync(conn, [ev("g1", "Тарас та Марко", 3, 18), ev("s1", "Олег", 4, 18)])
+    ids = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM children")}
+    save_mark(conn, user["id"], "g1", status="done", absent_child_ids=[ids["Тарас"]], late_child_ids=[ids["Тарас"]])
+    paid = lessons(conn, user)["g1"].amount
+    merge_children(conn, user["id"], ids["Тарас"], ids["Олег"])
+    after = lessons(conn, user)["g1"]
+    assert {m.name: m.absent_late for m in after.members} == {"Олег": True, "Марко": False}
+    assert after.amount == paid == 300                        # both children are paid, as before the merge

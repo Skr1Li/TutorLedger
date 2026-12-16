@@ -133,8 +133,8 @@ def merge_children(conn: sqlite3.Connection, user_id: int, source_id: int, targe
             (r["title_id"], target_id, r["hours"], r["position"]),
         )
     conn.execute(
-        "INSERT OR IGNORE INTO absences(user_id, event_id, child_id) "
-        "SELECT user_id, event_id, ? FROM absences WHERE child_id=?",
+        "INSERT OR IGNORE INTO absences(user_id, event_id, child_id, late) "
+        "SELECT user_id, event_id, ?, late FROM absences WHERE child_id=?",
         (target_id, source_id),
     )
     conn.execute(
