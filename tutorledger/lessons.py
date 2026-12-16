@@ -2,6 +2,8 @@
 
 - Manual lessons: a teacher (or an admin in a teacher's journal) adds a lesson — once, or weekly until a date — and
   picks the children: the teacher's own or new ones. Stored as events with source='manual', event_id 'm:…'.
+- Moving a manual lesson to another time, alone or with the later ones of its weekly series (asked 2026-12-16).
+  Overlaps with the teacher's other lessons are only a warning (`clashes`): two children at once may be on purpose.
 - Handing a lesson over (a substitute): the admin gives one unmarked lesson to another teacher. The lesson gets a
   copy in that teacher's journal (source='moved', event_id 'mv:…'), the original is hidden with removed=2, so the
   calendar sync keeps it hidden and moves the copy when the calendar moves the lesson. Pay goes to whoever has it.
@@ -21,7 +23,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from . import school
 from .config import KYIV
-from .ledger import ensure_title, find_or_create_child
+from .ledger import Lesson, ensure_title, find_or_create_child, load_lessons
 from .titles import is_trial, normalize, parse_title
 
 MAX_WEEKS = 26        # a weekly lesson is created at most half a year ahead
@@ -34,6 +36,10 @@ class LessonError(ValueError):
 
 def _utc(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _local(utc: str) -> datetime:
+    return datetime.fromisoformat(utc.replace("Z", "+00:00")).astimezone(KYIV)
 
 
 def title_for(names: list[str]) -> str:
@@ -98,6 +104,20 @@ def _names(conn: sqlite3.Connection, user_id: int, child_ids: list[int]) -> list
     return names
 
 
+def weekly(start: datetime, until: date | None) -> list[datetime]:
+    """The starts of a lesson repeated weekly up to `until` (None — once)."""
+    start = start.astimezone(KYIV)
+    days = [start.date()]
+    while until is not None and len(days) < MAX_WEEKS and days[-1] + timedelta(days=7) <= until:
+        days.append(days[-1] + timedelta(days=7))
+    return [_at(d, start) for d in days]
+
+
+def _at(day: date, clock: datetime) -> datetime:
+    """`day` at the wall-clock time of `clock`: it stays the same across the change to/from summer time."""
+    return datetime(day.year, day.month, day.day, clock.hour, clock.minute, tzinfo=KYIV)
+
+
 def add_lessons(conn: sqlite3.Connection, user_id: int, child_ids: list[int], new_names: list[str],
                 start: datetime, minutes: int, until: date | None, created_by: str) -> list[str]:
     """Adds a lesson (or a weekly one up to `until`) to `user_id`'s journal. Returns the new event ids."""
@@ -116,18 +136,12 @@ def add_lessons(conn: sqlite3.Connection, user_id: int, child_ids: list[int], ne
     if len(title) > 280:
         raise LessonError("Забагато дітей для одного уроку")
     ensure_title(conn, user_id, title)
-    start = start.astimezone(KYIV)
-    dates = [start]
-    if until is not None:
-        if until < start.date():
-            raise LessonError("Дата «до» раніша за перший урок")
-        while len(dates) < MAX_WEEKS and (dates[-1] + timedelta(days=7)).date() <= until:
-            dates.append(dates[-1] + timedelta(days=7))
-    series = secrets.token_hex(6) if len(dates) > 1 else None
+    if until is not None and until < start.astimezone(KYIV).date():
+        raise LessonError("Дата «до» раніша за перший урок")
+    starts = weekly(start, until)
+    series = secrets.token_hex(6) if len(starts) > 1 else None
     ids = []
-    for d in dates:
-        # the wall-clock time stays the same across the change to/from summer time
-        local = datetime(d.year, d.month, d.day, start.hour, start.minute, tzinfo=KYIV)
+    for local in starts:
         eid = "m:" + secrets.token_hex(8)
         conn.execute(
             """INSERT INTO events(user_id, event_id, title, start_utc, end_utc, source, series, created_by)
@@ -169,6 +183,59 @@ def delete_lesson(conn: sqlite3.Connection, user_id: int, event_id: str, followi
         conn.execute("UPDATE events SET removed=1 WHERE user_id=? AND event_id=?", (user_id, r["event_id"]))
         n += 1
     return n
+
+
+def moved_times(conn: sqlite3.Connection, user_id: int, event_id: str, start: datetime,
+                following: bool = False) -> list[tuple[str, datetime]]:
+    """(event_id, new start) for a manual lesson moved to `start`. With `following` the later lessons of its weekly
+    series move by as many days and get the same time; marked ones and ones handed to another teacher stay."""
+    e = _event(conn, user_id, event_id)
+    if e["source"] != "manual":
+        raise LessonError("Перенести можна лише урок, доданий у журналі; урок з календаря переносять у календарі")
+    if _marked(conn, user_id, event_id):
+        raise LessonError("Урок уже позначено — спершу зніміть позначку")
+    start = start.astimezone(KYIV)
+    out = [(event_id, start)]
+    if following and e["series"]:
+        shift = start.date() - _local(e["start_utc"]).date()
+        for r in conn.execute("""SELECT event_id, start_utc FROM events WHERE user_id=? AND series=? AND start_utc>?
+                                 AND removed=0 ORDER BY start_utc""", (user_id, e["series"], e["start_utc"])).fetchall():
+            if not _marked(conn, user_id, r["event_id"]):
+                out.append((r["event_id"], _at(_local(r["start_utc"]).date() + shift, start)))
+    return out
+
+
+def reschedule(conn: sqlite3.Connection, user_id: int, event_id: str, start: datetime, minutes: int,
+               following: bool = False) -> list[tuple[str, datetime]]:
+    """Moves a manual lesson (see `moved_times`). Returns the moved lessons with their new starts."""
+    if not 15 <= minutes <= MAX_MINUTES:
+        raise LessonError("Тривалість — від 15 хвилин до 6 годин")
+    times = moved_times(conn, user_id, event_id, start, following)
+    for eid, s in times:
+        conn.execute("UPDATE events SET start_utc=?, end_utc=? WHERE user_id=? AND event_id=?",
+                     (_utc(s), _utc(s + timedelta(minutes=minutes)), user_id, eid))
+    return times
+
+
+def clashes(conn: sqlite3.Connection, user: sqlite3.Row, starts: list[datetime], minutes: int,
+            ignore: set[str] = frozenset()) -> list[Lesson]:
+    """The teacher's lessons that overlap any of the new times. Cancelled lessons and the lessons being moved
+    themselves (`ignore`) take no time; lessons back to back do not overlap."""
+    if not starts:
+        return []
+    slots = [(s, s + timedelta(minutes=minutes)) for s in starts]
+    lessons = load_lessons(conn, user, min(starts).date() - timedelta(days=1), max(starts).date() + timedelta(days=2))
+    return [l for l in lessons if l.event_id not in ignore and l.status != "cancelled"
+            and any(l.start < b and a < l.end for a, b in slots)]
+
+
+def clash_text(found: list[Lesson]) -> str:
+    """«Накладка: 16.12 о 16:00 — Остап; …» or '' when there is none."""
+    if not found:
+        return ""
+    rest = len(found) - 3
+    return ("Накладка: " + "; ".join(f"{l.start:%d.%m} о {l.start:%H:%M} — {l.display_title}" for l in found[:3])
+            + (f" і ще {rest}" if rest > 0 else ""))
 
 
 def _members(conn: sqlite3.Connection, user_id: int, title: str) -> list[sqlite3.Row]:

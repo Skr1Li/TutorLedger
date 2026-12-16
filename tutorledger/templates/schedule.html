@@ -63,7 +63,7 @@
   {% if c.is_admin and all_teachers %}
   <form method="post" action="/admin/view" id="al-journal" hidden><input type="hidden" name="next" value="/?add=1"></form>
   {% endif %}
-  <form method="post" action="/lessons/add" data-busy="Додаю…">
+  <form method="post" action="/lessons/add" data-busy="Додаю…" data-clash>
     <h3>Новий урок</h3>
     {% if c.is_admin and all_teachers %}
     <label class="field">Журнал вчителя
@@ -79,6 +79,7 @@
     <div class="quick-min" role="group" aria-label="Тривалість">
       {% for mm in (45, 60, 90) %}<button type="button" class="btn ghost small" data-minutes="{{ mm }}">{{ mm }} хв</button>{% endfor %}
     </div>
+    <p class="banner warn small" data-clash-one role="status" hidden></p>
     <p class="label" id="al-kids-label">Діти</p>
     {% if kids %}
     {#- one field that opens the list: 30+ children inline made the form very long (asked 2026-12-14) #}
@@ -153,6 +154,20 @@
   </form>
   {% if c.can_edit %}
   <div id="lesson-manage" class="lesson-manage" hidden>
+    <details id="lm-when">
+      <summary>Перенести на інший час</summary>
+      <form method="post" action="/lessons/reschedule" data-clash>
+        <input type="hidden" name="event_id"><input type="hidden" name="next">
+        <label class="field">Дата<input type="date" name="date" required></label>
+        <label class="field">Час<input type="time" name="time" required step="300"></label>
+        <label class="field">Хвилин<input type="number" name="minutes" min="15" max="360" step="5" inputmode="numeric" class="num" required></label>
+        <p class="banner warn small" data-clash-one role="status" hidden></p>
+        <p class="banner warn small" data-clash-rest role="status" hidden></p>
+        <button class="btn small primary">Перенести урок</button>
+        <button class="btn small" name="following" value="1" id="lm-when-following">Перенести цей і наступні</button>
+        <p class="muted small" id="lm-when-hint">Наступні уроки серії зсунуться на стільки ж днів і отримають цей самий час. Позначені уроки не зміняться.</p>
+      </form>
+    </details>
     <form method="post" action="/lessons/delete" id="lm-delete" data-confirm="Видалити урок?">
       <input type="hidden" name="event_id"><input type="hidden" name="next">
       <button class="btn ghost small danger">Видалити урок</button>

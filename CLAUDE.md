@@ -237,10 +237,14 @@ title without lessons. Admin only: hand one unmarked lesson to another teacher (
 `origin_*`, original `removed=2`; sync keeps 2, copies follow the calendar's time, die with the original) and back;
 hand a child over from a date (`transfers`: solo lessons move now and after every sync, group lessons stay and are
 counted; the new teacher's child is linked to the same school student; history stays; `attention` skips it).
-Marked lessons are never moved or deleted. Sync's `existing` reads only source='calendar'. `/api/mark` refuses
-hidden lessons (removed 1/2 → 409; stale pages, offline queues). Giving one lesson back while its child is handed
-over is refused (it would bounce at the next sync); handing the child back stops the transfer the other way and
-returns its unmarked lessons from that date.
+Marked lessons are never moved or deleted.
+«Перенести на інший час» (2026-12-16; under the mark form, only manual unmarked lessons): one lesson or also the later
+ones of its series (`lessons.reschedule`: the same shift in days, the new wall-clock time, marked ones stay). Overlaps
+with the teacher's own lessons (`lessons.clashes`; cancelled ones take no time, back to back is fine) are only a warning,
+never a refusal: live under the fields of both forms (`data-clash` → `/api/lessons/clash`) and in the message after saving.
+Sync's `existing` reads only source='calendar'. `/api/mark` refuses hidden lessons (removed 1/2 → 409; stale pages,
+offline queues). Giving one lesson back while its child is handed over is refused (it would bounce at the next sync);
+handing the child back stops the transfer the other way and returns its unmarked lessons from that date.
 
 ## Teacher features
 Tabs (step 3 of the design review, 2026-12-09): Розклад · Учні · Оплата (/month, was «Місяць») · Адмін (admins

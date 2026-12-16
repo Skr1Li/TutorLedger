@@ -311,3 +311,93 @@ def test_add_lesson_children_fold_into_one_field(client):
     kid = int(re.search(r'name="child" value="(\d+)"', form).group(1))
     assert client.post(f"/api/child/{kid}", json={"archive": "deleted"}).status_code == 200
     assert f'name="child" value="{kid}"' not in client.get("/?add=1").text.split('id="add-lesson"')[1]
+
+
+def _series(client, until="2026-11-30", **extra):
+    """«Учень Д» on Mondays 18:30 from 9 November; returns the lessons in order."""
+    client.post("/lessons/add", data={"date": "2026-11-09", "time": "18:30", "new": "Учень Д", "weekly": "1",
+                                      "until": until, **extra})
+    return [e["event_id"] for e in sorted(events(db(client), 2).values(), key=lambda e: e["start_utc"])
+            if e["source"] == "manual"]
+
+
+def times(conn, ids):
+    ev_ = events(conn, 2)
+    return [ev_[i]["start_utc"] for i in ids]
+
+
+def test_moves_one_lesson_of_a_series(client):
+    conn = start(client)
+    ids = _series(client)
+    r = client.post("/lessons/reschedule", data={"event_id": ids[0], "date": "2026-11-10", "time": "12:00", "minutes": "90",
+                                                 "next": "/"}, follow_redirects=False)
+    assert r.headers["location"] == "/?d=2026-11-10"
+    assert "Урок перенесено: Вт, 10.11 о 12:00" in client.get("/?d=2026-11-10").text
+    assert times(conn, ids) == ["2026-11-10T10:00:00Z", "2026-11-16T16:30:00Z", "2026-11-23T16:30:00Z", "2026-11-30T16:30:00Z"]
+    assert events(conn, 2)[ids[0]]["end_utc"] == "2026-11-10T11:30:00Z"
+    resync(conn, 2, CAL)                                     # the calendar sync leaves the new time alone
+    assert times(conn, ids)[0] == "2026-11-10T10:00:00Z"
+
+
+def test_moves_the_rest_of_a_series_but_not_marked_lessons(client):
+    conn = start(client)
+    ids = _series(client)
+    client.post("/api/mark", json={"event_id": ids[2], "status": "done"})
+    r = client.post("/lessons/reschedule", data={"event_id": ids[1], "date": "2026-11-18", "time": "19:00", "minutes": "60",
+                                                 "following": "1", "next": "/"})
+    assert "Перенесено 2 уроки, перший: Ср, 18.11 о 19:00" in r.text
+    assert times(conn, ids) == ["2026-11-09T16:30:00Z", "2026-11-18T17:00:00Z", "2026-11-23T16:30:00Z", "2026-12-02T17:00:00Z"]
+
+
+def test_moved_series_keeps_its_time_across_the_clock_change(client):
+    conn = start(client)
+    client.post("/lessons/add", data={"date": "2027-03-22", "time": "18:30", "new": "Учень Д", "weekly": "1", "until": "2027-03-29"})
+    ids = [e["event_id"] for e in sorted(events(conn, 2).values(), key=lambda e: e["start_utc"]) if e["source"] == "manual"]
+    client.post("/lessons/reschedule", data={"event_id": ids[0], "date": "2027-03-23", "time": "17:00", "minutes": "60",
+                                             "following": "1"})
+    assert times(conn, ids) == ["2027-03-23T15:00:00Z", "2027-03-30T14:00:00Z"]      # 17:00 in Kyiv both times
+
+
+def test_only_unmarked_manual_lessons_can_be_moved(client):
+    conn = start(client)
+    ids = _series(client)
+    form = {"date": "2026-11-12", "time": "12:00", "minutes": "60", "next": "/"}
+    before = times(conn, ["f1", *ids])
+    assert "у календарі" in client.post("/lessons/reschedule", data={**form, "event_id": "f1"}).text
+    client.post("/api/mark", json={"event_id": ids[0], "status": "done"})
+    assert "зніміть позначку" in client.post("/lessons/reschedule", data={**form, "event_id": ids[0]}).text
+    assert "від 15 хвилин" in client.post("/lessons/reschedule", data={**form, "event_id": ids[1], "minutes": "5"}).text
+    assert "дату й час" in client.post("/lessons/reschedule", data={**form, "event_id": ids[1], "time": "25:00"}).text
+    assert "дату й час" in client.post("/lessons/reschedule", data={**form, "event_id": ids[1], "date": "0026-11-12"}).text
+    assert "не знайдено" in client.post("/lessons/reschedule", data={**form, "event_id": "nope"}).text
+    assert times(conn, ["f1", *ids]) == before
+    login_as(client, 1)                                      # another journal: the id belongs to teacher 2
+    assert "не знайдено" in client.post("/lessons/reschedule", data={**form, "event_id": ids[1]}).text
+    assert times(conn, ["f1", *ids]) == before
+
+
+def test_overlap_is_a_warning_not_a_refusal(client):
+    conn = start(client)                                     # f1: 3 November 15:00–16:00
+    ask = lambda **b: client.post("/api/lessons/clash", json={"date": "2026-11-03", "minutes": "60", **b}).json()
+    assert ask(time="15:30")["one"] == "Накладка: 03.11 о 15:00 — Учень А 8 клас"
+    assert ask(time="16:00")["one"] == "" and ask(time="14:00")["one"] == ""          # back to back
+    assert ask(time="14:30", minutes="120")["one"] != ""                              # a longer lesson around it
+    assert ask(date="2026-10-27", time="15:30", weekly=True, until="2026-11-10")["one"].startswith("Накладка: 03.11")
+    assert ask(time="")["one"] == "" and ask(time="15:30", minutes="9999")["one"] == ""
+    r = client.post("/lessons/add", data={"date": "2026-11-03", "time": "15:30", "new": "Учень Д"})
+    assert "Урок додано. Накладка: 03.11 о 15:00" in r.text
+    # a cancelled lesson takes no time
+    client.post("/api/mark", json={"event_id": "f1", "status": "cancelled", "cancelled_by": "student"})
+    mine = next(e["event_id"] for e in events(conn, 2).values() if e["source"] == "manual")
+    assert ask(time="15:00", event_id=mine) == {"one": "", "rest": ""}                # nor does the lesson being moved
+
+
+def test_overlap_of_the_later_lessons_of_a_series(client):
+    conn = start(client)
+    ids = _series(client, until="2026-11-16")
+    client.post("/lessons/add", data={"date": "2026-11-17", "time": "12:00", "new": "Учень Е"})
+    r = client.post("/api/lessons/clash", json={"event_id": ids[0], "date": "2026-11-10", "time": "12:30", "minutes": 60}).json()
+    assert r == {"one": "", "rest": "Накладка: 17.11 о 12:00 — Учень Е"}
+    assert client.post("/api/lessons/clash", json={"event_id": "f1", "date": "2026-11-10", "time": "12:30"}).status_code == 409
+    page = client.get("/?d=2026-11-09").text
+    assert 'action="/lessons/reschedule"' in page and '"day": "2026-11-09"' in page and '"minutes": 60' in page
