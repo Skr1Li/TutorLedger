@@ -1839,10 +1839,13 @@ def _plural(n: int, one: str, few: str, many: str) -> str:
 
 
 def _parse_date(s: str) -> date | None:
+    """A date from a form or the address. A browser turns a year typed as «26» into 0026: that is a typo, not a date —
+    a lesson moved there would vanish from the schedule."""
     try:
-        return date.fromisoformat(s)
+        d = date.fromisoformat(s)
     except ValueError:
         return None
+    return d if 2000 <= d.year < 2100 else None
 
 
 def _num(v) -> float | None:

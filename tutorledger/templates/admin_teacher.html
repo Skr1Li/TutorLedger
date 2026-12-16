@@ -93,7 +93,7 @@
   </table>
   </div>
   {% set cur = pays[0][1] %}
-  <form method="post" action="/admin" class="card inner">
+  <form method="post" action="/admin" class="card inner" data-busy="Записую…">
     <input type="hidden" name="action" value="payout"><input type="hidden" name="user_id" value="{{ u.id }}">
     <input type="hidden" name="back" value="/admin/teacher/{{ u.id }}?y={{ y }}&m={{ m }}">
     <p class="label">Записати виплату</p>

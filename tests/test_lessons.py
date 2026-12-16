@@ -65,6 +65,9 @@ def test_bad_lesson_form_says_what_is_wrong(client):
     r = client.post("/lessons/add", data={"date": "2026-11-09", "time": "18:30"}, follow_redirects=False)
     assert r.headers["location"] == "/?add=1"
     assert "хоча б одну дитину" in client.get("/").text
+    # a year typed with two digits: the lesson would be saved in the year 26 and never seen again
+    r = client.post("/lessons/add", data={"date": "0026-11-09", "time": "18:30", "new": "Учень Е"})
+    assert "Вкажіть дату й час" in r.text
     r = client.post("/lessons/add", data={"date": "2026-11-09", "time": "18:30", "new": "Учень Е та Учень Є"})
     assert "не підходить" in r.text
 
