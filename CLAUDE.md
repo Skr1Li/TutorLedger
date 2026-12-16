@@ -167,7 +167,9 @@ names in them: those come from CLAUDE.local.md / the live DB at run time.
 
 ## Tests
 `uv run pytest` (uv binary on this Mac: `~/Library/Python/3.13/bin/uv`). `tests/fake_google.py` is an
-in-memory Sheets/Calendar fake. Real example sheet (contains children's personal data!) must never be
+in-memory Sheets/Calendar fake. GitHub runs the tests inside the `build` job before the image is built (2026-12-16), so a
+failed test blocks the merge. Keep them in that job: a separate job that `build` needs would leave `build` skipped, which
+GitHub counts as passed. Real example sheet (contains children's personal data!) must never be
 committed — only test against it locally from a scratch copy. Never copy names from it into tests/demo.
 
 ## Open items

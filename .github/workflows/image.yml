@@ -3,6 +3,9 @@
 # Pull requests: build only, nothing is pushed. Pushes to main: push :latest and :sha-<short commit>.
 # Every pull request builds (no paths filter): `build` is a required check on main, and a PR whose check never
 # runs could not be merged. Docs-only PRs are cheap: *.md is in .dockerignore, so every layer comes from cache.
+# Tests run first, in the same job: a failed test stops the job before the image is built, so `build` is red and the PR
+# cannot be merged. Not a separate job that `build` needs: then `build` would be skipped, and GitHub counts a skipped
+# required check as passed.
 # The layer cache (type=gha) keeps the pip layer byte-identical between builds, so a code-only change
 # makes the server download well under 1 MB.
 name: image
@@ -32,6 +35,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # pipx is already on the runner and takes uv from PyPI, so no third-party action is needed. uv is pinned: a new
+      # release must not turn this required check red (or run unseen in a job that may push the image)
+      - name: Tests
+        run: pipx run --spec uv==0.13.10 uv run --frozen pytest -q
 
       - name: Image name (GHCR needs lowercase)
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
