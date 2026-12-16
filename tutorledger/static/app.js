@@ -151,7 +151,33 @@ document.getElementById("add-lesson")?.addEventListener("close", (ev) => {
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest?.("[data-minutes]");
   const field = b?.form?.elements.minutes;
-  if (field) field.value = b.dataset.minutes;
+  if (!field) return;
+  field.value = b.dataset.minutes;
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+});
+/* data-clash — a form with a lesson's date, time and length («+ Урок», «Перенести»): warn about the teacher's other
+   lessons at that time. Only a warning: the form can still be sent, and without internet it simply says nothing. */
+function clashCheck(form) {
+  clearTimeout(form._clash);
+  const one = form.querySelector("[data-clash-one]"), rest = form.querySelector("[data-clash-rest]");
+  const show = (el, text) => { if (el) { el.textContent = text; el.hidden = !text; } };
+  const f = form.elements, run = form._clashRun = (form._clashRun || 0) + 1;
+  form._clash = setTimeout(async () => {
+    let res = { one: "", rest: "" };
+    try {
+      if (f.date.value && f.time.value) {
+        res = await api("/api/lessons/clash", { date: f.date.value, time: f.time.value, minutes: f.minutes.value,
+          event_id: f.event_id?.value || "", weekly: !!f.weekly?.checked, until: f.until?.value || "" });
+      }
+    } catch (e) { /* only a hint */ }
+    if (run !== form._clashRun) return;                          // the fields have changed since
+    show(one, res.one);
+    show(rest, res.rest && "Якщо перенести й наступні — н" + res.rest.slice(1));      // «…, накладка: 24.12 о 17:00 — …»
+  }, 300);
+}
+document.addEventListener("input", (ev) => {
+  const form = ev.target.form;
+  if (form?.matches("[data-clash]") && ["date", "time", "minutes", "weekly", "until"].includes(ev.target.name)) clashCheck(form);
 });
 /* Admin tabs on a phone scroll sideways: bring the open one into view */
 document.addEventListener("DOMContentLoaded", () => {
@@ -465,6 +491,17 @@ function initSchedule() {
     const rt = document.getElementById("lm-return");
     del.hidden = !(free && lesson.source === "manual");
     document.getElementById("lm-following").hidden = !lesson.series;
+    const when = document.getElementById("lm-when");
+    when.hidden = del.hidden;
+    when.open = false;
+    const wf = when.querySelector("form");
+    wf.date.value = lesson.day;
+    wf.time.value = lesson.time.slice(0, 5);
+    wf.minutes.value = lesson.minutes;
+    clearTimeout(wf._clash);                                     // an answer about the lesson opened before is not for this one
+    wf._clashRun = (wf._clashRun || 0) + 1;
+    wf.querySelectorAll("[data-clash-one], [data-clash-rest]").forEach((x) => { x.hidden = true; });
+    for (const id of ["lm-when-following", "lm-when-hint"]) document.getElementById(id).hidden = !lesson.series;
     if (mv) { mv.hidden = !free; mv.querySelector("select").value = ""; }
     if (rt) {
       rt.hidden = !(free && lesson.source === "moved");
@@ -472,6 +509,12 @@ function initSchedule() {
     }
     box.hidden = del.hidden && (!mv || mv.hidden) && (!rt || rt.hidden);
   }
+
+  // the default time of «+ Урок» may be taken already: check it when the form opens (by the button or by ?add=1)
+  const addDlg = document.getElementById("add-lesson");
+  const checkAdd = () => { if (addDlg?.open) clashCheck(addDlg.querySelector("[data-clash]")); };
+  document.addEventListener("click", (ev) => { if (ev.target.closest?.('[data-dialog="add-lesson"]')) checkAdd(); });
+  document.addEventListener("DOMContentLoaded", checkAdd);
 
   const adlg = document.getElementById("admin-cancel");
   let adLesson = null;

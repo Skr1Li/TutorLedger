@@ -534,6 +534,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         nxt = str(form.get("next", "") or default)
         return nxt if nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt else default
 
+    def _start_of(form) -> datetime | None:
+        """The «Дата» and «Час» fields of a lesson form as Kyiv time; None when they are missing or wrong."""
+        day = _parse_date(str(form.get("date", "")))
+        tm = re.fullmatch(r"(\d{1,2}):(\d{2})", str(form.get("time", "")))
+        if not day or not tm or int(tm[1]) > 23 or int(tm[2]) > 59:
+            return None
+        return datetime(day.year, day.month, day.day, int(tm[1]), int(tm[2]), tzinfo=KYIV)
+
     @app.post("/lessons/add")
     async def lessons_add(request: Request):
         form = await request.form()
@@ -541,29 +549,81 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             c = ctx(request, conn)
             editable(c)
-            day = _parse_date(str(form.get("date", "")))
-            tm = re.fullmatch(r"(\d{1,2}):(\d{2})", str(form.get("time", "")))
-            if not day or not tm or int(tm[1]) > 23 or int(tm[2]) > 59:
+            start = _start_of(form)
+            if start is None:
                 return _flash(request, "/?add=1", "Вкажіть дату й час уроку")
             until = None
             if form.get("weekly"):
                 until = _parse_date(str(form.get("until", "")))
                 if not until:
                     return _flash(request, "/?add=1", "Вкажіть, до якої дати повторювати урок")
-            start = datetime(day.year, day.month, day.day, int(tm[1]), int(tm[2]), tzinfo=KYIV)
             try:
+                minutes = _int(form.get("minutes") or 60)
                 with tx(conn):
                     ids = lesson_ops.add_lessons(
                         conn, c.owner["id"], [_int(v) for v in form.getlist("child")],
-                        str(form.get("new", ""))[:500].split(","), start, _int(form.get("minutes") or 60), until,
-                        c.viewer["email"])
+                        str(form.get("new", ""))[:500].split(","), start, minutes, until, c.viewer["email"])
             except lesson_ops.LessonError as e:
                 return _flash(request, "/?add=1", str(e))
+            clash = lesson_ops.clash_text(
+                lesson_ops.clashes(conn, c.owner, lesson_ops.weekly(start, until), minutes, set(ids)))
         finally:
             conn.close()
         n = len(ids)
         msg = "Урок додано" if n == 1 else f"Додано {n} {_plural(n, 'урок', 'уроки', 'уроків')} — щотижня до {until:%d.%m}"
-        return _flash(request, f"/?d={day.isoformat()}", msg)
+        return _flash(request, f"/?d={start.date().isoformat()}", f"{msg}. {clash}" if clash else msg)
+
+    @app.post("/lessons/reschedule")
+    async def lessons_reschedule(request: Request):
+        form = await request.form()
+        conn = db()
+        try:
+            c = ctx(request, conn)
+            editable(c)
+            start = _start_of(form)
+            if start is None:
+                return _flash(request, _back(form), "Вкажіть нову дату й час уроку")
+            try:
+                minutes = _int(form.get("minutes") or 60)
+                with tx(conn):
+                    moved = lesson_ops.reschedule(conn, c.owner["id"], str(form.get("event_id", ""))[:200], start,
+                                                  minutes, following=bool(form.get("following")))
+            except lesson_ops.LessonError as e:
+                return _flash(request, _back(form), str(e))
+            clash = lesson_ops.clash_text(lesson_ops.clashes(conn, c.owner, [s for _, s in moved], minutes,
+                                                             {i for i, _ in moved}))
+        finally:
+            conn.close()
+        n, when = len(moved), f"{WEEKDAYS[start.weekday()]}, {start:%d.%m} о {start:%H:%M}"
+        msg = f"Урок перенесено: {when}" if n == 1 else f"Перенесено {n} {_plural(n, 'урок', 'уроки', 'уроків')}, перший: {when}"
+        return _flash(request, f"/?d={start.date().isoformat()}", f"{msg}. {clash}" if clash else msg)
+
+    @app.post("/api/lessons/clash")
+    async def api_lessons_clash(request: Request):
+        """Does the time in the form overlap other lessons? Only a warning under the fields; saving is never blocked.
+        `one` — this lesson (and its weekly repeats in «+ Урок»), `rest` — the later ones of a series being moved."""
+        conn = db()
+        try:
+            c = ctx(request, conn)
+            editable(c)
+            body = await _json_body(request)
+            start, minutes = _start_of(body), _int(body.get("minutes") or 60)
+            if start is None or not 15 <= minutes <= lesson_ops.MAX_MINUTES:
+                return {"one": "", "rest": ""}
+            eid = str(body.get("event_id") or "")[:200]
+            until = _parse_date(str(body.get("until") or "")) if body.get("weekly") else None
+            if not eid:
+                found = lesson_ops.clashes(conn, c.owner, lesson_ops.weekly(start, until), minutes)
+                return {"one": lesson_ops.clash_text(found), "rest": ""}
+            try:
+                times = lesson_ops.moved_times(conn, c.owner["id"], eid, start, following=True)
+            except lesson_ops.LessonError as e:
+                return JSONResponse({"error": str(e)}, status_code=409)
+            rest = lesson_ops.clashes(conn, c.owner, [s for _, s in times[1:]], minutes, {i for i, _ in times})
+            return {"one": lesson_ops.clash_text(lesson_ops.clashes(conn, c.owner, [start], minutes, {eid})),
+                    "rest": lesson_ops.clash_text(rest)}
+        finally:
+            conn.close()
 
     @app.post("/lessons/delete")
     async def lessons_delete(request: Request):
@@ -2020,6 +2080,7 @@ def _lesson_json(l) -> dict:
         "homework": l.homework, "next_plan": l.next_plan, "format": l.format_override or "",
         "subject": l.subject_override or "", "subject_name": l.subject, "title_subject": l.title_subject,
         "time": f"{l.start:%H:%M}–{l.end:%H:%M}", "date": f"{l.start:%d.%m}",
+        "day": l.day.isoformat(), "minutes": round((l.end - l.start).total_seconds() / 60),
         "source": l.source, "series": bool(l.series), "origin": l.origin,
         "members": [{"id": m.child_id, "name": m.name, "absent": m.absent, "absent_late": m.absent_late,
                      "report": m.report} for m in l.members],

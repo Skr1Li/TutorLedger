@@ -822,6 +822,13 @@ details.dups > summary { cursor: pointer; }
 .lesson-manage[hidden], .lesson-manage form[hidden], .lesson-manage button[hidden] { display: none; }
 .lesson-manage form { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; padding: 0; }
 .lesson-manage select { flex: 1 1 200px; }
+#lm-when > summary { margin: 0; padding: 6px 0; }
+#lm-when form { align-items: flex-end; padding: 4px 0 8px; }
+#lm-when .field { flex: 1 1 100px; } #lm-when .field:first-of-type { flex: 2 1 150px; }
+#lm-when .field input { width: 100%; min-width: 0; }
+#lm-when p { flex: 1 1 100%; margin: 0; }
+#lm-when p[hidden], [data-clash] .banner[hidden] { display: none; }
+@media (pointer: coarse) { #lm-when > summary { min-height: 44px; display: flex; align-items: center; } }
 .card.transfer form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .card.transfer select { flex: 1 1 200px; }
 
