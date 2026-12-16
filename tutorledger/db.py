@@ -8,8 +8,11 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Iterator
+
+from .config import KYIV
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -182,6 +185,26 @@ CREATE TABLE IF NOT EXISTS payouts (
 );
 CREATE INDEX IF NOT EXISTS payouts_by_month ON payouts(user_id, year, month);
 
+-- What the parents paid (payments.py, admin only). No month: a payment covers the oldest unpaid month first.
+-- No ON DELETE CASCADE: a child with payments is never deleted with them (merge_children moves them, is_orphan keeps).
+CREATE TABLE IF NOT EXISTS parent_payments (
+    id          INTEGER PRIMARY KEY,
+    child_id    INTEGER NOT NULL REFERENCES children(id),
+    amount      REAL NOT NULL,
+    paid_on     TEXT NOT NULL,           -- YYYY-MM-DD
+    method      TEXT NOT NULL DEFAULT '',
+    note        TEXT NOT NULL DEFAULT '',
+    created_by  TEXT,
+    created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS parent_payments_by_child ON parent_payments(child_id);
+
+-- Settings of the whole school, changed on the admin pages.
+CREATE TABLE IF NOT EXISTS app_settings (
+    key    TEXT PRIMARY KEY,
+    value  TEXT NOT NULL
+);
+
 -- Сеанси входу (пристрої). У куці — випадковий токен, тут лише його SHA-256.
 CREATE TABLE IF NOT EXISTS sessions (
     id          INTEGER PRIMARY KEY,
@@ -290,6 +313,9 @@ def _move_parent_fields(conn: sqlite3.Connection, table: str) -> None:
 
 
 def migrate(conn: sqlite3.Connection) -> None:
+    # the parents' payments are counted from the month this feature first ran (payments.py), not from the first lesson
+    conn.execute("INSERT OR IGNORE INTO app_settings(key, value) VALUES ('parents_since', ?)",
+                 (datetime.now(KYIV).strftime("%Y-%m"),))
     added = set()
     for table, column, decl in COLUMNS:
         have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}

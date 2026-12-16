@@ -864,7 +864,65 @@ function initAdminTeacher() {
   }
 }
 
+/* ---------------- Admin: what the parents paid ----------------
+   One payment dialog and one reminder dialog per page; a row's buttons fill them (payments.py builds the text). */
+function initParentPayments() {
+  const pay = document.getElementById("pay-dialog");
+  const remind = document.getElementById("remind-dialog");
+  const text = document.getElementById("remind-text");
+  document.addEventListener("click", (ev) => {
+    const p = ev.target.closest?.("[data-pay]");
+    if (p) {
+      const form = pay.querySelector("form");
+      form.child_id.value = p.dataset.pay;
+      form.amount.value = p.dataset.amount;
+      form.note.value = "";
+      document.getElementById("pay-who").textContent = p.dataset.name;
+      pay.showModal();                                           // the title takes the focus: no keyboard on a phone
+      if (matchMedia("(pointer: fine)").matches) form.amount.select();
+    }
+    const r = ev.target.closest?.("[data-remind]");
+    if (r) {
+      text.value = r.dataset.remind;
+      document.getElementById("remind-who").textContent = r.dataset.name;
+      const people = r.dataset.reach && document.getElementById("ct-" + r.dataset.reach);
+      document.getElementById("remind-contacts").replaceChildren(...(people ? [people.content.cloneNode(true)] : []));
+      remind.showModal();
+    }
+  });
+  // the answer goes on the button: on a phone the dialog covers the toast
+  const label = document.querySelector("#remind-copy span");
+  document.getElementById("remind-copy").addEventListener("click", async () => {
+    label.textContent = await copyText(text.value, remind) ? "Скопійовано" : "Не вдалося";
+    setTimeout(() => { label.textContent = "Скопіювати"; }, 2000);
+  });
+  for (const d of [pay, remind]) d.addEventListener("click", (e) => { if (e.target === d) d.close(); });   // the backdrop
+  // several payments in a row: stay at the same place of the list, and say what was done there too
+  document.addEventListener("submit", (ev) => {
+    if (ev.defaultPrevented || ev.target.getAttribute("action") !== "/admin") return;
+    try { sessionStorage.setItem("tl-scroll", String(window.scrollY)); } catch (e) { /* no storage */ }
+  });
+  const msg = document.getElementById("pp-msg");
+  if (msg) window.addEventListener("load", () => { if (msg.getBoundingClientRect().bottom < 60) toast(msg.textContent); });
+}
+
 /* ---------------- Month: copying ---------------- */
+/* `host` — an open dialog: outside it nothing can be focused, so the fallback field goes inside */
+async function copyText(text, host = document.body) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (e) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    host.append(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  }
+}
+
 function initMonthCopy() {
   const btn = document.getElementById("copy-month");
   const src = document.getElementById("month-data");
@@ -910,21 +968,6 @@ function initMonthCopy() {
       return `${s} — ${num(r.hours)} год — ${money(r.amount)} грн`;
     });
     return `${r0.name}${r0.grade ? `, ${r0.grade} кл.` : ","} ${parts.join("; ")}`;
-  }
-
-  async function copyText(text) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch (e) {
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      document.body.append(ta);
-      ta.select();
-      const ok = document.execCommand("copy");
-      ta.remove();
-      return ok;
-    }
   }
 
   document.querySelectorAll("[data-copy-child]").forEach((b) => {

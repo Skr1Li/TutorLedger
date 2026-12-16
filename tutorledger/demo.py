@@ -194,7 +194,20 @@ def seed(conn: sqlite3.Connection, today: date, secret: str, teachers: int = 2) 
     from . import school
     for r in conn.execute("SELECT id FROM children WHERE full_name<>'' ORDER BY id").fetchall():
         school.link(conn, r["id"])
+    _seed_parent_payments(conn, today)
     _ensure_sheet(conn, today)
+
+
+def _seed_parent_payments(conn: sqlite3.Connection, today: date) -> None:
+    """Accounting from last month; of every four payers one paid all, one only last month, one a part, one nothing."""
+    from . import payments
+    py, pm = add_months(today.year, today.month, -1)
+    payments.set_since(conn, py, pm)
+    for i, p in enumerate(sorted(payments.overview(conn, today.year, today.month, today).payers, key=lambda p: p.child_id)):
+        parts = {0: [p.before, p.charged], 1: [p.before], 2: [round(p.before / 2)], 3: []}[i % 4]
+        for j, amount in enumerate(a for a in parts if a):
+            payments.add_payment(conn, p.child_id, amount, date(today.year, today.month, min(3 + 7 * j, today.day)),
+                                 payments.METHODS[i % 2], "", ADMIN_EMAIL)
 
 
 # --- Many teachers (tutorledger demo --teachers 30): check how the UI copes with a large center ---------

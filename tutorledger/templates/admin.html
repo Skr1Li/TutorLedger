@@ -72,6 +72,16 @@
     {% else %}<p class="attn-ok">{{ icon('check') }} Ніхто не скасовував двічі за 30 днів.</p>{% endfor %}
     <p class="muted small attn-note">Скасування учнем чи батьками й пропуски в групі за останні 30 днів, від двох разів.</p>
   </section>
+  <section class="card attn-card">
+    <h3>{{ icon('wallet') }}<span class="grow">Борг батьків за минулі місяці</span>{% if debts %}<span class="chip warn">{{ debts|length }}</span>{% endif %}</h3>
+    {% for p in debts[:5] %}
+    <div class="attn-row">
+      <div class="grow"><b>{{ p.full_name or p.name }}</b>
+        <div class="muted small">{{ p.debt_before|money }} грн</div></div>
+    </div>
+    {% else %}<p class="attn-ok">{{ icon('check') }} Боргів за минулі місяці немає.</p>{% endfor %}
+    <p class="muted small attn-note">{% if debts %}Разом {{ debts|sum(attribute='debt_before')|money }} грн. {% endif %}<a href="/admin/payments{{ '?f=debt' if debts }}">{{ 'Усі боржники' if debts else 'Оплати батьків' }}</a></p>
+  </section>
 </div>
 
 </section>

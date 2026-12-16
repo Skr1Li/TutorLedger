@@ -23,7 +23,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import calendars as cals_mod
-from . import contacts, crypto, google, jobs, matching, rates, school, sessions, stats
+from . import contacts, crypto, google, jobs, matching, payments, rates, school, sessions, stats
 from . import lessons as lesson_ops
 from .config import DEFAULT_RATE_GRP, DEFAULT_RATE_IND, KYIV, Settings, load_settings
 from .db import connect, init_db, keep_wal, tx
@@ -1359,6 +1359,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             }
             return render(request, "admin.html", c, st=st, y=y, m=m, last_sync=last_sync,
                           hv=stats.heat_view(st.heat, y, m), at=stats.attention(conn, jobs.kyiv_now()),
+                          debts=payments.debts(conn, jobs.kyiv_now().date()),
                           sort=sort, SORTS={k: v[0] for k, v in stats.TEACHER_SORTS.items()},
                           prev=add_months(y, m, -1), nxt=add_months(y, m, 1), HEAT_HOURS=stats.HEAT_HOURS,
                           STATUS_LABELS=stats.STATUS_LABELS)
@@ -1385,6 +1386,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             book = _contact_book(conn, t["id"], (r["child_id"] for r in grid["rows"])) if grid else {}
             return render(request, "admin_load.html", c, teachers=teachers, t=t, grid=grid, hv=hv, y=y, m=m, book=book,
                           prev=add_months(y, m, -1), nxt=add_months(y, m, 1))
+        finally:
+            conn.close()
+
+    @app.get("/admin/payments", response_class=HTMLResponse)
+    def admin_payments(request: Request, y: int = 0, m: int = 0, f: str = "all"):
+        """What the parents owe and have paid (payments.py). Teachers never see these sums."""
+        conn = db()
+        try:
+            c = require_admin(request, conn)
+            y, m = _ym(y, m)
+            today = jobs.kyiv_now().date()
+            ov = payments.overview(conn, y, m, today)
+            lists = {"all": ov.payers, "debt": ov.debtors, "paid": [p for p in ov.payers if p.status == "paid"]}
+            f = f if f in lists else "all"
+            book = {}
+            by_teacher: dict[int, list[int]] = {}
+            for p in lists[f]:
+                for cid, uid in p.children.items():
+                    by_teacher.setdefault(uid, []).append(cid)
+            for uid, ids in by_teacher.items():
+                book |= _contact_book(conn, uid, ids)
+            # one child per payer: the contacts of a school student are the same at every teacher
+            reach = {p.key: next((cid for cid in sorted(p.children) if cid in book), None) for p in lists[f]}
+            book = {cid: book[cid] for cid in reach.values() if cid}
+            return render(request, "admin_payments.html", c, ov=ov, rows=sorted(
+                              lists[f], key=lambda p: _uk_key(p.full_name or p.name)),
+                          f=f, counts={k: len(v) for k, v in lists.items()}, y=y, m=m, book=book, reach=reach,
+                          prev=add_months(y, m, -1), nxt=add_months(y, m, 1), today_iso=today.isoformat(),
+                          reminder=lambda p: payments.reminder(p, y, m), STATUS_LABELS=payments.STATUS_LABELS,
+                          METHODS=payments.METHODS, since=ov.since,
+                          since_choices=payments.month_choices(today, ov.since),
+                          back=f"/admin/payments?y={y}&m={m}" + (f"&f={f}" if f != "all" else ""))
         finally:
             conn.close()
 
@@ -1588,6 +1621,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             (uid, py, pm, amount, paid_on.isoformat(), str(form.get("method", ""))[:40],
                              str(form.get("note", ""))[:300], c.viewer["email"]))
                         msg = "Виплату записано"
+                elif action == "parent_payment":
+                    amount, paid_on = _num(form.get("amount")), _parse_date(str(form.get("paid_on", "")))
+                    cid = _int(form.get("child_id"))
+                    method = str(form.get("method", ""))
+                    if not conn.execute("SELECT 1 FROM children WHERE id=?", (cid,)).fetchone():
+                        msg = "Дитину не знайдено"
+                    elif not amount or amount > payments.MAX_AMOUNT or not paid_on:
+                        msg = "Вкажіть суму й дату оплати"
+                    else:
+                        payments.add_payment(conn, cid, amount, paid_on,
+                                             method if method in payments.METHODS else "інше",
+                                             str(form.get("note", "")), c.viewer["email"])
+                        msg = f"Оплату записано: {fmt_money(amount)} грн"
+                elif action == "parent_payment_delete":
+                    conn.execute("DELETE FROM parent_payments WHERE id=?", (_int(form.get("payment_id")),))
+                    msg = "Оплату видалено"
+                elif action == "parents_since":
+                    ys, _, ms = str(form.get("ym", "")).partition("-")
+                    sy, sm = (int(ys), int(ms)) if ys.isdigit() and ms.isdigit() else (0, 0)
+                    if not (2000 < sy < 2100 and 1 <= sm <= 12):
+                        msg = "Виберіть місяць"
+                    else:
+                        payments.set_since(conn, sy, sm)
+                        msg = f"Облік оплат ведеться з {MONTHS_GEN[sm - 1]} {sy}"
                 elif action == "subject_add":
                     name = " ".join(str(form.get("name", "")).split())[:60]
                     if not name:

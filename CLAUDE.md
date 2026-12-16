@@ -65,6 +65,16 @@ contact («Учень») goes first. Messenger links can only be checked on a re
   lists show 5 then a <details>. `tutorledger demo --reset --teachers 30` seeds fictional teachers
   (demo._extra_plan is deterministic; events regenerated on every start). load_lessons memoizes per-title parsing.
 
+## What the parents paid (payments.py, admin only, asked by the owner 2026-12-16)
+/admin/payments («Оплати»): owed = `ChildMonth.revenue` from the same month report as /admin and /admin/load. Payer = one
+school student across all teachers (`children.student_id`; an unlinked child is its own payer). `parent_payments` rows
+(child, amount, date, method, note) carry no month: money covers the oldest unpaid month first, the rest is «наперед», so
+monthly, advance and part payments need no settings. `app_settings.parents_since` = the month the accounting starts
+(set by `migrate` to the month of the first run, changeable on the page): earlier lessons are never a debt. Payments
+count up to now whatever month is shown. `merge_children` moves payments, `is_orphan` keeps a child that has any.
+«Нагадати» = a ready text (`payments.reminder`: first name, dates, sums, no surname) to edit and copy; the journal sends
+nothing. /admin shows debts of past months only («Борг батьків за минулі місяці»); the running month is not one there.
+
 ## Sessions (devices)
 `sessions.py` + table `sessions`: cookie holds `uid` + random `sid` token, DB stores only sha256(token).
 `ctx()` rejects a cookie whose session row is gone (ended from /sessions or logout) → login. Old cookies
@@ -274,5 +284,5 @@ localStorage). The desktop app's browser pane cannot register service workers �
 ## Ideas not approved yet
 Kept in `ROADMAP.md` (Ukrainian, for the owner): AI monthly characteristics for «ЗВІТИ» (discussed 2026-12-02,
 postponed — Claude API, Batch, teacher approves, no surnames sent), a standalone tool without Google Calendar
-(idea 2026-12-02), Telegram bot, parent message drafts, parent balances, rate history, rooms. Don't build any of
+(idea 2026-12-02), Telegram bot, rooms, parent subscriptions (абонементи). Don't build any of
 them before the owner picks it up; when one is discussed or decided, update its entry there.
