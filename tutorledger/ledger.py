@@ -142,11 +142,14 @@ def merge_children(conn: sqlite3.Connection, user_id: int, source_id: int, targe
         "SELECT user_id, event_id, ?, report FROM child_reports WHERE child_id=?",
         (target_id, source_id),
     )
+    conn.execute("UPDATE parent_payments SET child_id=? WHERE child_id=?", (target_id, source_id))
     conn.execute("DELETE FROM children WHERE id=?", (source_id,))
 
 
 def is_orphan(conn: sqlite3.Connection, child_id: int) -> bool:
-    return conn.execute("SELECT 1 FROM title_members WHERE child_id=? LIMIT 1", (child_id,)).fetchone() is None
+    """In no title and without payments — nothing is lost when the child is deleted."""
+    return conn.execute("SELECT 1 FROM title_members WHERE child_id=? UNION ALL "
+                        "SELECT 1 FROM parent_payments WHERE child_id=? LIMIT 1", (child_id, child_id)).fetchone() is None
 
 
 # --- Subjects -------------------------------------------------------------------------

@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_macros.html" import admin_nav, contact_button, contact_sheet %}
+{% block main_attrs %} class="wide"{% endblock %}
+{% block content %}
+{{ admin_nav('payments', stats_qs='?y=%s&m=%s'|format(y, m), load_qs='?y=%s&m=%s'|format(y, m)) }}
+{% if msg %}<div class="banner info" id="pp-msg">{{ msg }}</div>{% endif %}
+<div class="toolbar">
+  <a class="btn ghost icon" href="/admin/payments?y={{ prev[0] }}&m={{ prev[1] }}" aria-label="Попередній місяць">{{ icon('chevron-left') }}</a>
+  <h1 class="grow center">{{ MONTHS[m - 1] }} {{ y }}</h1>
+  <a class="btn ghost icon" href="/admin/payments?y={{ nxt[0] }}&m={{ nxt[1] }}" aria-label="Наступний місяць">{{ icon('chevron-right') }}</a>
+</div>
+{% if (y, m) < since %}
+<div class="banner info">Облік оплат ведеться з {{ MONTHS_GEN[since[1] - 1] }} {{ since[0] }}, тому борги за цей місяць не рахуються.
+  Змінити початок обліку можна внизу сторінки.</div>
+{% endif %}
+
+<div class="stats wide">
+  <div class="stat"><span>Нараховано батькам</span><b>{{ ov.total('charged')|money }} грн</b><small>проведені уроки й пізні скасування</small><small class="planned">+{{ ov.total('planned')|money }} заплан.</small></div>
+  <div class="stat"><span>Оплачено за місяць</span><b>{{ ov.total('covered')|money }} грн</b><small>надійшло грошей цього місяця: {{ ov.received|money }}</small></div>
+  <div class="stat"><span>Лишилось за місяць</span><b class="{{ 'warn-text' if ov.total('due') }}">{{ ov.total('due')|money }} грн</b><small>з нарахованого</small></div>
+  <div class="stat"><span>Борг за попередні</span><b class="{{ 'warn-text' if ov.total('debt_before') }}">{{ ov.total('debt_before')|money }} грн</b><small>місяці з {{ MONTHS_GEN[since[1] - 1] }} {{ since[0] }}</small></div>
+</div>
+
+<div class="pp-tools">
+  <nav class="seg" aria-label="Кого показати">
+    {% for k, label in (('all', 'Усі'), ('debt', 'Винні'), ('paid', 'Оплачено')) %}<a class="{{ 'on' if f == k }}" href="/admin/payments?y={{ y }}&m={{ m }}{{ '&f=' ~ k if k != 'all' }}">{{ label }} {{ counts[k] }}</a>
+    {% endfor %}
+  </nav>
+  {% if rows|length > 8 %}<input type="search" data-filter=".pp-row" placeholder="Пошук: дитина або вчитель" aria-label="Пошук дитини" autocomplete="off">{% endif %}
+</div>
+
+{% if rows %}
+<div class="table-wrap">
+<table class="month stack payments">
+  <thead><tr><th>Дитина</th><th class="r">Нараховано</th><th class="r">Оплачено</th><th class="r">Борг раніше</th>
+    <th class="r">До сплати</th><th>Статус</th><th aria-label="Дії"></th></tr></thead>
+  <tbody>
+  {% for p in rows %}{% set name = p.full_name or p.name %}{% set cid = reach[p.key] %}
+    <tr class="pp-row" data-key="{{ (name ~ ' ' ~ p.name ~ ' ' ~ p.teachers|join(' '))|lower }}">
+      <td class="c-full"><b>{{ name }}</b>{% if p.grade and p.full_name %} <span class="muted">{{ p.grade }} кл.</span>{% endif %}
+        <div class="muted small">{% if p.teachers %}{{ p.teachers|join(', ') }}{% endif %}{% if p.hours %} · {{ p.hours|hours }} год{% endif %}</div>
+        {% if p.payments %}
+        <details class="pp-hist"><summary class="small">Оплати: {{ p.payments|length }} · {{ p.paid|money }} грн</summary>
+          <ul>{% for r in p.payments|reverse %}
+            <li><span>{{ r.paid_on|dmy }} · <b>{{ r.amount|money }} грн</b>{% if r.method %} · {{ r.method }}{% endif %}{% if r.note %} · {{ r.note }}{% endif %}</span>
+              <form method="post" action="/admin" data-confirm="Видалити оплату {{ r.amount|money }} грн від {{ r.paid_on|dmy }}?">
+                <input type="hidden" name="action" value="parent_payment_delete"><input type="hidden" name="payment_id" value="{{ r.id }}">
+                <input type="hidden" name="back" value="{{ back }}"><button class="link small">видалити</button></form></li>{% endfor %}</ul>
+        </details>{% endif %}
+      </td>
+      <td class="r" data-label="Нараховано">{{ p.charged|money }}{% if p.planned %}<div class="planned small">+{{ p.planned|money }}</div>{% endif %}</td>
+      <td class="r" data-label="Оплачено">{{ p.covered|money }}{% if p.advance %}<div class="ok-text small">наперед {{ p.advance|money }}</div>{% endif %}</td>
+      <td class="r" data-label="Борг раніше">{% if p.debt_before %}<span class="warn-text">{{ p.debt_before|money }}</span>{% else %}0{% endif %}</td>
+      <td class="r" data-label="До сплати"><b>{{ p.to_pay|money }}</b></td>
+      <td class="c-status"><span class="chip pay-{{ p.status }}">{{ STATUS_LABELS[p.status] }}</span></td>
+      <td class="pp-acts">
+        <button type="button" class="btn {{ 'primary' if p.to_pay else 'ghost' }} small" data-pay="{{ p.child_id }}" data-name="{{ name }}"
+          data-amount="{{ p.to_pay|money if p.to_pay else '' }}">+ Оплата</button>
+        {% if p.to_pay %}<button type="button" class="btn ghost small" data-remind="{{ reminder(p) }}" data-name="{{ name }}" data-reach="{{ cid or '' }}">Нагадати</button>
+        {% elif cid %}{{ contact_button([cid], '', 'btn ghost small icon') }}{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="muted small">Оплата закриває спершу найдавніший місяць, тож можна платити і за місяць, і наперед, і частинами.
+  Сума за місяць росте, коли вчитель позначає уроки; <span class="planned">+блакитним</span> — ще не позначені.
+  Ці суми бачать лише адміністратори.</p>
+{% else %}
+<p class="muted">{{ 'Боржників немає.' if f == 'debt' else 'Ще ніхто не оплатив цей місяць повністю.' if f == 'paid' else 'У цьому місяці немає ні уроків, ні боргів.' }}</p>
+{% endif %}
+
+<details class="pp-since">
+  <summary>Початок обліку: {{ MONTHS[since[1] - 1]|lower }} {{ since[0] }}</summary>
+  <form method="post" action="/admin" class="card">
+    <input type="hidden" name="action" value="parents_since"><input type="hidden" name="back" value="{{ back }}">
+    <p class="muted small">Уроки до цього місяця не вважаються боргом. Якщо вибрати раніший місяць, усі його уроки без записаної
+      оплати стануть боргом батьків.</p>
+    <div class="row">
+      <label class="field">Вести облік з
+        <select name="ym">{% for sy, sm in since_choices %}<option value="{{ sy }}-{{ sm }}" {{ 'selected' if (sy, sm) == since }}>{{ MONTHS_GEN[sm - 1] }} {{ sy }}</option>{% endfor %}</select></label>
+      <button class="btn">Зберегти</button>
+    </div>
+  </form>
+</details>
+
+<dialog id="pay-dialog" aria-labelledby="pay-title">
+  <form method="post" action="/admin" data-busy="Записую…">
+    <h3 id="pay-title" tabindex="-1" autofocus>Записати оплату</h3>
+    <p class="muted small" id="pay-who"></p>
+    <input type="hidden" name="action" value="parent_payment"><input type="hidden" name="child_id">
+    <input type="hidden" name="back" value="{{ back }}">
+    <div class="row">
+      <label class="field grow">Сума, грн<input name="amount" inputmode="decimal" autocomplete="off" required></label>
+      <label class="field grow">Дата<input type="date" name="paid_on" value="{{ today_iso }}" required></label>
+    </div>
+    <label class="field">Спосіб<select name="method">{% for x in METHODS %}<option>{{ x }}</option>{% endfor %}</select></label>
+    <label class="field">Примітка<input name="note" maxlength="300" autocomplete="off"></label>
+    <div class="dialog-actions">
+      <button type="button" class="btn ghost" data-close>Закрити</button>
+      <button class="btn primary">Записати</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="remind-dialog" aria-labelledby="remind-title">
+  <form method="dialog">
+    <h3 id="remind-title" tabindex="-1" autofocus>Нагадування батькам</h3>
+    <p class="muted small" id="remind-who"></p>
+    <textarea id="remind-text" rows="7" aria-label="Текст нагадування"></textarea>
+    <p class="muted small">Текст можна змінити перед копіюванням. Журнал сам нічого не надсилає.</p>
+    <div id="remind-contacts" class="ct-body"></div>
+    <div class="dialog-actions">
+      <button type="button" class="btn ghost" data-close>Закрити</button>
+      <button type="button" class="btn primary" id="remind-copy">{{ icon('copy') }}<span>Скопіювати</span></button>
+    </div>
+  </form>
+</dialog>
+{{ contact_sheet(book) }}
+{% endblock %}
+{% block scripts %}<script nonce="{{ csp_nonce }}">initParentPayments();</script>{% endblock %}
