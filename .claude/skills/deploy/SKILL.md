@@ -33,9 +33,9 @@ ssh -o ServerAliveInterval=30 <user>@<host> 'cd ~/journal && git pull --ff-only 
 /healthz, then recreates `scheduler` and removes the notice. Do not poll the output file; wait for the
 background task to finish.
 
-Never touch other compose projects on the box (see CLAUDE.local.md). Never restart the `tailscale` container:
-the app shares its network namespace and is left dead (502) until
-`docker compose up -d --no-build --force-recreate app` (again only with the user's OK).
+Never touch other compose projects on the box (see CLAUDE.local.md). The `tailscale` container is recreated only when
+its block in docker-compose.yml changed; the public address is gone for those seconds. The app does not depend on it
+any more (separate networks since 2026-12-22), but restarting it by hand still needs the user's OK.
 
 ## Verify
 

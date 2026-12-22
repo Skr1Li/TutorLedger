@@ -7,7 +7,7 @@ name: journal
 x-logging: &logging
   driver: json-file
   options: { max-size: "5m", max-file: "2" }   # tailscale and backup: little to say
-# Changing tailscale's settings makes every update recreate it, and the app with it — keep its block apart.
+# Changing tailscale's settings recreates it on the next update (no address for some seconds) — keep its block apart.
 
 x-app-logging: &app-logging
   driver: json-file
@@ -47,14 +47,21 @@ services:
       TS_USERSPACE: "true"        # no /dev/net/tun and no rights on the host network
     volumes:
       - ./tailscale-state:/var/lib/tailscale
-      - ./deploy/tailscale-serve.json:/config/serve.json:ro
+      - ./deploy/tailscale:/config:ro     # the folder: a file mounted by itself stays the old one after git pull
     logging: *logging
 
   app:
     <<: *app
     container_name: journal-app
-    network_mode: service:tailscale   # shares the network with Tailscale: Funnel → 127.0.0.1:8000
-    depends_on: [tailscale]
+    # Funnel → tailscale → http://app:8000 (deploy/tailscale/serve.json). The app has a network of its own, so either
+    # of the two can restart without the other. With network_mode: service:tailscale a restart of tailscale left the
+    # app in a dead network: 502 until it was recreated by hand.
+    # 0.0.0.0 is reachable only from this project's containers and the server itself: no port is published.
+    command: ["tutorledger", "serve", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      DATA_DIR: /data
+      FORWARDED_ALLOW_IPS: 172.16.0.0/12,192.168.0.0/16   # believe the visitor's IP only from Docker's networks
+    depends_on: [tailscale]     # so that `up app` (deploy/update.sh) applies changes in tailscale's settings too
 
   scheduler:
     <<: *app
