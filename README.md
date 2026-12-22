@@ -185,7 +185,7 @@ tutorledger/
   db.py, config.py, crypto.py   schema and migrations, settings, encryption at rest
   templates/, static/  Jinja pages (_icons.html = SVG sprite), CSS, JS, service worker
 tests/              pytest + in-memory Google fakes
-deploy/             Tailscale serve config, update script, rclone backup, systemd units (boot order, night power-off)
+deploy/             Tailscale serve config, update script, rclone backup, systemd units (boot, night power-off)
 ```
 
 ---

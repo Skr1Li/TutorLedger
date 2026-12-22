@@ -42,9 +42,10 @@ def main(argv: list[str] | None = None) -> int:
         from .app import create_app
 
         # uvicorn's access log would write whole URLs, with Google's sign-in code; the app logs requests itself
-        # (app.AccessLog, path without the query string)
-        uvicorn.run(create_app(settings), host=args.host, port=args.port, proxy_headers=True,
-                    forwarded_allow_ips="127.0.0.1", access_log=False, server_header=False)
+        # (app.AccessLog, path without the query string). Which proxy may name the visitor's IP: FORWARDED_ALLOW_IPS
+        # (docker-compose.yml); without it uvicorn believes only a proxy on this very machine
+        uvicorn.run(create_app(settings), host=args.host, port=args.port, proxy_headers=True, access_log=False,
+                    server_header=False)
         return 0
 
     if args.cmd == "scheduler":

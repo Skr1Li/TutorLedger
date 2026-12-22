@@ -18,5 +18,5 @@ COPY tutorledger ./tutorledger
 RUN python -m compileall -q tutorledger
 # uid 1000 — so the ./data folder on the server belongs to a normal user, not root
 USER app
-# 127.0.0.1: only Tailscale in the same network namespace sees the app; no port is exposed
+# 127.0.0.1 unless told otherwise; docker-compose.yml says 0.0.0.0, because Tailscale is a container of its own there
 CMD ["tutorledger", "serve", "--host", "127.0.0.1", "--port", "8000"]

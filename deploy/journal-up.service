@@ -1,13 +1,13 @@
-# Starts the journal's compose stack in order after boot (Docker + Tailscale Funnel setup, DEPLOY.md, section 2).
-# The app shares the tailscale container's network (network_mode: service:tailscale). On boot dockerd starts both
-# at once; if the app comes first it fails with "cannot join network of a non running container" and dockerd never
-# retries it (seen 2026-12-06, when the server moved to an SSD and booted faster). Compose starts them in order.
+# A second try to start the journal's compose stack after boot (Docker + Tailscale Funnel setup, DEPLOY.md, section 2).
+# dockerd starts the containers by itself (restart: unless-stopped); this brings up whatever did not start.
+# Until 2026-12-22 it was a must: the app lived in the tailscale container's network, and when dockerd started the app
+# first, it failed with "cannot join network of a non running container" and was never retried.
 #
 # Install (the path is the folder with docker-compose.yml):
 #   sed "s#@JOURNAL_DIR@#$HOME/journal#" deploy/journal-up.service | sudo tee /etc/systemd/system/journal-up.service
 #   sudo systemctl daemon-reload && sudo systemctl enable journal-up.service
 [Unit]
-Description=Start the journal compose stack in order after boot
+Description=Start the journal compose stack after boot
 Requires=docker.service
 After=docker.service network-online.target
 Wants=network-online.target

@@ -99,8 +99,9 @@ class AccessLog:
 
     The path is logged WITHOUT the query string: /auth/callback carries Google's one-time sign-in code there (that
     is why uvicorn's own access log stays off). Behind Tailscale Funnel the IP is the visitor's, from
-    X-Forwarded-For — uvicorn trusts that header only from 127.0.0.1. Off while the server ran from a flash drive;
-    turned on, with IPs, on the SSD (2026-12-06). Docker keeps the log within the limits in docker-compose.yml."""
+    X-Forwarded-For — uvicorn trusts that header only from the proxy (FORWARDED_ALLOW_IPS). Off while the server ran
+    from a flash drive; turned on, with IPs, on the SSD (2026-12-06). Docker keeps the log within the limits in
+    docker-compose.yml."""
 
     def __init__(self, app):
         self.app = app

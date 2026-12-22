@@ -132,10 +132,10 @@ e.g. Telegram — those sessions never came back on the server). Logins in one t
 - Python 3.13, FastAPI + Jinja templates + vanilla JS, SQLite (WAL, synchronous=FULL since the move to a SATA SSD
   on 2026-12-06; NORMAL in the USB flash era). No ORM, no Google SDK (httpx REST in `tutorledger/google.py`).
 - Access log (2026-12-06, the owner chose «with IP»): `app.AccessLog` writes one line per request to the container
-  log — IP (X-Forwarded-For from Funnel, trusted only from 127.0.0.1), method, path WITHOUT the query string (Google's
-  sign-in code), status, ms; /static/, /healthz, /sw.js skipped. uvicorn's access log stays off. Docker keeps
-  10 MB × 5 for app/scheduler (`x-app-logging`; tailscale's block stays as is — changing it recreates
-  tailscale and the app on the next update); /privacy mentions the log.
+  log — IP (X-Forwarded-For from Funnel, trusted only from Docker's networks: `FORWARDED_ALLOW_IPS` in the compose
+  file), method, path WITHOUT the query string (Google's sign-in code), status, ms; /static/, /healthz, /sw.js skipped.
+  uvicorn's access log stays off. Docker keeps 10 MB × 5 for app/scheduler (`x-app-logging`; tailscale's block stays
+  as is — changing it recreates tailscale on the next update); /privacy mentions the log.
 - `ledger.py` domain: titles → children, merge, `load_lessons`, pay rules, month report, export rows.
 - `titles.py` parses event titles ("Давід, Поліна та Богдан", "Ірина (1,5 год)", "Пробне: …"); a comma part that
   starts lowercase is a note, not a child ("Пані Марія, день народження" → one member).
@@ -149,8 +149,9 @@ e.g. Telegram — those sessions never came back on the server). Logins in one t
 - `cli.py`: `serve`, `demo`, `cron` (systemd timer 22:30 Europe/Kyiv), `scheduler` (Docker: loop every 5 min,
   runs once per report day after 22:00, marker `data/last-auto-run`; nightly SQLite backup just after 00:00
   (before the night power-off; 03:00 until 2026-12-06) to `data/backups/`, keep 30 — 7 in the flash era), `sync-now EMAIL`. Compose profile `backup` = rclone → user's Google Drive (drive.file, 30 days).
-- Docker (main way): `Dockerfile`, `docker-compose.yml` (project `journal`: tailscale sidecar with Funnel via
-  `deploy/tailscale-serve.json`, app in its netns on 127.0.0.1:8000, scheduler). Secrets: `.env`, `tailscale.env`.
+- Docker (main way): `Dockerfile`, `docker-compose.yml` (project `journal`: tailscale with Funnel via
+  `deploy/tailscale/serve.json` → `http://app:8000`, app, scheduler; no port is published). Secrets: `.env`,
+  `tailscale.env`.
   The image is built by GitHub Actions (`.github/workflows/image.yml`: linux/amd64, gha layer cache so the pip layer
   stays byte-identical, PRs build only) → `ghcr.io/skr1li/tutorledger:latest` + `:sha-<short>`; the server only pulls
   (package must be public). `main` is protected by the ruleset «main» (2026-12-02): no force push or deletion, linear
@@ -212,11 +213,11 @@ never be committed — only test against it locally from a scratch copy. Never c
   serves the saved page marked `window.TL_SAVED`, app.js shows "журнал оновлюється", queues marks on 502–504 (and
   never drops queued marks on 5xx), polls /healthz every 15 s and reloads. Don't build the image on
   the server: it took 20–40 min on the old disk.
-- Weak spot: app uses `network_mode: service:tailscale`; if the tailscale container restarts, the app is left in a
-  dead netns (502) until `docker compose up -d --force-recreate app`. On boot dockerd may start the app before
-  tailscale («cannot join network of a non running container», never retried — happened on the first SSD boot,
-  2026-12-06): `deploy/journal-up.service` (installed on the server, see DEPLOY.md) runs `docker compose up -d
-  --no-build` after docker.service.
+- app and tailscale have separate networks (2026-12-22), so either can restart alone. With `network_mode:
+  service:tailscale` a restart of tailscale left the app in a dead netns (502 until it was recreated), and on boot the
+  app never came up if dockerd started it first. Don't go back to it (`tests/test_deploy.py`).
+  `deploy/journal-up.service` (installed on the server, see DEPLOY.md) runs `docker compose up -d --no-build` after
+  docker.service: a second try for whatever did not start.
 - Night power-off (owner's request 2026-12-06, to save power): `deploy/night-off.timer` at 01:00 Kyiv runs
   `night-off.service` — RTC alarm for WAKE (07:00) via `rtcwake -m no -u`, then `systemctl poweroff`; the timer
   is not Persistent (a server switched on by hand at night stays on). `NIGHT_OFF=01:00-07:00` in `.env` →

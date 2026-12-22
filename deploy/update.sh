@@ -21,7 +21,7 @@ docker compose up -d --no-build app
 
 echo "$(date +%H:%M:%S) чекаю, поки журнал відповість…"
 tries=0
-until docker exec journal-app python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=5)" >/dev/null 2>&1; do
+until docker exec journal-app python -c "import urllib.request; urllib.request.urlopen('http://app:8000/healthz', timeout=5)" >/dev/null 2>&1; do
   tries=$((tries + 1))
   if [ "$tries" -gt 120 ]; then
     echo "Журнал не відповідає 20 хв — дивіться: docker compose logs app" >&2
