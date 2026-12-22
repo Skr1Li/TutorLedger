@@ -1,10 +1,49 @@
 # TutorLedger — notes for Claude
 
-Lesson journal for tutors of a math center (users write Ukrainian; UI and docs are Ukrainian,
-**code comments, docstrings and commit messages are English** — user-facing strings stay Ukrainian).
-Commit as you go, but never push, open or edit a PR, or force-push without the owner's explicit OK for that step
-(owner's rule 2026-12-09). Working notes (design docs, plans) go to `docs/superpowers/`, which is git-ignored —
-never commit them.
+Lesson journal for tutors of a math center. This file holds the standing rules, the commands and how the code works;
+what is going on, what is next and why things were decided is in `PROGRESS.md`.
+
+## Rules
+- **Language.** The owner and the users write Ukrainian: answers, UI strings and docs are Ukrainian.
+  **Code comments, docstrings, commit messages and this file are English.**
+- **Git** (owner's rule 2026-12-09). Commit as you go, on a branch, but never push, open or edit a PR, merge or
+  force-push without the owner's explicit OK for that step; one OK covers one step. `main` takes only PRs with a green
+  `build`: merge by rebase, then delete the branch locally and on GitHub.
+- **Server.** Never deploy, start or restart services or tunnels without the owner's explicit OK, each time anew.
+  Live data is read-only unless the owner asks to change it.
+- **The repo is PUBLIC** (portfolio): never commit server addresses, tailnet names, emails or real students' names —
+  tests and demo use fictional names only. Server-specific details (address, user, neighbours on the box) live in the
+  gitignored `CLAUDE.local.md`. Run the `privacy-check` skill before every commit, push and PR.
+- **Ideas** wait in `ROADMAP.md` (Ukrainian, for the owner). Don't build any of them before the owner picks it up; when
+  one is discussed or decided, update its entry there.
+
+## Project files (owner's rule 2026-12-22)
+| File | What is in it | When to update |
+|---|---|---|
+| `CLAUDE.md` | standing rules and commands | when the same mistake is corrected for the second time |
+| `PROGRESS.md` | what is done, what is going on, what is next, which decisions were made and why | at the end of every session |
+| `SPEC.md` | one big feature: what we do, what we don't do, when it is done | before starting it |
+
+- `PROGRESS.md`, `SPEC.md` and the working notes in `docs/superpowers/` (design docs, plans) are gitignored because the
+  repo is public: never commit them. Both files are in Ukrainian, for the owner.
+- `PROGRESS.md` is loaded into every session (imported by `CLAUDE.local.md`). Nobody announces the end of a session, so
+  update it before the closing message of every turn that changed code, data, the server or a decision. Keep it to about
+  100 lines: when «Зроблено» grows, drop its oldest rows, git log has them.
+- `SPEC.md`: fill the form with the owner before a big feature and start only after their OK; small fixes need no spec.
+  The step-by-step plan goes to `docs/superpowers/plans/`. When the feature is done, move the text to
+  `docs/superpowers/specs/YYYY-MM-DD-<name>.md` and leave the empty form.
+- No status or history here: status goes to `PROGRESS.md`, server and deploy notes to `CLAUDE.local.md`.
+
+## Commands
+- Tests: `uv run pytest -q` (uv binary on this Mac: `~/Library/Python/3.13/bin/uv`).
+- Demo without Google: in an empty scratch folder run `<repo>/.venv/bin/tutorledger demo --port 8002`, then open
+  `/demo/login` (`?who=admin` for the admin). Never in the repo folder: its `data-demo/` is an old seed with real surnames.
+- After changing dependencies:
+  `uv export --frozen --no-dev --no-emit-project --format requirements-txt -o requirements.lock`.
+- After changing `app.css` or `app.js`: bump their `?v=` in `base.html` and `sw.js`, and `VERSION` in `sw.js`, or phones
+  keep the old files.
+- Project skills (`.claude/skills`): `demo-check`, `privacy-check`, `deploy`, `server-status`. No server details or real
+  names in them: those come from `CLAUDE.local.md` / the live DB at run time.
 
 ## What it does
 Google Calendar (one-way) → journal (mark done/cancelled, topics, group attendance, pay) → the tutor's
@@ -159,47 +198,34 @@ user deleted is not re-added; planned (unmarked) lessons = blue italic — or le
 «Записувати й заплановані» on /sheet (asked 2026-12-07; `users.sheet_planned`, remembered for the automatic runs,
 shown in the update log): cells we wrote for them are cleared as ours, manual ones stay, «план» still counts the month.
 
-## Project skills (.claude/skills)
-`deploy` (update the server with deploy/update.sh and verify the digest), `server-status` (read-only status and
-live-data queries), `demo-check` (demo in a scratch folder, phone size, what the pane cannot check),
-`privacy-check` (scan diff and commit messages before commit/push — the repo is public). No server details or real
-names in them: those come from CLAUDE.local.md / the live DB at run time.
-
 ## Tests
-`uv run pytest` (uv binary on this Mac: `~/Library/Python/3.13/bin/uv`). `tests/fake_google.py` is an
-in-memory Sheets/Calendar fake. GitHub runs the tests inside the `build` job before the image is built (2026-12-16), so a
-failed test blocks the merge. Keep them in that job: a separate job that `build` needs would leave `build` skipped, which
-GitHub counts as passed. Real example sheet (contains children's personal data!) must never be
-committed — only test against it locally from a scratch copy. Never copy names from it into tests/demo.
+`tests/fake_google.py` is an in-memory Sheets/Calendar fake. GitHub runs the tests inside the `build` job before the
+image is built (2026-12-16), so a failed test blocks the merge. Keep them in that job: a separate job that `build` needs
+would leave `build` skipped, which GitHub counts as passed. Real example sheet (contains children's personal data!) must
+never be committed — only test against it locally from a scratch copy. Never copy names from it into tests/demo.
 
-## Open items
-- Server-specific details (address, user, neighbours on the box) live in the gitignored `CLAUDE.local.md`.
-  The repo is PUBLIC (portfolio): never commit server addresses, tailnet names, emails or real students' names —
-  tests and demo use fictional names only.
-  Never start/restart services or tunnels without the user's explicit OK.
-- DEPLOYED 2026-11-29: `docker compose` stack `journal` running on the server (fresh DB; user decided 2026-11-29 NOT to migrate the Mac DB). Update = `git push` on the Mac, then on the server
-  `cd ~/journal && sh deploy/update.sh` after the `image` workflow is green (public repo, HTTPS clone; see DEPLOY.md).
+## Server and deploy
+- The `docker compose` stack `journal` runs on the server from an HTTPS clone of this repo (DEPLOY.md). Update: the PR is
+  merged, the `image` workflow on `main` is green, then on the server `cd ~/journal && sh deploy/update.sh`.
   The script writes `data/notice.txt` (banner on every page via `render`), pulls, recreates the app, waits for
   /healthz, then the scheduler, removes the notice. While the app is down Funnel answers 502: the service worker
   serves the saved page marked `window.TL_SAVED`, app.js shows "журнал оновлюється", queues marks on 502–504 (and
-  never drops queued marks on 5xx), polls /healthz every 15 s and reloads. Building on the server instead took ~40 min from scratch and
-  ~20 min for a code-only change (COPY 228 s, compileall 474 s, export 431 s), once dying with DeadlineExceeded.
-  tailscaled needed 3 starts on first boot (socket timeout).
+  never drops queued marks on 5xx), polls /healthz every 15 s and reloads. Don't build the image on
+  the server: it took 20–40 min on the old disk.
 - Weak spot: app uses `network_mode: service:tailscale`; if the tailscale container restarts, the app is left in a
   dead netns (502) until `docker compose up -d --force-recreate app`. On boot dockerd may start the app before
   tailscale («cannot join network of a non running container», never retried — happened on the first SSD boot,
   2026-12-06): `deploy/journal-up.service` (installed on the server, see DEPLOY.md) runs `docker compose up -d
-  --no-build` after docker.service. Candidate full fix: separate networks with serve proxy to `http://app:8000`
-  (unverified that serve accepts a non-localhost target).
+  --no-build` after docker.service.
 - Night power-off (owner's request 2026-12-06, to save power): `deploy/night-off.timer` at 01:00 Kyiv runs
   `night-off.service` — RTC alarm for WAKE (07:00) via `rtcwake -m no -u`, then `systemctl poweroff`; the timer
   is not Persistent (a server switched on by hand at night stays on). `NIGHT_OFF=01:00-07:00` in `.env` →
   `<body data-night>` → app.js says «вимкнено на ніч, увімкнеться о 07:00» instead of «йде оновлення»; marks
   queue in the phone as during an update. A power cut while off boots the server at once (AFTERG3, CLAUDE.local.md).
-- Google OAuth app must be published "In production" (Testing mode kills refresh tokens after 7 days).
-- Live Google APIs: since 2026-11-29 the journal created real month tabs (Грудень, Січень) and their «Всього:»
-  matched its own totals; the look of the date row ("dd.mm, ddd") was not checked by eye.
-- Google quotas (measured 2026-12-08): one sheet update ≈ 9 Sheets reads + 2 writes (+ up to ~4 more when a tab
+
+## Google
+- The OAuth app must be published "In production" (Testing mode kills refresh tokens after 7 days).
+- Quotas (measured 2026-12-08): one sheet update ≈ 9 Sheets reads + 2 writes (+ up to ~4 more when a tab
   or rows are created), the calendar is read on opening the schedule at most every 10 min per tutor. Limits:
   Sheets 60/min per user and 300/min per project (reads and writes each), Calendar 600/min per user, no daily cap.
   `GoogleClient.request` retries 429 after 2 and 4 s — lengthen it if teachers ever hit the per-minute limit.
@@ -286,9 +312,3 @@ next_plan, lesson format online/offline (mark > title default > calendar meet li
 board links (calendar hangoutLink/conferenceData/description; per-title fallback), trial profile on child page
 with status regular/trial/declined, PWA (manifest, icons, `/sw.js`) and offline queue for marks (app.js,
 localStorage). The desktop app's browser pane cannot register service workers — verify SW in real Chrome.
-
-## Ideas not approved yet
-Kept in `ROADMAP.md` (Ukrainian, for the owner): AI monthly characteristics for «ЗВІТИ» (discussed 2026-12-02,
-postponed — Claude API, Batch, teacher approves, no surnames sent), a standalone tool without Google Calendar
-(idea 2026-12-02), Telegram bot, rooms, parent subscriptions (абонементи). Don't build any of
-them before the owner picks it up; when one is discussed or decided, update its entry there.

@@ -11,5 +11,7 @@ tailscale.env
 *.log
 CLAUDE.local.md
 rclone/
-# working notes (design docs and plans) stay local
+# working notes (project state, the feature in work, design docs and plans) stay local
+PROGRESS.md
+SPEC.md
 docs/superpowers/
