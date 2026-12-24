@@ -3,23 +3,27 @@
 A lesson journal for the tutors of a small math tutoring center. Tutors already plan lessons in
 Google Calendar, and the center tracks hours and pay in a hand-filled Google Sheet. TutorLedger
 connects the two: it reads the calendar, lets a tutor mark each lesson with one tap, calculates
-pay, and fills in the center's **existing** spreadsheet in its exact layout. Nobody types hours by
-hand any more.
+the tutors' pay and what the parents owe, and fills in the center's **existing** spreadsheet in its
+exact layout. Nobody types hours by hand any more.
 
 The UI is in Ukrainian. The app runs for the center as a pilot, on an old laptop in Docker.
 Lessons can also be added in the journal itself, without the calendar.
 
-![Weekly schedule](docs/screenshots/schedule.png)
+![Schedule: today's lessons with the "last time" card and the free windows between them](docs/screenshots/schedule.png)
 
-| Month report with per-child copy lines | Admin dashboard (dark theme) |
+| A tutor's month: pay and a copy line per child | Students: search, filters and row actions |
 |---|---|
-| ![Month](docs/screenshots/month.png) | ![Admin](docs/screenshots/admin.png) |
+| ![Month](docs/screenshots/month.png) | ![Students](docs/screenshots/students.png) |
+
+| Admin dashboard (dark theme) | What the parents owe and have paid |
+|---|---|
+| ![Admin](docs/screenshots/admin.png) | ![Parent payments](docs/screenshots/payments.png) |
 
 | A tutor's month, laid out like the sheet | The tutor's Google Sheet after an update |
 |---|---|
 | ![Tutor load](docs/screenshots/load.png) | ![Sheet](docs/screenshots/sheet.png) |
 
-![Mobile: schedule, month (dark), appearance settings](docs/screenshots/mobile.png)
+![Mobile: the week, marking a lesson, a child's page (dark theme)](docs/screenshots/mobile.png)
 
 <sub>Screenshots come from the built-in demo mode. All names are fictional.</sub>
 
@@ -28,13 +32,20 @@ Lessons can also be added in the journal itself, without the calendar.
 **For tutors**
 - Week and month schedule from one or several chosen Google Calendars. Personal calendars stay hidden.
   A «Сьогодні» block on top lists the whole day, with the "last time" card of the next lesson open.
-- Lessons without the calendar: add one lesson or a weekly series, add a new student. Marked lessons are
-  never moved or deleted.
+  The week below is a list of short rows that open on a tap, and gaps of 30 minutes or more between
+  lessons show as free windows.
+- Lessons without the calendar: add one lesson or a weekly series, add a new student, move a lesson (or
+  the rest of its series) to another time. An overlap with the tutor's other lessons is a warning, not a
+  refusal. Marked lessons are never moved or deleted.
 - One-tap marks: *done* or *cancelled* (who cancelled, and whether it was late). Group lessons have
-  per-child attendance and a short report for each child.
+  per-child attendance and a short report for each child. When only one child of a group came, the
+  lesson counts as an individual one: individual rate, individual parent price, individual sheet column.
 - Topic, homework, notes and a plan for next time. A "last time" card shows before each lesson.
 - Children are recognised from free-form event titles (`Давід, Поліна та Богдан`, `Ірина (1,5 год)`,
   `Пробне: Олег`). Names can be merged, coloured or hidden, and get a full name and grade.
+- A students list with search and filters (trial, no full name, archive). Swipe a row on a phone, or
+  open its «⋯» menu with a mouse, to merge, hide or delete a child. Nothing is erased: the archive
+  brings a child back.
 - Month page with dates, hours and amounts. Each child has a copy line ready to paste into a chat:
   `Шевченко Ірина Василівна, 11 кл. інд.: 3, 6, 10 — 4,5 год — 1 125 грн`.
 - Trial lessons have a trial profile and a "became a regular student" step.
@@ -57,7 +68,12 @@ Lessons can also be added in the journal itself, without the calendar.
   who cancelled, trial conversion and average group size.
 - Payroll per month: accrued, paid and remaining, with payout records. Payout details are
   stored encrypted and visible to admins only.
-- "Needs attention" board: unmarked lessons per tutor, students who stopped coming, frequent cancellations.
+- Parent payments: what the parents of each child owe for the month (for all of the child's tutors,
+  from the same month report as the dashboard) and what they have paid. A payment covers the oldest
+  unpaid month first and the rest counts as paid in advance, so monthly, advance and part payments need
+  no settings. «Нагадати» prepares a reminder text to edit and copy; the journal sends nothing by itself.
+- "Needs attention" board: unmarked lessons per tutor, students who stopped coming, frequent cancellations,
+  parents' debts for past months.
 - Per-tutor month view laid out like the sheet tab, with what the parents pay per child. Busy-hours heatmaps
   (school and per tutor), payroll CSV export and a change log of lesson marks grouped by sitting.
 - Admins can open any tutor's journal with full edit rights (everything except choosing the
@@ -87,7 +103,7 @@ flowchart LR
         Bk[rclone backup<br/>every 6 h]
         Off[Night power-off<br/>01:00, RTC wake 07:00]
     end
-    GH[GitHub Actions<br/>builds the image] -- "ghcr.io" --> Server
+    GH[GitHub Actions<br/>tests, then builds the image] -- "ghcr.io" --> Server
     DB -. "SQLite backup API" .-> Bk
     Bk -- "drive.file scope, 30 days" --> Drive[Google Drive]
     App -- "batchUpdate<br/>never overwrites human edits" --> Sheet[Tutor's Google Sheet]
@@ -115,8 +131,9 @@ flowchart LR
   when something changed, and the image is built by GitHub Actions, so a code change is a pull of less
   than 1 MB. Since December 2026 the server runs from a SATA SSD (`synchronous=FULL`, a deploy takes
   about 15 s). There is no ORM and no Google SDK: plain REST calls go through `httpx`. The Docker image is
-  a small single stage, the containers are read-only, and logs are capped. The server powers off at night
-  and wakes up by its RTC alarm; open pages say so and keep marks on the phone until it is back.
+  a small single stage, the containers are read-only, and logs are capped. The app and Tailscale sit in
+  separate Docker networks, so either one can restart while the other keeps running. The server powers
+  off at night and wakes up by its RTC alarm; open pages say so and keep marks on the phone until it is back.
 - **Light on Google quotas.** A sheet update is about ten Sheets requests, and opening the schedule reads the
   calendar at most once per ten minutes per tutor (unless they press «Оновити»). That is far below the per-minute limits even for 30 tutors.
 - **Design.** One stylesheet with light and dark tokens; the theme choice is a cookie, so the
@@ -137,9 +154,11 @@ flowchart LR
   - Every query is scoped to the owning tutor.
   - Refresh tokens and payout details are encrypted at rest (Fernet).
   - The server has no open ports: Tailscale Funnel terminates HTTPS.
-- **Tests.** About 130 pytest tests run against in-memory fakes of the Calendar and Sheets APIs: the sheet
-  layouts, title parsing, name matching, pay rules and rate history, the student registry and contacts,
-  lessons without the calendar, access control, sessions, admin reports and security headers.
+- **Tests.** 159 pytest tests run against in-memory fakes of the Calendar and Sheets APIs: the sheet
+  layouts, title parsing, name matching, pay rules and rate history, parent payments, the student registry
+  and contacts, lessons without the calendar (moving them, overlaps), access control, sessions, admin
+  reports, security headers and the Docker wiring. GitHub runs them in the job that builds the image,
+  so a failing test blocks the merge.
 
 ## Tech stack
 
@@ -178,19 +197,21 @@ tutorledger/
   matching.py       calendar names ↔ full names in the sheet
   calendars.py      which of a tutor's calendars hold lessons
   stats.py          statistics, payroll, heatmaps, "needs attention", tutor month grid
+  payments.py       what the parents owe and have paid
   sessions.py       server-side sessions (devices)
-  demo.py           demo data (any number of fictional tutors) + fake_google.py
+  demo.py           demo data (any number of fictional tutors)
+  fake_google.py    in-memory Calendar and Sheets, shared by the demo and the tests
   jobs.py, cli.py   scheduled updates, CLI (serve / scheduler / demo / sync-now)
   google.py         minimal OAuth / Calendar / Sheets REST client
   db.py, config.py, crypto.py   schema and migrations, settings, encryption at rest
   templates/, static/  Jinja pages (_icons.html = SVG sprite), CSS, JS, service worker
-tests/              pytest + in-memory Google fakes
+tests/              pytest
 deploy/             Tailscale serve config, update script, rclone backup, systemd units (boot, night power-off)
 ```
 
 ---
 
 **Українською.** Журнал уроків для репетиторів математичного центру. Він бере розклад із Google
-Календаря (уроки можна додавати й у самому журналі), дає позначати уроки, рахує ЗП й оплату батьків і сам
-заповнює наявну Google Таблицю «Облік уроків» у формі центру. Розгортання описано в [DEPLOY.md](DEPLOY.md),
-ідеї на майбутнє — в [ROADMAP.md](ROADMAP.md).
+Календаря (уроки можна додавати й у самому журналі), дає позначати уроки, рахує ЗП вчителів і суми для
+батьків, веде облік оплат батьків і сам заповнює наявну Google Таблицю «Облік уроків» у формі центру.
+Розгортання описано в [DEPLOY.md](DEPLOY.md), ідеї на майбутнє — в [ROADMAP.md](ROADMAP.md).

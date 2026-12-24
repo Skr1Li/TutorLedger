@@ -200,10 +200,11 @@ user deleted is not re-added; planned (unmarked) lessons = blue italic — or le
 shown in the update log): cells we wrote for them are cleared as ours, manual ones stay, «план» still counts the month.
 
 ## Tests
-`tests/fake_google.py` is an in-memory Sheets/Calendar fake. GitHub runs the tests inside the `build` job before the
-image is built (2026-12-16), so a failed test blocks the merge. Keep them in that job: a separate job that `build` needs
-would leave `build` skipped, which GitHub counts as passed. Real example sheet (contains children's personal data!) must
-never be committed — only test against it locally from a scratch copy. Never copy names from it into tests/demo.
+`tutorledger/fake_google.py` is the in-memory Sheets/Calendar fake the tests and the demo share. GitHub runs the tests
+inside the `build` job before the image is built (2026-12-16), so a failed test blocks the merge. Keep them in that job:
+a separate job that `build` needs would leave `build` skipped, which GitHub counts as passed. Real example sheet
+(contains children's personal data!) must never be committed — only test against it locally from a scratch copy. Never
+copy names from it into tests/demo.
 
 ## Server and deploy
 - The `docker compose` stack `journal` runs on the server from an HTTPS clone of this repo (DEPLOY.md). Update: the PR is
