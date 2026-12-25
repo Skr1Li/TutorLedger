@@ -101,7 +101,12 @@ cd ~/journal && sh deploy/update.sh
 повернутися на свіжу — прибрати цей рядок. Зібрати на самому сервері (якщо GitHub недоступний):
 `docker compose up -d --build`.
 Ручне оновлення таблиці: `docker compose exec app tutorledger sync-now пошта@gmail.com`.
-Резервна копія: `sqlite3 data/tutorledger.sqlite3 ".backup ../journal-backup.sqlite3"` (або зупинити і скопіювати `data/`).
+Резервна копія вручну, наприклад перед ризикованою зміною (журнал може працювати, програма `sqlite3` не потрібна):
+```bash
+docker compose exec app python -c "import sqlite3; d = sqlite3.connect('/data/backups/manual-$(date +%F).sqlite3'); sqlite3.connect('/data/tutorledger.sqlite3').backup(d); d.execute('pragma journal_mode=delete'); d.close()"
+```
+Така копія сама не видаляється й на Google Диск не йде (туди потрапляють лише `tutorledger-*.sqlite3`): приберіть її,
+коли вона стане не потрібна. Відновлюють з неї так само, як із нічної (див. нижче).
 
 ### Резервні копії на Google Диск
 Планувальник щоночі одразу після 00:00 кладе цілісну копію бази в `data/backups/` (на сервері — 30 останніх).
@@ -119,9 +124,40 @@ cd ~/journal && mkdir -p rclone data/backups && docker run --rm --network host -
 echo COMPOSE_PROFILES=backup >> .env && docker compose up -d backup
 docker compose logs backup            # «копії на Google Диску оновлено»
 ```
-Відновлення: зупинити журнал, покласти потрібну копію як `data/tutorledger.sqlite3`, запустити.
-Токени Google і реквізити в копії зашифровані `SECRET_KEY` з `.env` — збережіть його окремо
-(менеджер паролів), інакше реквізити з копії не прочитати (Google-входи просто доведеться повторити).
+### Відновлення з резервної копії
+Копія `tutorledger-<дата>.sqlite3` — це стан журналу одразу після 00:00 того дня: усе, що внесли пізніше, після
+відновлення доведеться внести знову. Команди — на сервері:
+```bash
+cd ~/journal && ls data/backups                   # які копії є
+F=tutorledger-2026-12-25.sqlite3                  # потрібна копія
+docker compose exec app python -c "import sqlite3; print(sqlite3.connect('file:/data/backups/$F?mode=ro', uri=True).execute('pragma integrity_check').fetchone()[0])"   # має бути ok
+docker compose stop app scheduler                 # обидва працюють з базою; tailscale і backup не чіпати
+mkdir -p data/before-restore && mv data/tutorledger.sqlite3* data/before-restore/   # поточна база разом із -wal і -shm
+cp data/backups/$F data/tutorledger.sqlite3       # без sudo: журнал у контейнері працює під користувачем 1000
+docker compose up -d --no-build app scheduler
+docker compose ps                                 # усі Up; відкрити журнал і перевірити уроки за дату копії
+```
+Файли `-wal` і `-shm` треба відкласти разом із базою. У `-wal` лежать останні зміни поточної бази: якщо лишити його
+поруч, SQLite накладе їх на копію, і відновлення тихо не спрацює або змішає дві бази. Під час запуску журнал сам
+переведе копію у свій режим (WAL), а якщо копія старіша за код, додасть у неї нові колонки.
+
+Якщо щось пішло не так, повернути базу, що була до відновлення:
+`docker compose stop app scheduler && rm data/tutorledger.sqlite3* && mv data/before-restore/tutorledger.sqlite3* data/ && docker compose up -d --no-build app scheduler`.
+Коли все гаразд, видаліть `data/before-restore`: там повна копія даних.
+
+**З Google Диска** (якщо копій на сервері немає): завантажити потрібний файл із теки «TutorLedger backups», перекласти
+його на сервер (`scp tutorledger-2026-12-25.sqlite3 user@server:journal/data/backups/`) і далі так само. На новому
+сервері спершу налаштувати все за цим файлом, а в `.env` вписати той самий `SECRET_KEY`: ним у копії зашифровано
+токени Google і реквізити для виплат. Тому збережіть його окремо (менеджер паролів): без нього реквізити з копії не
+прочитати, а входи в Google доведеться повторити.
+
+**Після відновлення**
+- Позначки, оплати батьків, виплати й уроки, додані в журналі після часу копії, внести знову. Уроки з Google Календаря
+  повернуться самі.
+- Позначки, які телефони зробили, поки журнал стояв, вони надішлють самі.
+- Хто входив після часу копії, увійде ще раз.
+- Google Таблицю відновлення не чіпає. Якщо її оновлювали вже після копії, журнал не пам'ятатиме своїх тодішніх записів:
+  ті клітинки він вважатиме ручними й сам їх не перезапише.
 
 ### Вимкнення на ніч (економія світла)
 Таймер `night-off` о 01:00 ставить будильник годинника (RTC) на 07:00 і вимикає сервер; о 07:00 він
