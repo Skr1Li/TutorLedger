@@ -33,7 +33,8 @@ Lessons can also be added in the journal itself, without the calendar.
 - Week and month schedule from one or several chosen Google Calendars. Personal calendars stay hidden.
   A «Сьогодні» block on top lists the whole day, with the "last time" card of the next lesson open.
   The week below is a list of short rows that open on a tap, and gaps of 30 minutes or more between
-  lessons show as free windows.
+  lessons show as free windows. Lessons that overlap get a warning strip between them; the same child in
+  both is flagged as a likely duplicate.
 - Lessons without the calendar: add one lesson or a weekly series, add a new student, move a lesson (or
   the rest of its series) to another time. An overlap with the tutor's other lessons is a warning, not a
   refusal. Marked lessons are never moved or deleted.
@@ -154,7 +155,7 @@ flowchart LR
   - Every query is scoped to the owning tutor.
   - Refresh tokens and payout details are encrypted at rest (Fernet).
   - The server has no open ports: Tailscale Funnel terminates HTTPS.
-- **Tests.** 159 pytest tests run against in-memory fakes of the Calendar and Sheets APIs: the sheet
+- **Tests.** More than 160 pytest tests run against in-memory fakes of the Calendar and Sheets APIs: the sheet
   layouts, title parsing, name matching, pay rules and rate history, parent payments, the student registry
   and contacts, lessons without the calendar (moving them, overlaps), access control, sessions, admin
   reports, security headers and the Docker wiring. GitHub runs them in the job that builds the image,

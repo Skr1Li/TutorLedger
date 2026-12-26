@@ -6,6 +6,7 @@ import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
+from typing import NamedTuple
 
 from . import rates as rates_mod
 from .config import KYIV
@@ -715,6 +716,30 @@ def free_windows(lessons, min_minutes: int = WINDOW_MIN) -> dict:
         if last is not None and (l.start - last).total_seconds() >= min_minutes * 60:
             out[l.event_id] = (last, l.start)
         busy[l.day] = l.end if last is None else max(last, l.end)
+    return out
+
+
+class Overlap(NamedTuple):
+    """Two lessons at once: from the start of the later one until only one of them goes on."""
+    start: datetime
+    end: datetime
+    same_child: bool   # the same child in both: most likely one lesson that is in the calendar twice
+
+
+def overlaps(lessons) -> dict:
+    """Where the lessons of a day overlap: event_id of the later lesson -> Overlap.
+
+    Only a hint for the schedule: pay and the sheet count both lessons. Cancelled lessons take no time, lessons
+    back to back do not overlap (as in lessons.clashes)."""
+    out, days = {}, {}   # days: day -> its lessons so far
+    for l in sorted((l for l in lessons if l.status != "cancelled" and l.end > l.start), key=lambda l: l.start):
+        earlier = days.setdefault(l.day, [])
+        at_once = [o for o in earlier if o.end > l.start]
+        if at_once:
+            kids = {m.child_id for o in at_once for m in o.members}
+            out[l.event_id] = Overlap(l.start, min(l.end, max(o.end for o in at_once)),
+                                      any(m.child_id in kids for m in l.members))
+        earlier.append(l)
     return out
 
 
