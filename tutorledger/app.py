@@ -30,7 +30,7 @@ from .db import connect, init_db, keep_wal, tx
 from .ledger import (
     CANCELLED_BY, FORMATS, MONTHS, MONTHS_GEN, PALETTE, WEEKDAYS, add_months, attach_previous, canonical_title_id,
     KEEP, find_or_create_child, fmt_hours, fmt_money, is_orphan, load_lessons, merge_children, subject_exists,
-    teacher_subjects, fmt_span, free_windows,
+    teacher_subjects, fmt_span, free_windows, overlaps,
     merge_titles, month_bounds, month_report, export_rows, save_mark, week_start, _parse_utc,
 )
 
@@ -510,6 +510,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                           all_teachers=_other_teachers(conn, 0) if c.is_admin else [],
                           prev_d=prev_d, next_d=next_d, todays=todays, next_id=nxt.event_id if nxt else None,
                           warning=warning, now=now, windows=windows,
+                          overlaps=overlaps(lessons) | overlaps(todays),
                           anchor=anchor, last_report=_report(last_report),
                           lessons_json=json.dumps({l.event_id: _lesson_json(l) for l in lessons + todays},
                                                   ensure_ascii=False).replace("</", "<\\/"))

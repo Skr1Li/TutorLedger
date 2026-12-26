@@ -288,9 +288,12 @@ Week and month are short rows (`.days.compact`, compact week decided 2026-12-09)
 lesson gets a tick) with the format/subject chips on a line under it (the owner's choice: those chips vary per lesson),
 a tap opens the full card; past unmarked lessons render open (`overdue expanded`).
 Free windows of ≥30 min between a day's lessons show as dashed strips (`ledger.free_windows`, `WINDOW_MIN`; cancelled
-lessons take no time) — asked by the owner. The (i) by the tap hint explains the stripe (the title's color, set on
-«Учні»). Mark form: note, subject, format and trial fold under «Більше» (`#mark-more`; JS opens it when any is set). The child page shows the
-school student number as «ID: N» — «Учень школи № N» read like school number N.
+lessons take no time) — asked by the owner. Lessons that overlap get an amber strip in the same place
+(`ledger.overlaps`, the owner's choice 2026-12-26): «Накладка 30 хв», or «Схоже на дубль» when one child is in both. It
+is only a hint: pay and the sheet count both lessons; cancelled lessons and lessons back to back are no overlap. The (i)
+by the tap hint explains the stripe (the title's color, set on «Учні»). Mark form: note, subject, format and trial fold
+under «Більше» (`#mark-more`; JS opens it when any is set). The child page shows the school student number as «ID: N» —
+«Учень школи № N» read like school number N.
 Child page: next 3 lessons apart, history filtered by month (`?p=YYYY-MM`, `stats.child_summary` totals), last 5 +
 «Показати ще». «Учні» (/students, step 4 of the design review, 2026-12-09) is a list of the teacher's children with a non-hidden
 title — each child of a group on its own row: search (`data-filter`, `data-key` = name + ПІБ), filters «Усі · Пробні ·

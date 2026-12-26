@@ -213,6 +213,75 @@ def test_schedule_shows_a_window_between_lessons(client):
     assert 'id="mark-more"' in page and "Більше: нотатка, формат, пробний<" in page
 
 
+def _slot(eid, day, start, end, *kids, status=None):
+    """A lesson for the pure day rules: times as "9:30", kids as ids."""
+    from datetime import datetime
+    from types import SimpleNamespace as L
+
+    def at(text):
+        h, m = text.split(":")
+        return datetime(2026, 11, day, int(h), int(m))
+    return L(event_id=eid, day=date(2026, 11, day), start=at(start), end=at(end), status=status,
+             members=[L(child_id=k) for k in kids])
+
+
+def test_overlaps_between_lessons_of_a_day():
+    from tutorledger.ledger import overlaps
+    got = overlaps([
+        _slot("a", 10, "9:00", "10:00", 1),
+        _slot("b", 10, "9:30", "11:00", 2),                       # starts before a ends
+        _slot("c", 10, "11:00", "12:00", 1),                      # back to back with b: fine
+        _slot("long", 10, "13:00", "16:00", 1),
+        _slot("inside", 10, "13:15", "13:45", 2),
+        _slot("later", 10, "15:00", "17:00", 3),                  # "inside" is over by now, the long one is not
+        _slot("x", 10, "16:30", "17:30", 4, status="cancelled"),  # a cancelled lesson takes no time
+        _slot("dot", 10, "13:30", "13:30", 5),                    # an event of zero length neither
+        _slot("next", 11, "9:00", "10:00", 1),
+    ])
+    assert {k: f"{o.start:%H:%M}-{o.end:%H:%M}" for k, o in got.items()} == {
+        "b": "09:30-10:00", "inside": "13:15-13:45", "later": "15:00-16:00"}
+    assert not any(o.same_child for o in got.values())
+
+
+def test_an_overlap_with_the_same_child_looks_like_a_duplicate():
+    from tutorledger.ledger import overlaps
+    got = overlaps([
+        _slot("one", 10, "9:00", "10:00", 1),
+        _slot("copy", 10, "9:00", "10:00", 1),
+        _slot("solo", 10, "12:00", "13:00", 1),
+        _slot("group", 10, "12:30", "13:30", 2, 1),               # the same child alone and in a group
+        _slot("long", 10, "15:00", "18:00", 1),
+        _slot("early", 10, "15:00", "15:30", 2),
+        _slot("late", 10, "17:00", "18:00", 2),                   # child 2 was here before, but not at the same time
+    ])
+    assert {k: o.same_child for k, o in got.items()} == {"copy": True, "group": True, "early": False, "late": False}
+
+
+def test_schedule_shows_a_strip_where_lessons_overlap(client, monkeypatch):
+    import re
+    from datetime import datetime
+    from tutorledger import jobs
+    from tutorledger.ledger import KYIV
+    conn = db(client)
+    monkeypatch.setattr(jobs, "kyiv_now", lambda: datetime(2026, 11, 10, 8, 0, tzinfo=KYIV))
+    resync(conn, 2, [ev("o1", "Учень А", 10, 12, 90), ev("o2", "Учень Б", 10, 13), ev("o3", "Учень В", 10, 16),
+                     ev("o4", "Учень В", 10, 16)])
+
+    def order(page):
+        return [a or b for a, b in re.findall(r'<article [^>]*data-id="(o\d)"|<div class="(gap[^"]*)"', page)]
+
+    page = client.get("/?d=2026-11-10").text
+    # today is on the page twice: the block on top and the week below
+    assert order(page) == ["o1", "gap clash", "o2", "gap", "o3", "gap clash", "o4"] * 2
+    first, second = re.findall(r'<div class="gap clash".*?</div>', page, re.S)[:2]
+    assert "Накладка 30 хв" in first and "13:00–13:30" in first
+    assert "Схоже на дубль" in second and "16:00–17:00" in second
+    # once one of the two is cancelled there is nothing to warn about
+    for eid in ("o2", "o4"):
+        assert client.post("/api/mark", json={"event_id": eid, "status": "cancelled", "cancelled_by": "tutor"}).status_code == 200
+    assert "gap clash" not in order(client.get("/?d=2026-11-10").text)
+
+
 def test_students_page_lists_children_with_their_next_lesson(client, monkeypatch):
     import re
     from datetime import datetime

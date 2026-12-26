@@ -65,6 +65,11 @@
 <div class="gap" role="note">{{ icon('clock') }}<b>Вікно {{ w|span }}</b><span>{{ w[0].strftime('%H:%M') }}–{{ w[1].strftime('%H:%M') }}</span></div>
 {%- endmacro %}
 
+{# two lessons at once (ledger.overlaps): a strip in the same place, but one to look at #}
+{% macro overlap_strip(o) -%}
+<div class="gap clash" role="note">{{ icon('alert') }}<b>{{ 'Схоже на дубль' if o.same_child else 'Накладка ' ~ o|span }}</b><span>{{ o.start.strftime('%H:%M') }}–{{ o.end.strftime('%H:%M') }}</span></div>
+{%- endmacro %}
+
 {% macro report_box(r, compact=False) -%}
 {% if r %}
 <div class="report {{ 'ok' if r.ok else 'bad' }}">

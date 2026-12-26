@@ -270,6 +270,8 @@ details[open]:not(.more) > summary::before { transform: rotate(90deg); }
 .gap .ic { width: 16px; height: 16px; flex: none; }
 .gap b { color: var(--text); font-weight: 600; }
 .gap span { margin-left: auto; font-variant-numeric: tabular-nums; }
+.gap.clash { border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); background: var(--warn-bg); color: var(--warn); }   /* two lessons at once */
+.gap.clash b { color: inherit; }
 
 /* Month view of the schedule: compact rows, a tap expands the card */
 .compact .lesson { padding: 9px 14px 9px 16px; margin: 6px 0; cursor: pointer; gap: 2px 12px; }
